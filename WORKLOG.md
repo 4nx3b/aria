@@ -122,4 +122,9 @@ Applied the newly installed `ui-android-studio` suite (`material-3-expressive-ui
   - `NavHost` directional slide+fade transitions honoring `expressiveMotion`, spring+scale Now Playing sheet transition, `ExpressiveFloatingNavBar` expanding label & icon bounce, `ExpressiveMiniPlayer` artwork crossfade / morphing play-pause / drag tilt, spring press-scale on buttons/rows/chips, and active Shuffle/Repeat indicator dots.
 
 ### Commits & CI History
-- Pending push and GitHub Actions verification.
+- `76bb91c` — Paginated remote playlists > 100 songs via `YouTube.playlistContinuation`, added `PlaylistSort` + inline filter + grouped options sheet + rename/remove/delete + sequential offline playlist caching, redesigned `NowPlayingScreen` (minimal layout, isolated tick leaves, `drawWithCache` AGSL uniforms, 96×96 blurred cover, `Path.rewind()`, zero dynamic artwork shadow, adaptive two-pane), and added micro-transitions across `NavHost`, mini player, nav pill, chips, buttons, and lists.
+  - Run `52094502429` ❌ Failed in `:app:compileReleaseKotlin` (2 typos: `album.name` → `album.title`).
+- `f5fae01` — Fixed `MediaMetadata.Album.title` references in `DetailScreens.kt` and `NowPlayingSheet.kt`.
+  - Run `52094872239` ✅ **GREEN** — Released **`v1.0.10`** (`Aria-v1.0.10.apk`, 6,578,248 bytes, `versionCode=10`, `versionName=1.0.10`, V2 SHA-256 verified identical: `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`, both 16 KB aligned `libaria_core.so` libs bundled).
+- **CI Status**: Green. Update installs cleanly in-place over `v1.0.8`, `v1.0.6`, and `v1.0.4`.
+- **Release URL**: https://github.com/4nx3b/aria/releases/tag/v1.0.10

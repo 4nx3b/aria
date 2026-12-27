@@ -289,6 +289,10 @@ private fun AriaRoot(
         contract = ActivityResultContracts.OpenDocumentTree(),
     ) { uri -> if (uri != null) appVm.syncBackupToSafFolder(uri) }
 
+    val crashLogFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { uri -> if (uri != null) appVm.setCrashLogFolder(uri) }
+
     var pendingExportText by remember { mutableStateOf("") }
     var pendingExportLabel by remember { mutableStateOf("file") }
     val exportTextLauncher = rememberLauncherForActivityResult(
@@ -629,6 +633,9 @@ private fun AriaRoot(
                             pendingExportLabel = fileName
                             exportTextLauncher.launch(fileName)
                         },
+                        onPickCrashLogFolder = { crashLogFolderLauncher.launch(null) },
+                        onResetCrashLogFolder = { appVm.resetCrashLogFolder() },
+                        onTestCrashLogSave = { appVm.testCrashLogSave() },
                         onReplayOnboarding = { navController.navigate("onboarding") },
                         savedAccounts = savedAccounts,
                         onSaveAccountSlot = { appVm.saveCurrentAccountSlot() },

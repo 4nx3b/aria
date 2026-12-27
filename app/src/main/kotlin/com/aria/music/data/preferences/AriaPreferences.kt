@@ -22,9 +22,12 @@ import com.aria.music.constants.AuthUserKey
 import com.aria.music.constants.AutoMixMode
 import com.aria.music.constants.AutoMixModeKey
 import com.aria.music.constants.AutoPlayRadioKey
+import com.aria.music.constants.AutoSaveCrashLogsKey
 import com.aria.music.constants.BassBoostKey
 import com.aria.music.constants.BitPerfectModeKey
 import com.aria.music.constants.CacheMaxMbKey
+import com.aria.music.constants.CrashLogFolderLabelKey
+import com.aria.music.constants.CrashLogFolderUriKey
 import com.aria.music.constants.CrossfadeSecondsKey
 import com.aria.music.constants.CrossfeedPreset
 import com.aria.music.constants.CrossfeedPresetKey
@@ -235,6 +238,9 @@ class AriaPreferencesRepository @Inject constructor(
             telegramBotToken = prefs[TelegramBotTokenKey].orEmpty(),
             recognitionEndpointUrl = prefs[RecognitionEndpointUrlKey].orEmpty(),
             recognitionApiToken = prefs[RecognitionApiTokenKey].orEmpty(),
+            autoSaveCrashLogs = prefs[AutoSaveCrashLogsKey] ?: true,
+            crashLogFolderUri = prefs[CrashLogFolderUriKey].orEmpty(),
+            crashLogFolderLabel = prefs[CrashLogFolderLabelKey].orEmpty(),
         )
     }
 

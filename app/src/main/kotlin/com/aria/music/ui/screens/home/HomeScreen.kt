@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -235,7 +236,7 @@ fun HomeScreen(
                                 onClick = { homeViewModel.loadHome(null) },
                             )
                         }
-                        items(state.chips, key = { it.title }) { chip ->
+                        itemsIndexed(state.chips, key = { idx, chip -> "chip_${idx}_${chip.title}" }) { _, chip ->
                             MoodChipPill(
                                 label = chip.title,
                                 selected = state.selectedChip?.title == chip.title,
@@ -382,7 +383,7 @@ fun HomeScreen(
 
             // Smart Taste Mixes (Mornye-inspired local taste shortcuts)
             if (recentlyPlayed.size >= 3) {
-                item(key = "smart_mixes") {
+                item(key = "taste_shortcuts") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ExpressiveSectionHeader(title = "Made for your ears", subtitle = "Built locally from your listening")
                         Row(
@@ -469,14 +470,20 @@ fun HomeScreen(
             }
 
             // YouTube Music Home Shelves
-            items(state.sections, key = { "${it.title}_${it.items.firstOrNull()?.id}" }) { section ->
+            itemsIndexed(
+                state.sections,
+                key = { secIdx, sec -> "sec_${secIdx}_${sec.title}_${sec.items.firstOrNull()?.id}" },
+            ) { secIdx, section ->
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ExpressiveSectionHeader(title = section.title)
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        items(section.items, key = { "${section.title}_${it.id}" }) { item ->
+                        itemsIndexed(
+                            section.items,
+                            key = { itemIdx, item -> "item_${secIdx}_${itemIdx}_${item.id}" },
+                        ) { _, item ->
                             YTItemShelfCard(
                                 item = item,
                                 onPlayTrack = onPlayTrack,

@@ -222,3 +222,8 @@ val TelegramBotTokenKey = stringPreferencesKey("telegram_bot_token")
 val RecognitionEndpointUrlKey = stringPreferencesKey("recognition_endpoint_url")
 val RecognitionApiTokenKey = stringPreferencesKey("recognition_api_token")
 val SavedAccountsJsonKey = stringPreferencesKey("saved_accounts_json")
+
+// Diagnostics & automatic crash-log export
+val AutoSaveCrashLogsKey = booleanPreferencesKey("auto_save_crash_logs")
+val CrashLogFolderUriKey = stringPreferencesKey("crash_log_folder_uri")
+val CrashLogFolderLabelKey = stringPreferencesKey("crash_log_folder_label")

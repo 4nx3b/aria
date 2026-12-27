@@ -32,3 +32,9 @@
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
+
+# Preserve enum values()/valueOf() for DataStore toEnum()/enumValueOf under R8 full mode
+-keepclassmembers enum com.aria.music.** {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}

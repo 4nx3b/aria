@@ -206,6 +206,16 @@ class AriaAppStateViewModel @Inject constructor(
                 if (acc.signedIn) loadRemotePlaylists() else _remotePlaylists.value = emptyList()
             }
         }
+        viewModelScope.launch {
+            settings.collect { s ->
+                com.aria.music.diagnostics.AriaCrashHandler.syncConfig(
+                    context = context,
+                    autoSave = s.autoSaveCrashLogs,
+                    folderUri = s.crashLogFolderUri,
+                    folderLabel = s.crashLogFolderLabel,
+                )
+            }
+        }
         refreshCacheUsage()
     }
 
@@ -797,6 +807,60 @@ class AriaAppStateViewModel @Inject constructor(
                         .onFailure { _backupNotice.value = "Folder sync failed: ${it.message}" }
                 }
                 .onFailure { _backupNotice.value = "Backup failed: ${it.message}" }
+        }
+    }
+
+    fun setCrashLogFolder(treeUri: android.net.Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val flags = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                context.contentResolver.takePersistableUriPermission(treeUri, flags)
+            }
+            val label = com.aria.music.diagnostics.AriaCrashHandler.formatFolderLabel(treeUri)
+            context.dataStore.edit { prefs ->
+                prefs[com.aria.music.constants.CrashLogFolderUriKey] = treeUri.toString()
+                prefs[com.aria.music.constants.CrashLogFolderLabelKey] = label
+                prefs[com.aria.music.constants.AutoSaveCrashLogsKey] = true
+            }
+            com.aria.music.diagnostics.AriaCrashHandler.syncConfig(
+                context = context,
+                autoSave = true,
+                folderUri = treeUri.toString(),
+                folderLabel = label,
+            )
+            _backupNotice.value = "Crash logs will save to $label"
+        }
+    }
+
+    fun resetCrashLogFolder() {
+        viewModelScope.launch(Dispatchers.IO) {
+            context.dataStore.edit { prefs ->
+                prefs[com.aria.music.constants.CrashLogFolderUriKey] = ""
+                prefs[com.aria.music.constants.CrashLogFolderLabelKey] = ""
+            }
+            com.aria.music.diagnostics.AriaCrashHandler.syncConfig(
+                context = context,
+                autoSave = settings.value.autoSaveCrashLogs,
+                folderUri = "",
+                folderLabel = "",
+            )
+            _backupNotice.value = "Crash log folder reset to Downloads/Aria"
+        }
+    }
+
+    fun testCrashLogSave() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val s = settings.value
+            com.aria.music.diagnostics.AriaCrashHandler.saveTestLog(
+                context = context,
+                customTreeUri = s.crashLogFolderUri,
+                customLabel = s.crashLogFolderLabel,
+            ).onSuccess { loc ->
+                _backupNotice.value = "Saved test log to $loc"
+            }.onFailure { err ->
+                _backupNotice.value = "Test log failed: ${err.message ?: "error"}"
+            }
         }
     }
 

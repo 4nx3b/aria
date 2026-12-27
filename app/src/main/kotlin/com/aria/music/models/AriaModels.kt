@@ -235,6 +235,10 @@ data class AriaSettings(
     val telegramBotToken: String = "",
     val recognitionEndpointUrl: String = "",
     val recognitionApiToken: String = "",
+    // Diagnostics & automatic crash-log saving
+    val autoSaveCrashLogs: Boolean = true,
+    val crashLogFolderUri: String = "",
+    val crashLogFolderLabel: String = "",
 ) {
     companion object {
         /** Smoothly resamples 5-band EQ levels to 10-band or vice-versa. */

@@ -84,6 +84,7 @@ import com.aria.music.constants.AudioQualityKey
 import com.aria.music.constants.AutoMixMode
 import com.aria.music.constants.AutoMixModeKey
 import com.aria.music.constants.AutoPlayRadioKey
+import com.aria.music.constants.AutoSaveCrashLogsKey
 import com.aria.music.constants.BitPerfectModeKey
 import com.aria.music.constants.CanvasMotionEnabledKey
 import com.aria.music.constants.CrossfadeSecondsKey
@@ -182,6 +183,9 @@ fun SettingsScreen(
     onClearHistory: () -> Unit,
     onClearLogs: () -> Unit,
     onExportDiagnostics: (String) -> Unit = {},
+    onPickCrashLogFolder: () -> Unit = {},
+    onResetCrashLogFolder: () -> Unit = {},
+    onTestCrashLogSave: () -> Unit = {},
     onReplayOnboarding: () -> Unit = {},
     savedAccounts: List<AriaPreferencesRepository.SavedYouTubeSlot> = emptyList(),
     onSaveAccountSlot: () -> Unit = {},
@@ -795,14 +799,20 @@ fun SettingsScreen(
         }
 
         // BACKUP, STORAGE & DIAGNOSTICS
-        if (matches("backup", "restore", "export", "import", "json", "storage", "cache", "history", "log", "diagnostics")) {
+        if (matches("backup", "restore", "export", "import", "json", "storage", "cache", "history", "log", "diagnostics", "crash", "downloads", "folder")) {
+            val hasCustomCrashFolder = settings.crashLogFolderUri.isNotBlank()
+            val diagCount = if (hasCustomCrashFolder) 12 else 11
+            val crashFolderSubtitle = buildString {
+                append(settings.crashLogFolderLabel.ifBlank { "Downloads/${AriaCrashHandler.DEFAULT_SUBFOLDER} (default)" })
+                AriaCrashHandler.getLastSavedLocation(context)?.let { append("\nLast saved: $it") }
+            }
             item { GroupHeader("Backup, Storage & Diagnostics") }
             item {
                 val total = cacheUsageBytes.coerceAtLeast(1L)
                 val audioFrac = (audioCacheBytes.toFloat() / total.toFloat()).coerceIn(0f, 1f)
                 val imgFrac = (imageCacheBytes.toFloat() / total.toFloat()).coerceIn(0f, 1f)
                 Surface(
-                    shape = groupedItemShape(0, 7),
+                    shape = groupedItemShape(0, diagCount),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -826,18 +836,59 @@ fun SettingsScreen(
                     }
                 }
             }
-            item { SettingsActionRow("Export library backup", "Save likes, playlists, albums & pins as JSON", 1, 7, Icons.Rounded.Upload, onExportBackup) }
-            item { SettingsActionRow("Restore library backup", "Import an Aria JSON backup file", 2, 7, Icons.Rounded.Download, onImportBackup) }
-            item { SettingsActionRow("Clear audio cache", "Remove cached offline streams", 3, 7, Icons.Rounded.Storage, onClearMediaCache) }
-            item { SettingsActionRow("Clear artwork cache", "Remove cached album covers", 4, 7, Icons.Rounded.DeleteSweep, onClearImageCache) }
-            item { SettingsActionRow("Clear listening history", "Reset Room stats & Rewind data", 5, 8, Icons.Rounded.DeleteSweep, onClearHistory) }
-            item { SettingsActionRow("Playback diagnostics log", "${playbackLogs.size} events captured", 6, 8, Icons.Rounded.BugReport) { showLogsDialog = true } }
+            item { SettingsActionRow("Export library backup", "Save likes, playlists, albums & pins as JSON", 1, diagCount, Icons.Rounded.Upload, onExportBackup) }
+            item { SettingsActionRow("Restore library backup", "Import an Aria JSON backup file", 2, diagCount, Icons.Rounded.Download, onImportBackup) }
+            item { SettingsActionRow("Clear audio cache", "Remove cached offline streams", 3, diagCount, Icons.Rounded.Storage, onClearMediaCache) }
+            item { SettingsActionRow("Clear artwork cache", "Remove cached album covers", 4, diagCount, Icons.Rounded.DeleteSweep, onClearImageCache) }
+            item { SettingsActionRow("Clear listening history", "Reset Room stats & Rewind data", 5, diagCount, Icons.Rounded.DeleteSweep, onClearHistory) }
+            item { SettingsActionRow("Playback diagnostics log", "${playbackLogs.size} events captured", 6, diagCount, Icons.Rounded.BugReport) { showLogsDialog = true } }
+            item {
+                SettingsSwitchRow(
+                    title = "Auto-save crash logs",
+                    subtitle = "Automatically write crash stack traces when Aria crashes",
+                    checked = settings.autoSaveCrashLogs,
+                    index = 7,
+                    count = diagCount,
+                ) { setPref(AutoSaveCrashLogsKey, it) }
+            }
+            item {
+                SettingsActionRow(
+                    title = "Crash log folder",
+                    subtitle = crashFolderSubtitle,
+                    index = 8,
+                    count = diagCount,
+                    icon = Icons.Rounded.Download,
+                    onClick = onPickCrashLogFolder,
+                )
+            }
+            if (hasCustomCrashFolder) {
+                item {
+                    SettingsActionRow(
+                        title = "Reset crash log folder",
+                        subtitle = "Switch back to Downloads/${AriaCrashHandler.DEFAULT_SUBFOLDER}",
+                        index = 9,
+                        count = diagCount,
+                        icon = Icons.Rounded.Refresh,
+                        onClick = onResetCrashLogFolder,
+                    )
+                }
+            }
+            item {
+                SettingsActionRow(
+                    title = "Test crash-log save",
+                    subtitle = "Write a small test file now to confirm folder access",
+                    index = if (hasCustomCrashFolder) 10 else 9,
+                    count = diagCount,
+                    icon = Icons.Rounded.Check,
+                    onClick = onTestCrashLogSave,
+                )
+            }
             item {
                 SettingsActionRow(
                     title = "Export crash & diagnostics bundle",
                     subtitle = if (AriaCrashHandler.readLatestCrash(context) != null) "Crash report available · Tap to export" else "System info + recent playback logs",
-                    index = 7,
-                    count = 8,
+                    index = if (hasCustomCrashFolder) 11 else 10,
+                    count = diagCount,
                     icon = Icons.Rounded.Upload,
                 ) {
                     onExportDiagnostics(AriaCrashHandler.buildDiagnosticsBundle(context))

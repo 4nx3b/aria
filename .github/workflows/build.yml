@@ -53,13 +53,15 @@ jobs:
       - name: Build native Rust DSP core (libaria_core.so)
         run: |
           mkdir -p app/src/main/jniLibs
-          cargo ndk \
-            --manifest-path rust/aria_core/Cargo.toml \
-            -t arm64-v8a \
-            -t armeabi-v7a \
-            --platform 24 \
-            -o app/src/main/jniLibs \
-            build --release
+          (
+            cd rust/aria_core
+            cargo ndk \
+              -t arm64-v8a \
+              -t armeabi-v7a \
+              --platform 24 \
+              -o ../../app/src/main/jniLibs \
+              build --release
+          )
           echo "=== Native library sizes ==="
           ls -lh app/src/main/jniLibs/*/libaria_core.so
           echo "=== Verifying 16 KB ELF LOAD alignment ==="

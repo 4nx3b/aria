@@ -46,8 +46,24 @@ pub struct SharedDspParams {
     pub crossfeed_angle_deg: AtomicI32,      // 30..180 deg for Speaker mode
     pub automix_lpf_hz: AtomicI32,           // 0=bypass, else 150..20000 Hz
     pub norm_gain_mb: AtomicI32,             // -600..+600 millibels
+    // Sora Wave 2: Pro Audio Lab parameters (all lock-free atomics)
+    pub eight_d_speed: AtomicI32,            // 0=Off, else 1..1000 (orbit speed)
+    pub stage_width_pct: AtomicI32,          // 0=mono, 100=neutral, 200=wide
+    pub tube_warmth: AtomicI32,              // 0..1000 soft asymmetric saturation
+    pub comp_amount: AtomicI32,              // 0..1000 gentle RMS bus compressor
+    pub peq_enabled: AtomicBool,
+    pub peq_preamp_cb: AtomicI32,            // -180..+120 centibels (-18..+12 dB)
+    pub peq_count: AtomicI32,                // 0..10
+    pub peq_type: [AtomicI32; MAX_EQ_BANDS], // 0=PK, 1=LSC, 2=HSC
+    pub peq_freq: [AtomicI32; MAX_EQ_BANDS], // 20..20000 Hz
+    pub peq_gain_cb: [AtomicI32; MAX_EQ_BANDS], // -180..+180 centibels
+    pub peq_q_x100: [AtomicI32; MAX_EQ_BANDS],  // 10..2000 (Q * 100)
     pub rms_bits: AtomicI32,                 // f32 bits of latest smoothed RMS (0..1)
     pub peak_bits: AtomicI32,                // f32 bits of latest smoothed peak (0..1)
+    pub rms_l_bits: AtomicI32,
+    pub rms_r_bits: AtomicI32,
+    pub peak_l_bits: AtomicI32,
+    pub peak_r_bits: AtomicI32,
     pub dirty: AtomicBool,
 }
 
@@ -76,8 +92,35 @@ impl SharedDspParams {
             crossfeed_angle_deg: AtomicI32::new(60),
             automix_lpf_hz: AtomicI32::new(0),
             norm_gain_mb: AtomicI32::new(0),
+            eight_d_speed: AtomicI32::new(0),
+            stage_width_pct: AtomicI32::new(100),
+            tube_warmth: AtomicI32::new(0),
+            comp_amount: AtomicI32::new(0),
+            peq_enabled: AtomicBool::new(false),
+            peq_preamp_cb: AtomicI32::new(0),
+            peq_count: AtomicI32::new(0),
+            peq_type: [
+                AtomicI32::new(0), AtomicI32::new(0), AtomicI32::new(0), AtomicI32::new(0), AtomicI32::new(0),
+                AtomicI32::new(0), AtomicI32::new(0), AtomicI32::new(0), AtomicI32::new(0), AtomicI32::new(0),
+            ],
+            peq_freq: [
+                AtomicI32::new(100), AtomicI32::new(250), AtomicI32::new(500), AtomicI32::new(1000), AtomicI32::new(2000),
+                AtomicI32::new(4000), AtomicI32::new(6000), AtomicI32::new(8000), AtomicI32::new(12000), AtomicI32::new(16000),
+            ],
+            peq_gain_cb: [
+                AtomicI32::new(0), AtomicI32::new(0), AtomicI32::new(0), AtomicI32::new(0), AtomicI32::new(0),
+                AtomicI32::new(0), AtomicI32::new(0), AtomicI32::new(0), AtomicI32::new(0), AtomicI32::new(0),
+            ],
+            peq_q_x100: [
+                AtomicI32::new(100), AtomicI32::new(100), AtomicI32::new(100), AtomicI32::new(100), AtomicI32::new(100),
+                AtomicI32::new(100), AtomicI32::new(100), AtomicI32::new(100), AtomicI32::new(100), AtomicI32::new(100),
+            ],
             rms_bits: AtomicI32::new(0),
             peak_bits: AtomicI32::new(0),
+            rms_l_bits: AtomicI32::new(0),
+            rms_r_bits: AtomicI32::new(0),
+            peak_l_bits: AtomicI32::new(0),
+            peak_r_bits: AtomicI32::new(0),
             dirty: AtomicBool::new(true),
         }
     }
@@ -309,6 +352,18 @@ pub struct AudioDspEngine {
     automix_lp_r: f32,
     side_lp_state: f32, // 1st-order LP on side channel to keep sub-bass mono (<180Hz)
     side_width: f32,
+    // Sora Wave 2: PEQ, 8D Orbit, Stage Width, Tube Warmth & RMS Bus Compressor
+    peq_active_count: usize,
+    peq_preamp_gain: f32,
+    peq_coeffs: [BiquadCoeffs; MAX_EQ_BANDS],
+    peq_states: [[BiquadState; MAX_EQ_BANDS]; MAX_CHANNELS],
+    eight_d_phase: f32,
+    eight_d_amount: f32,
+    tube_drive: f32,
+    tube_dc_l: f32,
+    tube_dc_r: f32,
+    comp_amount: f32,
+    comp_env: f32,
     target_norm_gain: f32,
     current_norm_gain: f32,
     fft_ring: [f32; FFT_SIZE],
@@ -341,6 +396,17 @@ impl AudioDspEngine {
             automix_lp_r: 0.0,
             side_lp_state: 0.0,
             side_width: 1.0,
+            peq_active_count: 0,
+            peq_preamp_gain: 1.0,
+            peq_coeffs: [BiquadCoeffs::identity(); MAX_EQ_BANDS],
+            peq_states: [[BiquadState::zero(); MAX_EQ_BANDS]; MAX_CHANNELS],
+            eight_d_phase: 0.0,
+            eight_d_amount: 0.0,
+            tube_drive: 0.0,
+            tube_dc_l: 0.0,
+            tube_dc_r: 0.0,
+            comp_amount: 0.0,
+            comp_env: 0.0,
             target_norm_gain: 1.0,
             current_norm_gain: 1.0,
             fft_ring: [0.0; FFT_SIZE],
@@ -351,6 +417,7 @@ impl AudioDspEngine {
     pub fn reset_states(&mut self) {
         self.eq_states = [[BiquadState::zero(); MAX_EQ_BANDS]; MAX_CHANNELS];
         self.bass_states = [BiquadState::zero(); MAX_CHANNELS];
+        self.peq_states = [[BiquadState::zero(); MAX_EQ_BANDS]; MAX_CHANNELS];
         self.reverb_l.reset();
         self.reverb_r.reset();
         self.cf_buf_l = [0.0; MAX_CROSSFEED_DELAY];
@@ -361,6 +428,9 @@ impl AudioDspEngine {
         self.automix_lp_l = 0.0;
         self.automix_lp_r = 0.0;
         self.side_lp_state = 0.0;
+        self.tube_dc_l = 0.0;
+        self.tube_dc_r = 0.0;
+        self.comp_env = 0.0;
         self.fft_ring = [0.0; FFT_SIZE];
         self.fft_pos = 0;
     }
@@ -398,8 +468,34 @@ impl AudioDspEngine {
         let bass_db = (params.bass_boost.load(Ordering::Relaxed) as f32 / 1000.0) * 8.5;
         self.bass_coeffs = BiquadCoeffs::low_shelf(self.sample_rate, 85.0, bass_db);
         let virt = (params.virtualizer.load(Ordering::Relaxed) as f32 / 1000.0).clamp(0.0, 1.0);
-        self.side_width = 1.0 + virt * 0.65;
+        let stage_pct = (params.stage_width_pct.load(Ordering::Relaxed) as f32 / 100.0).clamp(0.0, 2.0);
+        self.side_width = (stage_pct + virt * 0.65).clamp(0.0, 2.2);
         self.reverb_wet = (params.reverb.load(Ordering::Relaxed) as f32 / 1000.0).clamp(0.0, 1.0) * 0.42;
+        self.eight_d_amount = (params.eight_d_speed.load(Ordering::Relaxed) as f32 / 1000.0).clamp(0.0, 1.0);
+        self.tube_drive = (params.tube_warmth.load(Ordering::Relaxed) as f32 / 1000.0).clamp(0.0, 1.0);
+        self.comp_amount = (params.comp_amount.load(Ordering::Relaxed) as f32 / 1000.0).clamp(0.0, 1.0);
+
+        // Sora Wave 2: True Parametric EQ (up to 10 arbitrary PK / LSC / HSC biquads)
+        let peq_on = params.peq_enabled.load(Ordering::Relaxed);
+        let peq_n = (params.peq_count.load(Ordering::Relaxed).max(0) as usize).min(MAX_EQ_BANDS);
+        self.peq_active_count = if peq_on { peq_n } else { 0 };
+        let preamp_db = (params.peq_preamp_cb.load(Ordering::Relaxed) as f32 / 10.0).clamp(-18.0, 12.0);
+        self.peq_preamp_gain = if peq_on { 10.0_f32.powf(preamp_db / 20.0) } else { 1.0 };
+        for i in 0..MAX_EQ_BANDS {
+            if i < self.peq_active_count {
+                let btype = params.peq_type[i].load(Ordering::Relaxed);
+                let fc = (params.peq_freq[i].load(Ordering::Relaxed) as f32).clamp(20.0, 20_000.0);
+                let gain_db = (params.peq_gain_cb[i].load(Ordering::Relaxed) as f32 / 10.0).clamp(-18.0, 18.0);
+                let q = (params.peq_q_x100[i].load(Ordering::Relaxed) as f32 / 100.0).clamp(0.1, 20.0);
+                self.peq_coeffs[i] = match btype {
+                    1 => BiquadCoeffs::low_shelf(self.sample_rate, fc, gain_db),
+                    2 => BiquadCoeffs::high_shelf(self.sample_rate, fc, gain_db),
+                    _ => BiquadCoeffs::peaking(self.sample_rate, fc, q, gain_db),
+                };
+            } else {
+                self.peq_coeffs[i] = BiquadCoeffs::identity();
+            }
+        }
 
         // BS.2B Bauer crossfeed presets matching ArchiveTune CrossfeedEffect.kt
         let cf_mode = params.crossfeed_mode.load(Ordering::Relaxed);
@@ -449,6 +545,11 @@ impl AudioDspEngine {
 
         let bit_perfect = params.bit_perfect.load(Ordering::Relaxed);
         let eq_on = !bit_perfect && params.enabled.load(Ordering::Relaxed);
+        let peq_on = !bit_perfect && self.peq_active_count > 0;
+        let eight_d_on = !bit_perfect && self.eight_d_amount > 0.005;
+        let tube_on = !bit_perfect && self.tube_drive > 0.005;
+        let comp_on = !bit_perfect && self.comp_amount > 0.005;
+        let stage_on = !bit_perfect && (self.side_width - 1.0).abs() > 0.01;
         let cf_on = !bit_perfect && self.cf_enabled;
         let lpf_hz = if bit_perfect { 0 } else { params.automix_lpf_hz.load(Ordering::Relaxed) };
         let lpf_on = (150..=19500).contains(&lpf_hz);
@@ -465,15 +566,28 @@ impl AudioDspEngine {
 
         // One-pole LP coefficient for ~180 Hz mono sub-bass crossover
         let side_alpha = (2.0 * PI * 180.0 / self.sample_rate).clamp(0.001, 0.5);
+        let eight_d_inc = if eight_d_on {
+            2.0 * PI * (0.05 + self.eight_d_amount * 0.40) / self.sample_rate
+        } else {
+            0.0
+        };
+        let comp_atk = (1.0 - (-1.0 / (0.010 * self.sample_rate)).exp()).clamp(0.0005, 0.2);
+        let comp_rel = (1.0 - (-1.0 / (0.120 * self.sample_rate)).exp()).clamp(0.0001, 0.05);
 
         let mut sum_sq = 0.0_f32;
+        let mut sum_sq_l = 0.0_f32;
+        let mut sum_sq_r = 0.0_f32;
         let mut peak = 0.0_f32;
+        let mut peak_l = 0.0_f32;
+        let mut peak_r = 0.0_f32;
         let frames = samples.len() / ch_count;
         if frames == 0 {
             return;
         }
 
-        let bypass_all = bit_perfect || (!eq_on && !norm_gain_active && !cf_on && !lpf_on);
+        let bypass_all = bit_perfect
+            || (!eq_on && !peq_on && !eight_d_on && !tube_on && !comp_on && !stage_on
+                && !norm_gain_active && !cf_on && !lpf_on);
         let inv_32768 = 1.0_f32 / 32768.0;
         let active_bands = self.active_band_count;
 
@@ -492,6 +606,17 @@ impl AudioDspEngine {
             };
 
             if !bypass_all {
+                if peq_on {
+                    l *= self.peq_preamp_gain;
+                    if ch_count == 2 { r *= self.peq_preamp_gain; }
+                    for b in 0..self.peq_active_count {
+                        let c = &self.peq_coeffs[b];
+                        l = self.peq_states[0][b].tick(c, l);
+                        if ch_count == 2 {
+                            r = self.peq_states[1][b].tick(c, r);
+                        }
+                    }
+                }
                 if eq_on {
                     for b in 0..active_bands {
                         let c = &self.eq_coeffs[b];
@@ -504,28 +629,77 @@ impl AudioDspEngine {
                     if ch_count == 2 {
                         r = self.bass_states[1].tick(&self.bass_coeffs, r);
                     }
-                    // Mid/Side spatializer preserving punchy mono sub-bass below 180 Hz
-                    if ch_count == 2 && self.side_width > 1.005 {
-                        let mid = (l + r) * 0.5;
-                        let side = (l - r) * 0.5;
-                        self.side_lp_state += side_alpha * (side - self.side_lp_state);
-                        let side_low = self.side_lp_state;
-                        let side_high = side - side_low;
-                        let widened = side_low * 0.65 + side_high * self.side_width;
-                        l = mid + widened;
-                        r = mid - widened;
+                }
+
+                // Tube warmth (gentle even/odd harmonic saturation + DC blocker)
+                if tube_on {
+                    let drv = 1.0 + self.tube_drive * 1.45;
+                    let asym = 0.08 * self.tube_drive;
+                    let sl = (l * drv + asym * l * l).tanh() / drv.tanh();
+                    self.tube_dc_l = self.tube_dc_l * 0.997 + sl * 0.003;
+                    l = sl - self.tube_dc_l;
+                    if ch_count == 2 {
+                        let sr_s = (r * drv + asym * r * r).tanh() / drv.tanh();
+                        self.tube_dc_r = self.tube_dc_r * 0.997 + sr_s * 0.003;
+                        r = sr_s - self.tube_dc_r;
                     }
-                    // Warm zero-allocation stereo Schroeder room reverb
-                    if self.reverb_wet > 0.004 {
-                        let wet = self.reverb_wet;
-                        let dry = 1.0 - wet * 0.25;
-                        let rev_l = self.reverb_l.process(l);
-                        let rev_r = if ch_count == 2 { self.reverb_r.process(r) } else { rev_l };
-                        l = l * dry + rev_l * wet;
-                        if ch_count == 2 {
-                            r = r * dry + rev_r * wet;
-                        }
+                }
+
+                // Gentle RMS Bus Compressor (keeps loudness punchy & balanced)
+                if comp_on {
+                    let det = l.abs().max(r.abs());
+                    let coeff = if det > self.comp_env { comp_atk } else { comp_rel };
+                    self.comp_env += coeff * (det - self.comp_env);
+                    let thresh = 0.55 - self.comp_amount * 0.25;
+                    let gain_c = if self.comp_env > thresh {
+                        let over = self.comp_env - thresh;
+                        let ratio = 1.0 + self.comp_amount * 2.0; // up to 3:1
+                        (thresh + over / ratio) / self.comp_env.max(1e-6)
+                    } else {
+                        1.0
+                    };
+                    let makeup = 1.0 + self.comp_amount * 0.18;
+                    let g = gain_c * makeup;
+                    l *= g;
+                    if ch_count == 2 { r *= g; }
+                }
+
+                // Mid/Side Stereo Stage Width preserving punchy mono sub-bass below 180 Hz
+                if ch_count == 2 && stage_on {
+                    let mid = (l + r) * 0.5;
+                    let side = (l - r) * 0.5;
+                    self.side_lp_state += side_alpha * (side - self.side_lp_state);
+                    let side_low = self.side_lp_state;
+                    let side_high = side - side_low;
+                    let widened = side_low * 0.65_f32.min(self.side_width) + side_high * self.side_width;
+                    l = mid + widened;
+                    r = mid - widened;
+                }
+
+                // Warm zero-allocation stereo Schroeder room reverb
+                if eq_on && self.reverb_wet > 0.004 {
+                    let wet = self.reverb_wet;
+                    let dry = 1.0 - wet * 0.25;
+                    let rev_l = self.reverb_l.process(l);
+                    let rev_r = if ch_count == 2 { self.reverb_r.process(r) } else { rev_l };
+                    l = l * dry + rev_l * wet;
+                    if ch_count == 2 {
+                        r = r * dry + rev_r * wet;
                     }
+                }
+
+                // 8D Orbit Audio (smooth binaural LFO panning)
+                if ch_count == 2 && eight_d_on {
+                    self.eight_d_phase += eight_d_inc;
+                    if self.eight_d_phase > 2.0 * PI {
+                        self.eight_d_phase -= 2.0 * PI;
+                    }
+                    let pan = self.eight_d_phase.sin() * 0.65;
+                    let gain_l = (1.0 - pan).clamp(0.32, 1.18);
+                    let gain_r = (1.0 + pan).clamp(0.32, 1.18);
+                    let depth = 0.88 + 0.12 * self.eight_d_phase.cos();
+                    l *= gain_l * depth;
+                    r *= gain_r * depth;
                 }
 
                 // BS.2B Bauer stereo crossfeed (runs independently when headphones need it)
@@ -561,7 +735,7 @@ impl AudioDspEngine {
                     self.automix_lp_r = r;
                 }
 
-                // Loudness normalization + soft-knee tanh limiter
+                // Loudness normalization + soft-knee tanh ceiling limiter
                 let gain = if norm_gain_active { self.current_norm_gain } else { 1.0 };
                 l = soft_limit(l * gain);
                 if ch_count == 2 {
@@ -576,8 +750,14 @@ impl AudioDspEngine {
 
             let mono = if ch_count == 2 { (l + r) * 0.5 } else { l };
             sum_sq += mono * mono;
+            sum_sq_l += l * l;
+            sum_sq_r += r * r;
             let a = mono.abs();
+            let al = l.abs();
+            let ar = r.abs();
             if a > peak { peak = a; }
+            if al > peak_l { peak_l = al; }
+            if ar > peak_r { peak_r = ar; }
 
             // Subsample every 4th frame into FFT ring (~12 kHz effective analysis rate)
             if (f & 3) == 0 {
@@ -586,9 +766,16 @@ impl AudioDspEngine {
             }
         }
 
-        let rms = (sum_sq / frames as f32).sqrt().clamp(0.0, 1.0);
+        let inv_frames = 1.0 / frames as f32;
+        let rms = (sum_sq * inv_frames).sqrt().clamp(0.0, 1.0);
+        let rms_l = (sum_sq_l * inv_frames).sqrt().clamp(0.0, 1.0);
+        let rms_r = (sum_sq_r * inv_frames).sqrt().clamp(0.0, 1.0);
         params.rms_bits.store(rms.to_bits() as i32, Ordering::Relaxed);
         params.peak_bits.store(peak.clamp(0.0, 1.0).to_bits() as i32, Ordering::Relaxed);
+        params.rms_l_bits.store(rms_l.to_bits() as i32, Ordering::Relaxed);
+        params.rms_r_bits.store(rms_r.to_bits() as i32, Ordering::Relaxed);
+        params.peak_l_bits.store(peak_l.clamp(0.0, 1.0).to_bits() as i32, Ordering::Relaxed);
+        params.peak_r_bits.store(peak_r.clamp(0.0, 1.0).to_bits() as i32, Ordering::Relaxed);
     }
 
     /// Evaluates the exact cascaded 5-band or 10-band EQ + bass shelf curve in dB (20 Hz..20 kHz).

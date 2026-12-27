@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Person
@@ -186,6 +187,7 @@ fun SettingsScreen(
     onPickCrashLogFolder: () -> Unit = {},
     onResetCrashLogFolder: () -> Unit = {},
     onTestCrashLogSave: () -> Unit = {},
+    onOpenAudioLab: () -> Unit = {},
     onReplayOnboarding: () -> Unit = {},
     savedAccounts: List<AriaPreferencesRepository.SavedYouTubeSlot> = emptyList(),
     onSaveAccountSlot: () -> Unit = {},
@@ -580,8 +582,18 @@ fun SettingsScreen(
         }
 
         // PLAYBACK
-        if (matches("playback", "audio", "quality", "stream", "backend", "innertubex", "data saver", "normalization", "silence", "radio", "report", "crossfade", "automix", "bit-perfect", "bitperfect", "crossfeed", "bs2b", "sponsorblock", "skip", "visualizer", "fft", "spectrum", "reverb")) {
+        if (matches("playback", "audio", "lab", "autoeq", "peq", "parametric", "8d", "tube", "compressor", "device", "quality", "stream", "backend", "innertubex", "data saver", "normalization", "silence", "radio", "report", "crossfade", "automix", "bit-perfect", "bitperfect", "crossfeed", "bs2b", "sponsorblock", "skip", "visualizer", "fft", "spectrum", "reverb")) {
             item { GroupHeader("Playback & Audiophile DSP (Mochy + Rust)") }
+            item {
+                SettingsActionRow(
+                    title = "Pro Audio Lab (Rust DSP)",
+                    subtitle = "Parametric EQ / AutoEQ, 8D Orbit, Tube Warmth, Compressor, Live Meters & Device Profiles",
+                    index = 0,
+                    count = 15,
+                    icon = Icons.Rounded.GraphicEq,
+                    onClick = onOpenAudioLab,
+                )
+            }
             item {
                 Surface(
                     shape = groupedItemShape(0, 13),

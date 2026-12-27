@@ -239,3 +239,13 @@ val CrashLogFolderLabelKey = stringPreferencesKey("crash_log_folder_label")
 val SeekBarStyleKey = stringPreferencesKey("seek_bar_style")
 val ArtworkRadiusDpKey = intPreferencesKey("artwork_radius_dp")
 val ShowBottomRoutePillKey = booleanPreferencesKey("show_bottom_route_pill")
+
+// Sora Wave 2: Pro Audio Lab & Rust DSP
+val EightDSpeedKey = intPreferencesKey("eight_d_speed")
+val StageWidthPctKey = intPreferencesKey("stage_width_pct")
+val TubeWarmthKey = intPreferencesKey("tube_warmth")
+val CompAmountKey = intPreferencesKey("comp_amount")
+val PeqEnabledKey = booleanPreferencesKey("peq_enabled")
+val PeqProfileJsonKey = stringPreferencesKey("peq_profile_json")
+val DeviceAudioProfilesJsonKey = stringPreferencesKey("device_audio_profiles_json")
+val AutoSwitchDeviceProfileKey = booleanPreferencesKey("auto_switch_device_profile")

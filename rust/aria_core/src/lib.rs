@@ -282,3 +282,77 @@ pub extern "system" fn Java_com_aria_music_nativecore_RustCore_nativeExtractPale
         JNI_FALSE
     }
 }
+
+#[no_mangle]
+pub extern "system" fn Java_com_aria_music_nativecore_RustCore_nativeSetProFx(
+    _env: JNIEnv,
+    _class: JClass,
+    eight_d_speed: jint,
+    stage_width_pct: jint,
+    tube_warmth: jint,
+    comp_amount: jint,
+) {
+    PARAMS.eight_d_speed.store(eight_d_speed.clamp(0, 1000), Ordering::Relaxed);
+    PARAMS.stage_width_pct.store(stage_width_pct.clamp(0, 200), Ordering::Relaxed);
+    PARAMS.tube_warmth.store(tube_warmth.clamp(0, 1000), Ordering::Relaxed);
+    PARAMS.comp_amount.store(comp_amount.clamp(0, 1000), Ordering::Relaxed);
+    PARAMS.dirty.store(true, Ordering::Release);
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_aria_music_nativecore_RustCore_nativeSetParametricEq(
+    env: JNIEnv,
+    _class: JClass,
+    enabled: jboolean,
+    preamp_cb: jint,
+    count: jint,
+    types: JIntArray,
+    freqs: JIntArray,
+    gains_cb: JIntArray,
+    q_x100: JIntArray,
+) {
+    let n = (count.max(0) as usize).min(MAX_EQ_BANDS);
+    PARAMS.peq_enabled.store(enabled == JNI_TRUE && n > 0, Ordering::Relaxed);
+    PARAMS.peq_preamp_cb.store(preamp_cb.clamp(-180, 120), Ordering::Relaxed);
+    PARAMS.peq_count.store(n as i32, Ordering::Relaxed);
+    if n > 0 {
+        let mut t_buf = [0_i32; MAX_EQ_BANDS];
+        let mut f_buf = [1000_i32; MAX_EQ_BANDS];
+        let mut g_buf = [0_i32; MAX_EQ_BANDS];
+        let mut q_buf = [100_i32; MAX_EQ_BANDS];
+        let _ = env.get_int_array_region(&types, 0, &mut t_buf[..n]);
+        let _ = env.get_int_array_region(&freqs, 0, &mut f_buf[..n]);
+        let _ = env.get_int_array_region(&gains_cb, 0, &mut g_buf[..n]);
+        let _ = env.get_int_array_region(&q_x100, 0, &mut q_buf[..n]);
+        for i in 0..n {
+            PARAMS.peq_type[i].store(t_buf[i].clamp(0, 2), Ordering::Relaxed);
+            PARAMS.peq_freq[i].store(f_buf[i].clamp(20, 20000), Ordering::Relaxed);
+            PARAMS.peq_gain_cb[i].store(g_buf[i].clamp(-180, 180), Ordering::Relaxed);
+            PARAMS.peq_q_x100[i].store(q_buf[i].clamp(10, 2000), Ordering::Relaxed);
+        }
+    }
+    PARAMS.dirty.store(true, Ordering::Release);
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_aria_music_nativecore_RustCore_nativeGetStereoMeters(
+    env: JNIEnv,
+    _class: JClass,
+    out_meters: JFloatArray,
+) -> jboolean {
+    let len = match env.get_array_length(&out_meters) {
+        Ok(l) if l >= 4 => 4,
+        _ => return JNI_FALSE,
+    };
+    let vals = [
+        f32::from_bits(PARAMS.rms_l_bits.load(Ordering::Relaxed) as u32),
+        f32::from_bits(PARAMS.rms_r_bits.load(Ordering::Relaxed) as u32),
+        f32::from_bits(PARAMS.peak_l_bits.load(Ordering::Relaxed) as u32),
+        f32::from_bits(PARAMS.peak_r_bits.load(Ordering::Relaxed) as u32),
+    ];
+    if env.set_float_array_region(&out_meters, 0, &vals[..len]).is_ok() {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
+}

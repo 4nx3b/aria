@@ -279,3 +279,24 @@ Complete the final items (#34–#49) of the 49-item `4nx3b/ArchiveTune` porting 
   - Run `52109804436` ✅ **GREEN** (first shot!) — Released **`v1.0.18`** (`Aria-v1.0.18.apk`, 6,877,724 bytes, `versionCode=18`, `versionName=1.0.18`, V2 SHA-256 verified identical: `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`).
 - **Roadmap Status**: **49 / 49** portable features shipped across `v1.0.12` → `v1.0.18`. External hardware/binary extensions (`decent-usb-audio-driver`, `media3-decoder-ffmpeg`, TDLib `.so`, `yt-dlp`, Widevine L1) remain cleanly documented as optional.
 - **Release URL**: https://github.com/4nx3b/aria/releases/tag/v1.0.18
+
+---
+
+## Round 11 — Launch Crash Hotfix & Automatic Crash-Log Saver (`v1.0.19`, 2026-12-27)
+
+- **Root Cause**: `HomeScreen.kt` declared duplicate `LazyColumn` key `"smart_mixes"` at lines 329 and 385, crashing instantly on launch for any user with ≥3 recently played songs. Renamed the second section to `"taste_shortcuts"` and converted `chips`, `sections`, and `section.items` to `itemsIndexed` with index-salted keys. Added `-keepclassmembers enum com.aria.music.**` in `proguard-rules.pro`.
+- **Auto Crash-Log Saver**: Upgraded `AriaCrashHandler.kt` to mirror settings into lightweight `SharedPreferences` (`aria_crash_prefs`) and automatically write timestamped `aria-crash-<ts>.txt` logs to `Downloads/Aria/` (`MediaStore.Downloads` API 29+ / legacy `Downloads` API 24–28), or a custom persisted SAF folder picked in Settings (plus Reset and Test Save controls). Added `WRITE_EXTERNAL_STORAGE` (`maxSdkVersion="28"`).
+- **Commit / CI / Release**: `9c8cea6` → Run `52111981026` ✅ **GREEN** → **`v1.0.19`** (`Aria-v1.0.19.apk`, `6,894,144` B, V2 SHA-256 `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`).
+
+---
+
+## Round 12 — Sora Port Wave 1: Flagship Player Modes & Studio (`v1.0.22`, 2026-12-27)
+
+- **Items Shipped (#1–#6)**:
+  - **iPod Classic Click-Wheel** (`IpodPlayerOverlay.kt`): atan2 circular gesture wheel, haptic detents, `Now Playing` / `Up Next` / `Cover Flow`, 4 metal finishes.
+  - **Bedside Nightstand Clock** (`BedsideClockOverlay.kt`): adaptive OLED clock with burn-in drift, brightness dimmer, keep-screen-on, sleep timer chips.
+  - **Widgets Pack** (`AriaExtraWidgets.kt`, `AriaWideWidget.kt`): 2×2 Turntable & 4×2 Synced Lyrics widgets + API 26+ `PendingIntent.getForegroundService` fix on Wide widget.
+  - **5-Template Lyric Poster Maker** (`LyricsShareDialog.kt`): `Artwork`, `Poster`, `Receipt`, `Midnight`, `Paper`, center/watermark toggles, Save to `Pictures/Aria` + Share PNG.
+  - **Inline Music Video Mode** (`VideoModePane.kt`): muted video stream frame-synced to Aria's Rust-processed audio pipeline.
+  - **Player Layout Studio** (`PlayerStudioSheet.kt`, `ExpressiveComponents.kt`): `SeekBarStyle` (`WAVY`/`FLAT`/`PILL`/`THICK`), artwork radius slider (`8..40dp`), bottom route pill toggle.
+- **Commits / CI / Release**: `0da6864` (nested `/*` KDoc error in CI `52113200488`) → `fc84934` (`screenMode` capture order in CI `52113817984`) → `27c33ab` → Run `52114598484` ✅ **GREEN** → **`v1.0.22`** (`Aria-v1.0.22.apk`, V2 SHA-256 verified below).

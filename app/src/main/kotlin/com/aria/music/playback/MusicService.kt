@@ -99,6 +99,7 @@ class MusicService : MediaLibraryService() {
     private var automationJob: Job? = null
     private var sponsorSegments: List<SponsorSegment> = emptyList()
     private val skippedSegments = mutableSetOf<String>()
+    private var lastAppliedDeviceClass: String? = null
     private var radioLoading = false
 
     private data class CachedStream(
@@ -457,6 +458,32 @@ class MusicService : MediaLibraryService() {
             stateBus.setActiveVideo(mediaItem?.mediaId)
             com.aria.music.nativecore.RustCore.setAutoMixLpf(0)
             val cachedStats = mediaItem?.mediaId?.let { stateBus.getStats(it) }
+            if (currentSettings.autoSwitchDeviceProfile && !currentSettings.bitPerfectMode) {
+                val dc = com.aria.music.audio.OutputDeviceClass.fromRoute(detectAudioOutputRoute(this@MusicService))
+                if (dc.key != lastAppliedDeviceClass) {
+                    val saved = com.aria.music.audio.DeviceAudioProfileStore.decode(currentSettings.deviceAudioProfilesJson)[dc.key]
+                    if (saved != null) {
+                        lastAppliedDeviceClass = dc.key
+                        val applied = currentSettings.copy(
+                            eqEnabled = saved.eqEnabled,
+                            eqTenBand = saved.eqTenBand,
+                            eqBandLevels = saved.eqBandLevels,
+                            eq10BandLevels = saved.eq10BandLevels,
+                            bassBoostStrength = saved.bassBoost,
+                            virtualizerStrength = saved.virtualizer,
+                            reverbStrength = saved.reverb,
+                            eightDSpeed = saved.eightDSpeed,
+                            stageWidthPct = saved.stageWidthPct,
+                            tubeWarmth = saved.tubeWarmth,
+                            compAmount = saved.compAmount,
+                            peqEnabled = saved.peqEnabled,
+                            peqProfileJson = saved.peqProfileJson,
+                        )
+                        effectsManager.applySettings(applied)
+                        stateBus.postInfo("Applied ${dc.label} DSP profile")
+                    }
+                }
+            }
             effectsManager.applyNormalization(cachedStats?.loudnessDb, meta?.replayGainDb)
             if (meta?.localUri != null && cachedStats == null) {
                 inspectLocalStreamStats(meta)

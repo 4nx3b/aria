@@ -96,6 +96,28 @@ object RustCore {
         outPalette: IntArray,
     ): Boolean
 
+    @JvmStatic
+    private external fun nativeSetProFx(
+        eightDSpeed: Int,
+        stageWidthPct: Int,
+        tubeWarmth: Int,
+        compAmount: Int,
+    )
+
+    @JvmStatic
+    private external fun nativeSetParametricEq(
+        enabled: Boolean,
+        preampCb: Int,
+        count: Int,
+        types: IntArray,
+        freqs: IntArray,
+        gainsCb: IntArray,
+        qX100: IntArray,
+    )
+
+    @JvmStatic
+    private external fun nativeGetStereoMeters(outMeters: FloatArray): Boolean
+
     fun setDspParams(
         enabled: Boolean,
         bandLevelsMb: IntArray,
@@ -203,5 +225,53 @@ object RustCore {
         if (!isAvailable || argbPixels.isEmpty()) return null
         val out = IntArray(6)
         return if (nativeExtractPalette(argbPixels, out)) out else null
+    }
+
+    /** Sora Wave 2: 8D orbit speed (0..1000), stereo stage width (0..200%), tube warmth & RMS compressor (0..1000). */
+    fun setProFx(
+        eightDSpeed: Int,
+        stageWidthPct: Int,
+        tubeWarmth: Int,
+        compAmount: Int,
+    ) {
+        if (!isAvailable) return
+        nativeSetProFx(
+            eightDSpeed = eightDSpeed.coerceIn(0, 1000),
+            stageWidthPct = stageWidthPct.coerceIn(0, 200),
+            tubeWarmth = tubeWarmth.coerceIn(0, 1000),
+            compAmount = compAmount.coerceIn(0, 1000),
+        )
+    }
+
+    /** Sora Wave 2: up to 10 arbitrary AutoEQ / Parametric EQ biquad bands. */
+    fun setParametricEq(
+        enabled: Boolean,
+        preampCb: Int,
+        types: IntArray,
+        freqs: IntArray,
+        gainsCb: IntArray,
+        qX100: IntArray,
+    ) {
+        if (!isAvailable) return
+        val n = minOf(types.size, freqs.size, gainsCb.size, qX100.size, 10)
+        if (n <= 0) {
+            nativeSetParametricEq(false, 0, 0, IntArray(0), IntArray(0), IntArray(0), IntArray(0))
+            return
+        }
+        nativeSetParametricEq(
+            enabled = enabled,
+            preampCb = preampCb.coerceIn(-180, 120),
+            count = n,
+            types = types,
+            freqs = freqs,
+            gainsCb = gainsCb,
+            qX100 = qX100,
+        )
+    }
+
+    /** Writes `[rmsL, rmsR, peakL, peakR]` (0..1) with zero allocations. */
+    fun getStereoMeters(outMeters: FloatArray): Boolean {
+        if (!isAvailable || outMeters.size < 4) return false
+        return nativeGetStereoMeters(outMeters)
     }
 }

@@ -244,6 +244,15 @@ data class AriaSettings(
     val seekBarStyle: SeekBarStyle = SeekBarStyle.WAVY,
     val artworkRadiusDp: Int = 24,
     val showBottomRoutePill: Boolean = true,
+    // Sora Wave 2: Pro Audio Lab & Rust DSP
+    val eightDSpeed: Int = 0,
+    val stageWidthPct: Int = 100,
+    val tubeWarmth: Int = 0,
+    val compAmount: Int = 0,
+    val peqEnabled: Boolean = false,
+    val peqProfileJson: String = "",
+    val deviceAudioProfilesJson: String = "",
+    val autoSwitchDeviceProfile: Boolean = false,
 ) {
     companion object {
         /** Smoothly resamples 5-band EQ levels to 10-band or vice-versa. */

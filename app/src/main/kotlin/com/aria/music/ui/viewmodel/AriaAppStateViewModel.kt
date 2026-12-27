@@ -890,6 +890,94 @@ class AriaAppStateViewModel @Inject constructor(
         }
     }
 
+    fun setProFx(eightDSpeed: Int, stageWidthPct: Int, tubeWarmth: Int, compAmount: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            context.dataStore.edit { prefs ->
+                prefs[com.aria.music.constants.EightDSpeedKey] = eightDSpeed.coerceIn(0, 1000)
+                prefs[com.aria.music.constants.StageWidthPctKey] = stageWidthPct.coerceIn(0, 200)
+                prefs[com.aria.music.constants.TubeWarmthKey] = tubeWarmth.coerceIn(0, 1000)
+                prefs[com.aria.music.constants.CompAmountKey] = compAmount.coerceIn(0, 1000)
+                if ((eightDSpeed > 0 || stageWidthPct != 100 || tubeWarmth > 0 || compAmount > 0) &&
+                    prefs[BitPerfectModeKey] == true
+                ) {
+                    prefs[BitPerfectModeKey] = false
+                }
+            }
+        }
+    }
+
+    fun savePeqProfile(profile: com.aria.music.audio.ParametricEqProfile?) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val encoded = if (profile == null) "" else {
+                kotlinx.serialization.json.Json.encodeToString(
+                    com.aria.music.audio.ParametricEqProfile.serializer(),
+                    profile,
+                )
+            }
+            context.dataStore.edit { prefs ->
+                prefs[com.aria.music.constants.PeqProfileJsonKey] = encoded
+                if (profile != null && prefs[BitPerfectModeKey] == true) {
+                    prefs[BitPerfectModeKey] = false
+                }
+            }
+            _backupNotice.value = if (profile == null) "Cleared Parametric EQ profile" else "Loaded PEQ: ${profile.name} (${profile.bands.size} bands)"
+        }
+    }
+
+    fun saveDeviceAudioProfile(deviceClass: com.aria.music.audio.OutputDeviceClass) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val s = settings.value
+            val currentMap = com.aria.music.audio.DeviceAudioProfileStore.decode(s.deviceAudioProfilesJson).toMutableMap()
+            currentMap[deviceClass.key] = com.aria.music.audio.DeviceAudioProfile(
+                eqEnabled = s.eqEnabled,
+                eqTenBand = s.eqTenBand,
+                eqBandLevels = s.eqBandLevels,
+                eq10BandLevels = s.eq10BandLevels,
+                bassBoost = s.bassBoostStrength,
+                virtualizer = s.virtualizerStrength,
+                reverb = s.reverbStrength,
+                crossfeedPresetName = s.crossfeedPreset.name,
+                eightDSpeed = s.eightDSpeed,
+                stageWidthPct = s.stageWidthPct,
+                tubeWarmth = s.tubeWarmth,
+                compAmount = s.compAmount,
+                peqEnabled = s.peqEnabled,
+                peqProfileJson = s.peqProfileJson,
+            )
+            context.dataStore.edit { prefs ->
+                prefs[com.aria.music.constants.DeviceAudioProfilesJsonKey] =
+                    com.aria.music.audio.DeviceAudioProfileStore.encode(currentMap)
+            }
+            _backupNotice.value = "Saved DSP profile for ${deviceClass.label}"
+        }
+    }
+
+    fun applyDeviceAudioProfile(deviceClass: com.aria.music.audio.OutputDeviceClass) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val s = settings.value
+            val p = com.aria.music.audio.DeviceAudioProfileStore.decode(s.deviceAudioProfilesJson)[deviceClass.key]
+                ?: return@launch
+            context.dataStore.edit { prefs ->
+                prefs[BitPerfectModeKey] = false
+                prefs[EqEnabledKey] = p.eqEnabled
+                prefs[EqTenBandKey] = p.eqTenBand
+                prefs[EqBandLevelsKey] = p.eqBandLevels.joinToString(",")
+                prefs[Eq10BandLevelsKey] = p.eq10BandLevels.joinToString(",")
+                prefs[BassBoostKey] = p.bassBoost
+                prefs[VirtualizerKey] = p.virtualizer
+                prefs[ReverbStrengthKey] = p.reverb
+                prefs[CrossfeedPresetKey] = p.crossfeedPresetName
+                prefs[com.aria.music.constants.EightDSpeedKey] = p.eightDSpeed
+                prefs[com.aria.music.constants.StageWidthPctKey] = p.stageWidthPct
+                prefs[com.aria.music.constants.TubeWarmthKey] = p.tubeWarmth
+                prefs[com.aria.music.constants.CompAmountKey] = p.compAmount
+                prefs[com.aria.music.constants.PeqEnabledKey] = p.peqEnabled
+                prefs[com.aria.music.constants.PeqProfileJsonKey] = p.peqProfileJson
+            }
+            _backupNotice.value = "Applied ${deviceClass.label} DSP profile"
+        }
+    }
+
     private fun directorySize(dir: File): Long {
         if (!dir.exists()) return 0L
         return dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }

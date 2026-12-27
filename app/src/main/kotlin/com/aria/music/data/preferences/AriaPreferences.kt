@@ -97,6 +97,14 @@ import com.aria.music.constants.SeekBarStyle
 import com.aria.music.constants.SeekBarStyleKey
 import com.aria.music.constants.ShowBottomRoutePillKey
 import com.aria.music.constants.ArtworkRadiusDpKey
+import com.aria.music.constants.AutoSwitchDeviceProfileKey
+import com.aria.music.constants.CompAmountKey
+import com.aria.music.constants.DeviceAudioProfilesJsonKey
+import com.aria.music.constants.EightDSpeedKey
+import com.aria.music.constants.PeqEnabledKey
+import com.aria.music.constants.PeqProfileJsonKey
+import com.aria.music.constants.StageWidthPctKey
+import com.aria.music.constants.TubeWarmthKey
 import com.aria.music.constants.SkipSilenceKey
 import com.aria.music.constants.SofterLightKey
 import com.aria.music.constants.SpectrumVisualizerKey
@@ -248,6 +256,14 @@ class AriaPreferencesRepository @Inject constructor(
             seekBarStyle = prefs[SeekBarStyleKey].toEnum(SeekBarStyle.WAVY),
             artworkRadiusDp = (prefs[ArtworkRadiusDpKey] ?: 24).coerceIn(8, 40),
             showBottomRoutePill = prefs[ShowBottomRoutePillKey] ?: true,
+            eightDSpeed = (prefs[EightDSpeedKey] ?: 0).coerceIn(0, 1000),
+            stageWidthPct = (prefs[StageWidthPctKey] ?: 100).coerceIn(0, 200),
+            tubeWarmth = (prefs[TubeWarmthKey] ?: 0).coerceIn(0, 1000),
+            compAmount = (prefs[CompAmountKey] ?: 0).coerceIn(0, 1000),
+            peqEnabled = prefs[PeqEnabledKey] ?: false,
+            peqProfileJson = prefs[PeqProfileJsonKey].orEmpty(),
+            deviceAudioProfilesJson = prefs[DeviceAudioProfilesJsonKey].orEmpty(),
+            autoSwitchDeviceProfile = prefs[AutoSwitchDeviceProfileKey] ?: false,
         )
     }
 

@@ -636,6 +636,7 @@ private fun AriaRoot(
                         onPickCrashLogFolder = { crashLogFolderLauncher.launch(null) },
                         onResetCrashLogFolder = { appVm.resetCrashLogFolder() },
                         onTestCrashLogSave = { appVm.testCrashLogSave() },
+                        onOpenAudioLab = { navController.navigate("audio_lab") },
                         onReplayOnboarding = { navController.navigate("onboarding") },
                         savedAccounts = savedAccounts,
                         onSaveAccountSlot = { appVm.saveCurrentAccountSlot() },
@@ -645,6 +646,23 @@ private fun AriaRoot(
                         onUploadWebDav = { u, usr, p -> appVm.uploadBackupWebDav(u, usr, p) },
                         onRestoreWebDav = { u, usr, p -> appVm.restoreBackupWebDav(u, usr, p) },
                         onRecognitionMatchSearch = { navController.navigate("search") },
+                    )
+                }
+
+                composable("audio_lab") {
+                    com.aria.music.ui.screens.audiolab.AudioLabScreen(
+                        settings = settings,
+                        isPlaying = isPlaying,
+                        bottomPadding = PaddingValues(bottom = 24.dp),
+                        onBack = { navController.popBackStack() },
+                        onOpenEqualizer = { showEqSheet = true },
+                        onSetProFx = { d8, st, tb, cp -> appVm.setProFx(d8, st, tb, cp) },
+                        onSetPeqEnabled = { appVm.updatePref(com.aria.music.constants.PeqEnabledKey, it) },
+                        onSavePeqProfile = { appVm.savePeqProfile(it) },
+                        onSaveDeviceProfile = { appVm.saveDeviceAudioProfile(it) },
+                        onApplyDeviceProfile = { appVm.applyDeviceAudioProfile(it) },
+                        onToggleAutoSwitchDeviceProfile = { appVm.updatePref(com.aria.music.constants.AutoSwitchDeviceProfileKey, it) },
+                        onSetBitPerfect = { appVm.updatePref(BitPerfectModeKey, it) },
                     )
                 }
 

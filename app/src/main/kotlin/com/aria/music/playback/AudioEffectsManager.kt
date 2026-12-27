@@ -106,6 +106,33 @@ class AudioEffectsManager @Inject constructor() {
                 crossfeedMode = if (bitPerfect) CrossfeedPreset.OFF.modeId else settings.crossfeedPreset.modeId,
                 crossfeedAngleDeg = settings.crossfeedSpeakerAngle,
             )
+            RustCore.setProFx(
+                eightDSpeed = if (bitPerfect) 0 else settings.eightDSpeed,
+                stageWidthPct = if (bitPerfect) 100 else settings.stageWidthPct,
+                tubeWarmth = if (bitPerfect) 0 else settings.tubeWarmth,
+                compAmount = if (bitPerfect) 0 else settings.compAmount,
+            )
+            val peq = if (!bitPerfect && settings.peqEnabled && settings.peqProfileJson.isNotBlank()) {
+                runCatching {
+                    kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString(
+                        com.aria.music.audio.ParametricEqProfile.serializer(),
+                        settings.peqProfileJson,
+                    )
+                }.getOrNull()
+            } else null
+            if (peq != null && peq.bands.isNotEmpty()) {
+                val n = peq.bands.size.coerceAtMost(10)
+                RustCore.setParametricEq(
+                    enabled = true,
+                    preampCb = peq.preampCb,
+                    types = IntArray(n) { peq.bands[it].type },
+                    freqs = IntArray(n) { peq.bands[it].freqHz },
+                    gainsCb = IntArray(n) { peq.bands[it].gainCb },
+                    qX100 = IntArray(n) { peq.bands[it].qX100 },
+                )
+            } else {
+                RustCore.setParametricEq(false, 0, IntArray(0), IntArray(0), IntArray(0), IntArray(0))
+            }
             if (bitPerfect) {
                 RustCore.setAutoMixLpf(0)
             }

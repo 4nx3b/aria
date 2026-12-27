@@ -106,6 +106,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.aria.music.extensions.formatDurationSeconds
 import com.aria.music.models.MediaMetadata
+import com.aria.music.ui.motion.AriaSheenBorder
 import com.aria.music.ui.theme.AriaMotion
 import com.aria.music.ui.theme.LocalAriaTokens
 import com.aria.music.ui.theme.LocalExpressiveMotionEnabled
@@ -683,6 +684,12 @@ fun ExpressiveMiniPlayer(
                 durationMsFlow = durationMsFlow,
                 modifier = Modifier.align(Alignment.BottomStart),
             )
+            // Signature Aria specular sheen along the floating mini player edge
+            AriaSheenBorder(
+                accentColor = MaterialTheme.colorScheme.primary,
+                cornerRadius = 24.dp,
+                active = playing,
+            )
         }
     }
 }
@@ -746,13 +753,19 @@ fun ExpressiveFloatingNavBar(
             .fillMaxWidth()
             .height(tokens.navBarHeight),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            AriaSheenBorder(
+                accentColor = MaterialTheme.colorScheme.primary,
+                cornerRadius = tokens.navBarHeight / 2,
+                active = true,
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
             items.forEach { item ->
                 val selected = selectedRoute == item.route
                 val pillColor by animateColorAsState(
@@ -826,6 +839,7 @@ fun ExpressiveFloatingNavBar(
         }
     }
 }
+}
 
 /** Bottom chrome gradient scrim fading scrolling content smoothly under floating shapes. */
 @Composable
@@ -888,10 +902,15 @@ fun TrackRow(
         animationSpec = AriaMotion.effects(),
         label = "trackBg",
     )
+    val rowCorner by animateDpAsState(
+        targetValue = if (isCurrent) 20.dp else 14.dp,
+        animationSpec = AriaMotion.spatialFast(),
+        label = "trackCorner",
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(rowCorner))
             .background(bgColor)
             .expressivePressScale(0.97f, interactionSource)
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
@@ -1023,10 +1042,13 @@ fun ExpressiveSectionHeader(
             }
         }
         if (actionLabel != null && onAction != null) {
+            val actionSrc = remember { MutableInteractionSource() }
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 onClick = onAction,
+                interactionSource = actionSrc,
+                modifier = Modifier.expressivePressScale(0.93f, actionSrc),
             ) {
                 Text(
                     text = actionLabel,

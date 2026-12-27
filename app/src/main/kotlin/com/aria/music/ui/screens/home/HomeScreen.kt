@@ -1,6 +1,7 @@
 package com.aria.music.ui.screens.home
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -63,6 +64,8 @@ import com.aria.music.ui.components.ArtImage
 import com.aria.music.ui.components.ExpressiveSectionHeader
 import com.aria.music.ui.components.ShimmerHomeSkeleton
 import com.aria.music.ui.components.expressivePressScale
+import com.aria.music.ui.motion.AriaAmbientHeaderAura
+import com.aria.music.ui.motion.ariaEntrance
 import com.aria.music.ui.theme.AriaMotion
 import com.aria.music.ui.viewmodel.HomeViewModel
 import com.music.innertube.models.AlbumItem
@@ -100,20 +103,28 @@ fun HomeScreen(
         }
     }
 
-    PullToRefreshBox(
-        isRefreshing = state.refreshing,
-        onRefresh = { homeViewModel.loadHome(chip = state.selectedChip, isRefresh = true) },
-        modifier = Modifier.fillMaxSize(),
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        AriaAmbientHeaderAura(
+            primaryColor = MaterialTheme.colorScheme.primary,
+            secondaryColor = MaterialTheme.colorScheme.tertiary,
+            height = 240.dp,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
+        PullToRefreshBox(
+            isRefreshing = state.refreshing,
+            onRefresh = { homeViewModel.loadHome(chip = state.selectedChip, isRefresh = true) },
+            modifier = Modifier.fillMaxSize(),
+        ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // Expressive Greeting Header
-            item(key = "header") {
+            item(key = "header", contentType = "header") {
                 Row(
                     modifier = Modifier
+                        .ariaEntrance(0)
                         .fillMaxWidth()
                         .windowInsetsPadding(WindowInsets.statusBars)
                         .padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 6.dp),
@@ -131,7 +142,7 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            AriaBrandEmblem(modifier = Modifier.size(32.dp))
+                            AriaBrandEmblem(modifier = Modifier.size(32.dp), breathing = true)
                             Text(
                                 text = "Aria",
                                 style = MaterialTheme.typography.displayMedium,
@@ -174,12 +185,13 @@ fun HomeScreen(
 
             // Sign-in prompt chip if guest
             if (!account.signedIn) {
-                item(key = "guest_banner") {
+                item(key = "guest_banner", contentType = "banner") {
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
                         onClick = onOpenSignIn,
                         modifier = Modifier
+                            .ariaEntrance(1)
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp),
                     ) {
@@ -327,8 +339,8 @@ fun HomeScreen(
 
             // On-Device Smart Recommendation Mixes (ArchiveTune #20)
             if (smartMixes.isNotEmpty()) {
-                item(key = "smart_mixes") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item(key = "smart_mixes", contentType = "carousel") {
+                    Column(modifier = Modifier.ariaEntrance(2), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ExpressiveSectionHeader(title = "Made for you (On-device)")
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 16.dp),
@@ -360,8 +372,8 @@ fun HomeScreen(
 
             // Continue Listening (from local Room listening history)
             if (recentlyPlayed.isNotEmpty()) {
-                item(key = "recent") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item(key = "recent", contentType = "carousel") {
+                    Column(modifier = Modifier.ariaEntrance(3), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ExpressiveSectionHeader(title = "Jump back in")
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 16.dp),
@@ -473,8 +485,9 @@ fun HomeScreen(
             itemsIndexed(
                 state.sections,
                 key = { secIdx, sec -> "sec_${secIdx}_${sec.title}_${sec.items.firstOrNull()?.id}" },
+                contentType = { _, _ -> "shelf" },
             ) { secIdx, section ->
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(modifier = Modifier.ariaEntrance(secIdx.coerceAtMost(6) + 2), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ExpressiveSectionHeader(title = section.title)
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -522,6 +535,7 @@ fun HomeScreen(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -540,10 +554,18 @@ private fun MoodChipPill(
         animationSpec = AriaMotion.effects(),
         label = "chipFg",
     )
+    val corner by animateDpAsState(
+        targetValue = if (selected) 12.dp else 22.dp,
+        animationSpec = AriaMotion.spatialFast(),
+        label = "chipCorner",
+    )
+    val src = remember { MutableInteractionSource() }
     Surface(
-        shape = if (selected) RoundedCornerShape(14.dp) else CircleShape,
+        shape = RoundedCornerShape(corner),
         color = bg,
         onClick = onClick,
+        interactionSource = src,
+        modifier = Modifier.expressivePressScale(0.93f, src),
     ) {
         Text(
             text = label,

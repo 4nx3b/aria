@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -78,6 +79,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -95,6 +97,8 @@ import com.aria.music.ui.components.ExpressiveSectionHeader
 import com.aria.music.ui.components.SwipeableTrackRow
 import com.aria.music.ui.components.TrackRow
 import com.aria.music.ui.components.groupedItemShape
+import com.aria.music.ui.motion.AriaAmbientHeaderAura
+import com.aria.music.ui.motion.ariaEntrance
 import com.aria.music.ui.screens.home.MediaCard
 import com.aria.music.ui.theme.AriaMotion
 import com.aria.music.ui.theme.rememberAnimatedArtworkColors
@@ -135,8 +139,9 @@ fun AlbumDetailScreen(
             val artColors = rememberAnimatedArtworkColors(thumb, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.surface)
             val tracks = remember(page) { page.songs.map { it.toAriaMetadata() } }
             val artistName = album.artists?.joinToString(", ") { it.name }.orEmpty()
+            val listState = rememberLazyListState()
 
-            LazyColumn(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
@@ -146,38 +151,52 @@ fun AlbumDetailScreen(
                             1.0f to MaterialTheme.colorScheme.surface,
                         ),
                     ),
-                contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 24.dp),
             ) {
-                item(key = "album_header", contentType = "header") {
-                    DetailHeroHeader(
-                        title = album.title,
-                        subtitle = listOfNotNull(artistName.ifBlank { null }, album.year?.toString(), formatTrackSummary(tracks)).joinToString(" · "),
-                        thumbnailUrl = thumb,
-                        isSaved = isSaved,
-                        isPinned = isPinned,
-                        onBack = onBack,
-                        onPlay = { onPlayTracks(tracks, 0, false) },
-                        onShuffle = { onPlayTracks(tracks, 0, true) },
-                        onToggleSave = { onToggleSave(album.title, artistName, album.artists?.firstOrNull()?.id, album.year, thumb) },
-                        onTogglePin = { onTogglePin(album.title, artistName, thumb) },
-                    )
-                }
-                itemsIndexed(
-                    items = tracks,
-                    key = { i, t -> "${i}_${t.id}" },
-                    contentType = { _, _ -> "track" },
-                ) { idx, track ->
-                    TrackRow(
-                        track = track,
-                        isCurrent = track.id == currentTrackId,
-                        isPlaying = isPlaying && track.id == currentTrackId,
-                        isCached = track.id in cachedIds,
-                        trackNumber = idx + 1,
-                        showArtwork = false,
-                        onClick = { onPlayTracks(tracks, idx, false) },
-                        onMoreClick = { onTrackMore(track) },
-                        modifier = Modifier.animateItem().padding(horizontal = 6.dp),
-                    )
+                AriaAmbientHeaderAura(
+                    primaryColor = artColors.primary,
+                    secondaryColor = artColors.tertiary,
+                    height = 280.dp,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 24.dp),
+                ) {
+                    item(key = "album_header", contentType = "header") {
+                        DetailHeroHeader(
+                            title = album.title,
+                            subtitle = listOfNotNull(artistName.ifBlank { null }, album.year?.toString(), formatTrackSummary(tracks)).joinToString(" · "),
+                            thumbnailUrl = thumb,
+                            isSaved = isSaved,
+                            isPinned = isPinned,
+                            scrollOffsetProvider = {
+                                if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset.toFloat() else 600f
+                            },
+                            onBack = onBack,
+                            onPlay = { onPlayTracks(tracks, 0, false) },
+                            onShuffle = { onPlayTracks(tracks, 0, true) },
+                            onToggleSave = { onToggleSave(album.title, artistName, album.artists?.firstOrNull()?.id, album.year, thumb) },
+                            onTogglePin = { onTogglePin(album.title, artistName, thumb) },
+                        )
+                    }
+                    itemsIndexed(
+                        items = tracks,
+                        key = { i, t -> "${i}_${t.id}" },
+                        contentType = { _, _ -> "track" },
+                    ) { idx, track ->
+                        TrackRow(
+                            track = track,
+                            isCurrent = track.id == currentTrackId,
+                            isPlaying = isPlaying && track.id == currentTrackId,
+                            isCached = track.id in cachedIds,
+                            trackNumber = idx + 1,
+                            showArtwork = false,
+                            onClick = { onPlayTracks(tracks, idx, false) },
+                            onMoreClick = { onTrackMore(track) },
+                            modifier = Modifier.animateItem().padding(horizontal = 6.dp),
+                        )
+                    }
                 }
             }
         }
@@ -214,8 +233,10 @@ fun ArtistDetailScreen(
             val artist = page.artist
             val thumb = artist.thumbnail.highResThumbnail(1080)
             val artColors = rememberAnimatedArtworkColors(thumb, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.surface)
+            val listState = rememberLazyListState()
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 24.dp),
             ) {
@@ -225,7 +246,19 @@ fun ArtistDetailScreen(
                             .fillMaxWidth()
                             .height(310.dp),
                     ) {
-                        ArtImage(thumb, artist.title, shape = RoundedCornerShape(0.dp), modifier = Modifier.fillMaxSize())
+                        ArtImage(
+                            thumb,
+                            artist.title,
+                            shape = RoundedCornerShape(0.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    val off = if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset.toFloat() else 600f
+                                    translationY = off * 0.36f
+                                    scaleX = 1f + (off / 2400f).coerceIn(0f, 0.14f)
+                                    scaleY = 1f + (off / 2400f).coerceIn(0f, 0.14f)
+                                },
+                        )
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -361,8 +394,9 @@ fun RemotePlaylistDetailScreen(
                 filterAndSortTracks(allTracks, query, sort)
             }
             val summary = listOfNotNull(pl.author?.name, formatTrackSummary(allTracks)).joinToString(" · ")
+            val listState = rememberLazyListState()
 
-            LazyColumn(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
@@ -372,20 +406,33 @@ fun RemotePlaylistDetailScreen(
                             1.0f to MaterialTheme.colorScheme.surface,
                         ),
                     ),
-                contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 28.dp),
             ) {
-                item(key = "pl_hero", contentType = "header") {
-                    PlaylistHeroAndControls(
-                        title = pl.title,
-                        subtitle = summary,
-                        thumbnailUrl = thumb,
-                        isPinned = isPinned,
-                        loadingMore = loadingMore,
-                        loadedCount = allTracks.size,
-                        sort = sort,
-                        searchOpen = searchOpen,
-                        query = query,
-                        onBack = onBack,
+                AriaAmbientHeaderAura(
+                    primaryColor = artColors.primary,
+                    secondaryColor = artColors.tertiary,
+                    height = 280.dp,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 28.dp),
+                ) {
+                    item(key = "pl_hero", contentType = "header") {
+                        PlaylistHeroAndControls(
+                            title = pl.title,
+                            subtitle = summary,
+                            thumbnailUrl = thumb,
+                            isPinned = isPinned,
+                            loadingMore = loadingMore,
+                            loadedCount = allTracks.size,
+                            sort = sort,
+                            searchOpen = searchOpen,
+                            query = query,
+                            scrollOffsetProvider = {
+                                if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset.toFloat() else 600f
+                            },
+                            onBack = onBack,
                         onPlay = { onPlayTracks(visibleTracks, 0, false) },
                         onShuffle = { onPlayTracks(visibleTracks, 0, true) },
                         onToggleSearch = {
@@ -446,6 +493,7 @@ fun RemotePlaylistDetailScreen(
                         }
                     }
                 }
+            }
             }
 
             if (showOptionsSheet) {
@@ -546,8 +594,9 @@ fun LocalPlaylistDetailScreen(
         append("${formatTrackSummary(allTracks)} · Local playlist")
         playlist?.description?.takeIf { it.isNotBlank() }?.let { append("\n$it") }
     }
+    val listState = rememberLazyListState()
 
-    LazyColumn(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
@@ -557,20 +606,33 @@ fun LocalPlaylistDetailScreen(
                     1.0f to MaterialTheme.colorScheme.surface,
                 ),
             ),
-        contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 28.dp),
     ) {
-        item(key = "lpl_hero", contentType = "header") {
-            PlaylistHeroAndControls(
-                title = playlist?.name ?: "Playlist",
-                subtitle = summary,
-                thumbnailUrl = thumb,
-                isPinned = false,
-                loadingMore = false,
-                loadedCount = allTracks.size,
-                sort = sort,
-                searchOpen = searchOpen,
-                query = query,
-                onBack = onBack,
+        AriaAmbientHeaderAura(
+            primaryColor = artColors.primary,
+            secondaryColor = artColors.tertiary,
+            height = 280.dp,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 28.dp),
+        ) {
+            item(key = "lpl_hero", contentType = "header") {
+                PlaylistHeroAndControls(
+                    title = playlist?.name ?: "Playlist",
+                    subtitle = summary,
+                    thumbnailUrl = thumb,
+                    isPinned = false,
+                    loadingMore = false,
+                    loadedCount = allTracks.size,
+                    sort = sort,
+                    searchOpen = searchOpen,
+                    query = query,
+                    scrollOffsetProvider = {
+                        if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset.toFloat() else 600f
+                    },
+                    onBack = onBack,
                 onPlay = { onPlayTracks(visibleTracks, 0, false) },
                 onShuffle = { onPlayTracks(visibleTracks, 0, true) },
                 onToggleSearch = {
@@ -653,6 +715,7 @@ fun LocalPlaylistDetailScreen(
                 }
             }
         }
+    }
     }
 
     if (showOptionsSheet) {
@@ -777,6 +840,7 @@ private fun PlaylistHeroAndControls(
     onSelectSort: (PlaylistSort) -> Unit,
     onTogglePin: (() -> Unit)?,
     onOpenOptions: () -> Unit,
+    scrollOffsetProvider: () -> Float = { 0f },
 ) {
     Column(
         modifier = Modifier
@@ -808,7 +872,17 @@ private fun PlaylistHeroAndControls(
             url = thumbnailUrl,
             contentDescription = title,
             shape = RoundedCornerShape(26.dp),
-            modifier = Modifier.size(204.dp),
+            modifier = Modifier
+                .ariaEntrance(0)
+                .size(204.dp)
+                .graphicsLayer {
+                    val off = scrollOffsetProvider()
+                    translationY = off * 0.25f
+                    val s = (1f - off / 1600f).coerceIn(0.84f, 1f)
+                    scaleX = s
+                    scaleY = s
+                    alpha = (1f - off / 900f).coerceIn(0.35f, 1f)
+                },
         )
         Spacer(Modifier.height(14.dp))
         Text(
@@ -818,6 +892,7 @@ private fun PlaylistHeroAndControls(
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.ariaEntrance(1),
         )
         Spacer(Modifier.height(4.dp))
         Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -1054,6 +1129,7 @@ private fun DetailHeroHeader(
     onShuffle: () -> Unit,
     onToggleSave: () -> Unit,
     onTogglePin: () -> Unit,
+    scrollOffsetProvider: () -> Float = { 0f },
 ) {
     Column(
         modifier = Modifier
@@ -1079,7 +1155,17 @@ private fun DetailHeroHeader(
             url = thumbnailUrl,
             contentDescription = title,
             shape = RoundedCornerShape(26.dp),
-            modifier = Modifier.size(210.dp),
+            modifier = Modifier
+                .ariaEntrance(0)
+                .size(210.dp)
+                .graphicsLayer {
+                    val off = scrollOffsetProvider()
+                    translationY = off * 0.25f
+                    val s = (1f - off / 1600f).coerceIn(0.84f, 1f)
+                    scaleX = s
+                    scaleY = s
+                    alpha = (1f - off / 900f).coerceIn(0.35f, 1f)
+                },
         )
         Spacer(Modifier.height(14.dp))
         Text(
@@ -1089,6 +1175,7 @@ private fun DetailHeroHeader(
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.ariaEntrance(1),
         )
         Spacer(Modifier.height(4.dp))
         Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)

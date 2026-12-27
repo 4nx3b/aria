@@ -111,6 +111,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -162,6 +163,10 @@ import com.aria.music.ui.components.LiveAudioChainPill
 import com.aria.music.ui.components.NowPlayingBarsGlyph
 import com.aria.music.ui.components.expressivePressScale
 import com.aria.music.ui.components.groupedItemShape
+import com.aria.music.ui.motion.AriaPulseDot
+import com.aria.music.ui.motion.AriaRollingText
+import com.aria.music.ui.motion.AriaSheenBorder
+import com.aria.music.ui.motion.AriaSparkBurst
 import com.aria.music.ui.theme.AriaMotion
 import com.aria.music.ui.theme.ArtworkColors
 import com.aria.music.ui.theme.LocalExpressiveMotionEnabled
@@ -334,19 +339,16 @@ fun NowPlayingScreen(
                         .clickable(interactionSource = pillSrc, indication = null) { showSignalSheet = true }
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 ) {
-                    Text(
+                    AriaRollingText(
                         text = track.album?.title ?: "NOW PLAYING",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.62f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                     if (streamStats != null) {
-                        Text(
+                        AriaRollingText(
                             text = streamStats.shortBadge,
                             style = MaterialTheme.typography.labelSmall,
                             color = artworkColors.primary.copy(alpha = 0.92f),
-                            maxLines = 1,
                         )
                     }
                 }
@@ -708,30 +710,37 @@ fun NowPlayingScreen(
                         interactionSource = chipSrc,
                         modifier = Modifier.expressivePressScale(0.94f, chipSrc),
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(
-                                routeIcon,
-                                contentDescription = null,
-                                tint = Color.White.copy(alpha = 0.72f),
-                                modifier = Modifier.size(15.dp),
+                        Box(contentAlignment = Alignment.Center) {
+                            AriaSheenBorder(
+                                accentColor = artworkColors.primary,
+                                cornerRadius = 24.dp,
+                                active = playing && (settings.eqEnabled || sleepAfterTrack || sleepTimerRemainingMs != null),
+                                modifier = Modifier.matchParentSize(),
                             )
-                            Text(
-                                text = statusText,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.78f),
-                                maxLines = 1,
-                            )
-                            if (RustCore.isAvailable && settings.eqEnabled) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(5.dp)
-                                        .clip(CircleShape)
-                                        .background(artworkColors.primary),
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    routeIcon,
+                                    contentDescription = null,
+                                    tint = Color.White.copy(alpha = 0.72f),
+                                    modifier = Modifier.size(15.dp),
                                 )
+                                Text(
+                                    text = statusText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.78f),
+                                    maxLines = 1,
+                                )
+                                if (RustCore.isAvailable && settings.eqEnabled) {
+                                    AriaPulseDot(
+                                        color = artworkColors.primary,
+                                        active = playing,
+                                        dotSize = 5.dp,
+                                    )
+                                }
                             }
                         }
                     }
@@ -852,7 +861,7 @@ fun NowPlayingScreen(
                     }
                 }
 
-                // Group 3: Sora Flagship Modes & Player Studio
+                // Group 3: Aria Signature Modes & Studio
                 val group3 = listOf(
                     Triple(
                         Icons.Rounded.Tune,
@@ -867,7 +876,7 @@ fun NowPlayingScreen(
                     },
                     Triple(
                         Icons.Rounded.Loop,
-                        "iPod Classic wheel",
+                        "Aria Rotary Deck",
                     ) { showMoreSheet = false; showIpod = true },
                     Triple(
                         Icons.Rounded.Bedtime,
@@ -877,7 +886,7 @@ fun NowPlayingScreen(
                 val group3Subtitles = listOf(
                     "Seek bar, radius & backdrop",
                     "Muted synced video + Rust DSP",
-                    "Click-wheel + Cover Flow",
+                    "Orbital jog dial & cover orbit",
                     "Nightstand dimmer & sleep chips",
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1197,6 +1206,7 @@ private fun PlayerMetadataRow(
         animationSpec = AriaMotion.spatialFast(),
         label = "likeScale",
     )
+    var likeBurstCount by remember { mutableIntStateOf(0) }
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -1235,26 +1245,39 @@ private fun PlayerMetadataRow(
                 )
             }
         }
-        IconButton(onClick = onToggleLike, modifier = Modifier.size(48.dp)) {
-            AnimatedContent(
-                targetState = isLiked,
-                transitionSpec = {
-                    (fadeIn(tween(140)) + scaleIn(initialScale = 0.6f, animationSpec = AriaMotion.spatialFast())) togetherWith
-                        (fadeOut(tween(100)) + scaleOut(targetScale = 0.6f))
+        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            AriaSparkBurst(
+                trigger = likeBurstCount,
+                color = accent,
+                modifier = Modifier.size(64.dp),
+            )
+            IconButton(
+                onClick = {
+                    if (!isLiked) likeBurstCount++
+                    onToggleLike()
                 },
-                label = "likeIcon",
-            ) { liked ->
-                Icon(
-                    imageVector = if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    contentDescription = if (liked) "Remove like" else "Like song",
-                    tint = if (liked) accent else Color.White.copy(alpha = 0.80f),
-                    modifier = Modifier
-                        .size(28.dp)
-                        .graphicsLayer {
-                            scaleX = likeScale
-                            scaleY = likeScale
-                        },
-                )
+                modifier = Modifier.size(48.dp),
+            ) {
+                AnimatedContent(
+                    targetState = isLiked,
+                    transitionSpec = {
+                        (fadeIn(tween(140)) + scaleIn(initialScale = 0.6f, animationSpec = AriaMotion.spatialFast())) togetherWith
+                            (fadeOut(tween(100)) + scaleOut(targetScale = 0.6f))
+                    },
+                    label = "likeIcon",
+                ) { liked ->
+                    Icon(
+                        imageVector = if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        contentDescription = if (liked) "Remove like" else "Like song",
+                        tint = if (liked) accent else Color.White.copy(alpha = 0.80f),
+                        modifier = Modifier
+                            .size(28.dp)
+                            .graphicsLayer {
+                                scaleX = likeScale
+                                scaleY = likeScale
+                            },
+                    )
+                }
             }
         }
     }
@@ -1458,6 +1481,7 @@ private fun ArtworkStage(
 
     val burstScale = remember { Animatable(0f) }
     val burstAlpha = remember { Animatable(0f) }
+    var artBurstTrigger by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
 
     Box(
@@ -1492,6 +1516,7 @@ private fun ArtworkStage(
                         onDoubleTap = {
                             onDoubleTapLike()
                             if (showHeartBurst) {
+                                artBurstTrigger++
                                 scope.launch {
                                     burstScale.snapTo(0.4f)
                                     burstAlpha.snapTo(0.95f)
@@ -1513,7 +1538,12 @@ private fun ArtworkStage(
                 artCorner = artCorner,
                 artworkColors = artworkColors,
             )
-            // Double-tap heart burst feedback
+            // Double-tap spark + heart burst feedback
+            AriaSparkBurst(
+                trigger = artBurstTrigger,
+                color = artworkColors.primary,
+                modifier = Modifier.align(Alignment.Center).size(168.dp),
+            )
             Icon(
                 imageVector = Icons.Rounded.Favorite,
                 contentDescription = null,

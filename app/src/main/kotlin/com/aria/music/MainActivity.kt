@@ -399,22 +399,30 @@ private fun AriaRoot(
                 modifier = Modifier.fillMaxSize(),
                 enterTransition = {
                     if (settings.expressiveMotion) {
-                        slideInHorizontally(tween(240)) { (it * 0.08f).toInt() } + fadeIn(tween(200))
+                        slideInHorizontally(AriaMotion.spatialDefault()) { (it * 0.10f).toInt() } +
+                            scaleIn(initialScale = 0.96f, animationSpec = AriaMotion.spatialDefault()) +
+                            fadeIn(tween(200))
                     } else fadeIn(tween(120))
                 },
                 exitTransition = {
                     if (settings.expressiveMotion) {
-                        slideOutHorizontally(tween(200)) { -(it * 0.04f).toInt() } + fadeOut(tween(160))
+                        slideOutHorizontally(tween(210)) { -(it * 0.05f).toInt() } +
+                            scaleOut(targetScale = 0.97f, animationSpec = tween(210)) +
+                            fadeOut(tween(150))
                     } else fadeOut(tween(100))
                 },
                 popEnterTransition = {
                     if (settings.expressiveMotion) {
-                        slideInHorizontally(tween(240)) { -(it * 0.06f).toInt() } + fadeIn(tween(200))
+                        slideInHorizontally(AriaMotion.spatialDefault()) { -(it * 0.07f).toInt() } +
+                            scaleIn(initialScale = 0.97f, animationSpec = AriaMotion.spatialDefault()) +
+                            fadeIn(tween(200))
                     } else fadeIn(tween(120))
                 },
                 popExitTransition = {
                     if (settings.expressiveMotion) {
-                        slideOutHorizontally(tween(220)) { (it * 0.08f).toInt() } + fadeOut(tween(160))
+                        slideOutHorizontally(tween(220)) { (it * 0.10f).toInt() } +
+                            scaleOut(targetScale = 0.96f, animationSpec = tween(220)) +
+                            fadeOut(tween(150))
                     } else fadeOut(tween(100))
                 },
             ) {

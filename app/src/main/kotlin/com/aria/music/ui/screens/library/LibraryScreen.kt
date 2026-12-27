@@ -9,8 +9,11 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Arrangement
@@ -88,6 +91,11 @@ import com.aria.music.ui.components.ArtImage
 import com.aria.music.ui.components.ExpressiveSectionHeader
 import com.aria.music.ui.components.SwipeableTrackRow
 import com.aria.music.ui.components.TrackRow
+import com.aria.music.ui.components.expressivePressScale
+import com.aria.music.ui.motion.AriaAmbientHeaderAura
+import com.aria.music.ui.motion.AriaRollingText
+import com.aria.music.ui.motion.ariaEntrance
+import com.aria.music.ui.theme.AriaMotion
 import com.music.innertube.models.PlaylistItem
 
 private enum class LibraryTab(val label: String) {
@@ -197,18 +205,26 @@ fun LibraryScreen(
         else playlists.filter { it.playlist.tag.equals(selectedTag, ignoreCase = true) }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.statusBars),
-    ) {
-        Row(
+    Box(modifier = Modifier.fillMaxSize()) {
+        AriaAmbientHeaderAura(
+            primaryColor = MaterialTheme.colorScheme.primary,
+            secondaryColor = MaterialTheme.colorScheme.tertiary,
+            height = 220.dp,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.statusBars),
         ) {
+            Row(
+                modifier = Modifier
+                    .ariaEntrance(0)
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
             Text(text = "Library", style = MaterialTheme.typography.displayMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, onClick = onOpenDownloads) {
@@ -238,17 +254,31 @@ fun LibraryScreen(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(LibraryTab.entries) { tab ->
+            items(LibraryTab.entries, key = { it.name }) { tab ->
                 val selected = activeTab == tab
+                val corner by animateDpAsState(if (selected) 12.dp else 20.dp, AriaMotion.spatialFast(), label = "libTabCorner")
+                val bg by animateColorAsState(
+                    if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    AriaMotion.effects(),
+                    label = "libTabBg",
+                )
+                val fg by animateColorAsState(
+                    if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                    AriaMotion.effects(),
+                    label = "libTabFg",
+                )
+                val src = remember { MutableInteractionSource() }
                 Surface(
-                    shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
-                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(corner),
+                    color = bg,
                     onClick = { activeTab = tab },
+                    interactionSource = src,
+                    modifier = Modifier.expressivePressScale(0.93f, src),
                 ) {
                     Text(
                         tab.label,
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                        color = fg,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                     )
                 }
@@ -264,9 +294,10 @@ fun LibraryScreen(
         ) {
             // Liked Music Hero Card
             if (activeTab == LibraryTab.ALL) {
-                item(key = "liked_hero") {
+                item(key = "liked_hero", contentType = "hero") {
                     Box(
                         modifier = Modifier
+                            .ariaEntrance(1)
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 4.dp)
                             .clip(RoundedCornerShape(26.dp))
@@ -305,8 +336,8 @@ fun LibraryScreen(
                                     color = Color.White,
                                     fontWeight = FontWeight.Bold,
                                 )
-                                Text(
-                                    "${likedSongs.size} saved songs${if (account.signedIn) " · Synced" else ""}",
+                                AriaRollingText(
+                                    text = "${likedSongs.size} saved songs${if (account.signedIn) " · Synced" else ""}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color.White.copy(alpha = 0.85f),
                                 )
@@ -630,6 +661,7 @@ fun LibraryScreen(
                 }
             }
         }
+    }
     }
 
     if (showCreateDialog) {

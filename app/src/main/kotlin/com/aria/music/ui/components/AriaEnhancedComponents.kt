@@ -76,9 +76,12 @@ import coil3.request.crossfade
 import com.aria.music.models.MediaMetadata
 import com.aria.music.models.StreamStats
 import com.aria.music.playback.detectAudioOutputRoute
+import com.aria.music.ui.motion.AriaSheenBorder
+import com.aria.music.ui.motion.rememberShouldAnimateFx
 import com.aria.music.ui.theme.ArtworkColors
 import com.aria.music.ui.theme.LocalExpressiveMotionEnabled
 import com.valentinilk.shimmer.shimmer
+import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -121,31 +124,39 @@ fun LiveAudioChainPill(
         color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
         modifier = modifier.fillMaxWidth(),
     ) {
-        Row(
-            modifier = Modifier
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            ChainNode("SOURCE", streamStats?.sourceClient ?: "YouTube", accentColor)
-            Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-            ChainNode("STREAM", streamStats?.let { "${it.codec} ${it.bitrateKbps}k" } ?: "—", accentColor)
-            Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-            ChainNode("DSP", dspText, if (bitPerfectMode || eqEnabled || crossfeedActive || normalizationEnabled) accentColor else MaterialTheme.colorScheme.onSurfaceVariant)
-            Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+        Box(modifier = Modifier.fillMaxWidth()) {
+            AriaSheenBorder(
+                accentColor = accentColor,
+                cornerRadius = 18.dp,
+                active = true,
+                modifier = Modifier.matchParentSize(),
+            )
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(accentColor.copy(alpha = 0.16f))
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Icon(routeIcon, null, tint = accentColor, modifier = Modifier.size(15.dp))
-                Column {
-                    Text("OUTPUT", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(route.label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                ChainNode("SOURCE", streamStats?.sourceClient ?: "YouTube", accentColor)
+                Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                ChainNode("STREAM", streamStats?.let { "${it.codec} ${it.bitrateKbps}k" } ?: "—", accentColor)
+                Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                ChainNode("DSP", dspText, if (bitPerfectMode || eqEnabled || crossfeedActive || normalizationEnabled) accentColor else MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(accentColor.copy(alpha = 0.16f))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Icon(routeIcon, null, tint = accentColor, modifier = Modifier.size(15.dp))
+                    Column {
+                        Text("OUTPUT", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(route.label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    }
                 }
             }
         }
@@ -419,21 +430,39 @@ fun ShimmerHomeSkeleton(modifier: Modifier = Modifier) {
     }
 }
 
-/** Clean geometric Aria waveform brand emblem. */
+/** Clean geometric Aria waveform brand emblem with optional breathing pulse. */
 @Composable
 fun AriaBrandEmblem(
     modifier: Modifier = Modifier.size(36.dp),
     accent: Color = MaterialTheme.colorScheme.primary,
     secondary: Color = MaterialTheme.colorScheme.tertiary,
+    breathing: Boolean = false,
 ) {
-    Canvas(modifier = modifier) {
+    val animate = rememberShouldAnimateFx(active = breathing)
+    val pulseState = if (animate) {
+        rememberInfiniteTransition(label = "emblemBreath").animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(tween(2_800, easing = LinearEasing)),
+            label = "emblemPhase",
+        )
+    } else null
+
+    Canvas(
+        modifier = modifier.graphicsLayer {
+            val s = if (pulseState != null) 1f + 0.045f * sin(pulseState.value) else 1f
+            scaleX = s
+            scaleY = s
+        },
+    ) {
         val barHeights = listOf(0.32f, 0.68f, 0.92f, 0.58f, 0.28f)
         val count = barHeights.size
         val barW = size.width / (count * 1.75f)
         val gap = (size.width - barW * count) / (count - 1)
         val brush = Brush.verticalGradient(listOf(accent, secondary))
         barHeights.forEachIndexed { idx, frac ->
-            val h = size.height * frac
+            val phaseOffset = if (pulseState != null) 0.14f * sin(pulseState.value + idx * 0.9f) else 0f
+            val h = size.height * (frac + phaseOffset).coerceIn(0.18f, 1f)
             val x = idx * (barW + gap)
             val y = (size.height - h) / 2f
             drawRoundRect(

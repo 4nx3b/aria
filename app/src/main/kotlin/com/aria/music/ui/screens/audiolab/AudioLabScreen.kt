@@ -73,6 +73,10 @@ import com.aria.music.audio.ParametricEqProfile
 import com.aria.music.models.AriaSettings
 import com.aria.music.nativecore.RustCore
 import com.aria.music.playback.detectAudioOutputRoute
+import com.aria.music.ui.motion.AriaAmbientHeaderAura
+import com.aria.music.ui.motion.AriaPulseDot
+import com.aria.music.ui.motion.AriaSheenBorder
+import com.aria.music.ui.motion.ariaEntrance
 import com.aria.music.ui.theme.LocalExpressiveMotionEnabled
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
@@ -159,18 +163,25 @@ fun AudioLabScreen(
     val approxLufs = if (meanSq > 1e-6f) (-0.691 + 10.0 * log10(meanSq.toDouble())).coerceIn(-70.0, 0.0) else -70.0
     val fxEnabled = !settings.bitPerfectMode
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = 12.dp,
-            bottom = bottomPadding.calculateBottomPadding() + 28.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item(key = "lab_header") {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        AriaAmbientHeaderAura(
+            primaryColor = primary,
+            secondaryColor = tertiary,
+            height = 220.dp,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 12.dp,
+                bottom = bottomPadding.calculateBottomPadding() + 28.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item(key = "lab_header", contentType = "header") {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.ariaEntrance(0).fillMaxWidth()) {
                 IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                 }
@@ -213,9 +224,20 @@ fun AudioLabScreen(
         }
 
         // 1. Live Rust Signal Meters
-        item(key = "meters") {
-            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item(key = "meters", contentType = "card") {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.ariaEntrance(1).fillMaxWidth(),
+            ) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    AriaSheenBorder(
+                        accentColor = primary,
+                        cornerRadius = 24.dp,
+                        active = isPlaying,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Live Signal Meters", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(
@@ -242,12 +264,13 @@ fun AudioLabScreen(
                         }
                     }
                 }
+                }
             }
         }
 
         // 2. Pro Rust FX Rack (8D Orbit, Stage Width, Tube Warmth, Compressor)
-        item(key = "fx_rack") {
-            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+        item(key = "fx_rack", contentType = "card") {
+            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.ariaEntrance(2).fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Pro FX Rack (Rust)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     LabSliderRow("8D Orbit panning", if (settings.eightDSpeed == 0) "Off" else "${settings.eightDSpeed / 10}%", settings.eightDSpeed.toFloat(), 0f..1000f, fxEnabled) {
@@ -272,8 +295,8 @@ fun AudioLabScreen(
         }
 
         // 3. Parametric EQ & AutoEQ Import
-        item(key = "peq_card") {
-            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+        item(key = "peq_card", contentType = "card") {
+            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.ariaEntrance(3).fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -332,8 +355,8 @@ fun AudioLabScreen(
         }
 
         // 4. Per-Device Audio Profiles
-        item(key = "device_profiles") {
-            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+        item(key = "device_profiles", contentType = "card") {
+            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.ariaEntrance(4).fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -417,6 +440,7 @@ fun AudioLabScreen(
             dismissButton = { TextButton(onClick = { showAutoEqDialog = false }) { Text("Cancel") } },
         )
     }
+    }
 }
 
 @Composable
@@ -450,11 +474,10 @@ private fun StereoMeterRow(
                 cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx()),
             )
         }
-        Box(
-            modifier = Modifier
-                .size(7.dp)
-                .clip(CircleShape)
-                .background(if (peak > 0.96f) clipColor else fillColor.copy(alpha = 0.25f)),
+        AriaPulseDot(
+            color = if (peak > 0.96f) clipColor else fillColor,
+            active = peak > 0.96f,
+            dotSize = 7.dp,
         )
     }
 }

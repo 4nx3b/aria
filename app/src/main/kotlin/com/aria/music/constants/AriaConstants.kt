@@ -36,23 +36,23 @@ enum class AppFont(val label: String) {
 
 enum class PlayerBackdropStyle(val label: String) {
     AMBIENT_GRADIENT("Ambient"),
-    DYNAMIC_MESH("Mesh"),
-    BLURRED_COVER("Blurred"),
-    OLED_BLACK("OLED"),
-    ALBUM_AURORA("Aurora"),
-    MONOCHROME("Mono"),
-    STATIC_TINT("Tint"),
-    APPLE_GRADIENT("Apple"),
+    DYNAMIC_MESH("Fluid Mesh"),
+    BLURRED_COVER("Soft Bokeh"),
+    OLED_BLACK("Monolith"),
+    ALBUM_AURORA("Velvet Aurora"),
+    MONOCHROME("Graphite"),
+    STATIC_TINT("Tonal Mist"),
+    APPLE_GRADIENT("Liquid Ribbon"),
 }
 
 enum class PlayerStyle(val label: String) {
-    ARIA_MINIMAL("Aria Minimal"),
-    FLAMINGO_GLASS("Flamingo"),
-    BITCHORD("BitChord"),
-    VINYL_TURNTABLE("Vinyl"),
-    SIMP_MUSIC("SimpMusic"),
-    SPATIAL_FLOW("Spatial"),
-    VERTICAL_CARD("Vertical"),
+    ARIA_MINIMAL("Aria Signature"),
+    FLAMINGO_GLASS("Prism Glass"),
+    BITCHORD("Kinetic Halo"),
+    VINYL_TURNTABLE("Obsidian Disc"),
+    SIMP_MUSIC("Atelier Frame"),
+    SPATIAL_FLOW("Aurora Stage"),
+    VERTICAL_CARD("Editorial"),
 }
 
 enum class SeekBarStyle(val label: String) {

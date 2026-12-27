@@ -154,7 +154,7 @@ fun ListenTogetherScreen(
             if (state.messages.isEmpty()) {
                 item(key = "lt_empty") {
                     Text(
-                        "Connect to a self-hosted ArchiveTune ListenTogether WebSocket server to sync playback and chat in real time.",
+                        "Connect to a self-hosted Listen Together WebSocket server to sync playback and chat in real time.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(12.dp),

@@ -70,6 +70,8 @@ import com.aria.music.constants.CrossfeedPreset
 import com.aria.music.models.AriaSettings
 import com.aria.music.models.EqualizerPreset
 import com.aria.music.nativecore.RustCore
+import com.aria.music.ui.motion.AriaPulseDot
+import com.aria.music.ui.motion.AriaSheenBorder
 import com.aria.music.ui.theme.LocalExpressiveMotionEnabled
 import kotlinx.coroutines.delay
 
@@ -210,10 +212,17 @@ fun AudioEffectsSheet(
                     color = surfaceHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        AriaSheenBorder(
+                            accentColor = primary,
+                            cornerRadius = 20.dp,
+                            active = isPlaying && dspInteractive,
+                            modifier = Modifier.matchParentSize(),
+                        )
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                         if (settings.spectrumVisualizerEnabled) {
                             Canvas(
                                 modifier = Modifier
@@ -270,10 +279,13 @@ fun AudioEffectsSheet(
                                         .background(primary),
                                 )
                             }
-                            if (peakLevel > 0.96f) {
-                                Box(Modifier.size(7.dp).clip(CircleShape).background(errorColor))
-                            }
+                            AriaPulseDot(
+                                color = if (peakLevel > 0.96f) errorColor else primary,
+                                active = peakLevel > 0.96f,
+                                dotSize = 7.dp,
+                            )
                         }
+                    }
                     }
                 }
             }
@@ -389,6 +401,13 @@ fun AudioEffectsSheet(
                         path = cachedFill,
                         brush = Brush.verticalGradient(listOf(activeColor.copy(alpha = 0.35f), activeColor.copy(alpha = 0.02f))),
                     )
+                    if (dspInteractive) {
+                        drawPath(
+                            path = cachedCurve,
+                            color = activeColor.copy(alpha = 0.22f),
+                            style = Stroke(width = 10.dp.toPx(), cap = StrokeCap.Round),
+                        )
+                    }
                     drawPath(
                         path = cachedCurve,
                         color = activeColor,

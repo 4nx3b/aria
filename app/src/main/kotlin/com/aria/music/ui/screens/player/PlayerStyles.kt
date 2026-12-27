@@ -48,6 +48,9 @@ import com.aria.music.models.MediaMetadata
 import com.aria.music.ui.components.BlurredCoverBackdrop
 import com.aria.music.ui.components.CanvasMotionArtwork
 import com.aria.music.ui.components.DynamicMeshBackdrop
+import com.aria.music.ui.motion.AriaAudioAuraRing
+import com.aria.music.ui.motion.AriaLiquidRibbonBackdrop
+import com.aria.music.ui.motion.AriaSheenBorder
 import com.aria.music.ui.theme.AriaMotion
 import com.aria.music.ui.theme.ArtworkColors
 import com.aria.music.ui.theme.LocalExpressiveMotionEnabled
@@ -97,15 +100,9 @@ fun PlayerBackdropLayer(
         PlayerBackdropStyle.STATIC_TINT -> Box(
             Modifier.fillMaxSize().background(artworkColors.deepBackground),
         )
-        PlayerBackdropStyle.APPLE_GRADIENT -> Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0.0f to artworkColors.secondary.copy(alpha = 0.42f),
-                    0.38f to artworkColors.midBackground.copy(alpha = 0.88f),
-                    0.75f to artworkColors.deepBackground,
-                    1.0f to Color(0xFF0B0A0F),
-                ),
-            ),
+        PlayerBackdropStyle.APPLE_GRADIENT -> AriaLiquidRibbonBackdrop(
+            colors = artworkColors,
+            playing = playing,
         )
     }
 }
@@ -168,53 +165,73 @@ fun StyledArtworkFrame(
         modifier = modifier
             .widthIn(max = if (playerStyle == PlayerStyle.VERTICAL_CARD) 310.dp else 380.dp)
             .fillMaxWidth(if (playerStyle == PlayerStyle.SPATIAL_FLOW) 0.96f else 0.92f)
-            .aspectRatio(aspect)
-            .graphicsLayer {
-                if (playerStyle == PlayerStyle.VINYL_TURNTABLE && spinDeg != null) {
-                    rotationZ = spinDeg.value
-                }
-            }
-            .clip(shape)
-            .border(width = borderWidth, color = borderColor, shape = shape),
+            .aspectRatio(aspect),
         contentAlignment = Alignment.Center,
     ) {
-        AnimatedContent(
-            targetState = track.id to track.thumbnailUrl,
-            transitionSpec = {
-                (fadeIn(tween(260)) + scaleIn(initialScale = 0.94f, animationSpec = AriaMotion.spatialDefault())) togetherWith
-                    (fadeOut(tween(180)) + scaleOut(targetScale = 1.04f))
-            },
-            label = "styledCoverSwap",
-        ) { (_, url) ->
-            if (playerStyle == PlayerStyle.VINYL_TURNTABLE) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        // Signature Aria Rust-RMS audio-reactive luminous aura behind the artwork
+        AriaAudioAuraRing(
+            playing = playing,
+            primaryColor = artworkColors.primary,
+            secondaryColor = artworkColors.tertiary,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize(0.92f)
+                .graphicsLayer {
+                    if (playerStyle == PlayerStyle.VINYL_TURNTABLE && spinDeg != null) {
+                        rotationZ = spinDeg.value
+                    }
+                }
+                .clip(shape)
+                .border(width = borderWidth, color = borderColor, shape = shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            AnimatedContent(
+                targetState = track.id to track.thumbnailUrl,
+                transitionSpec = {
+                    (fadeIn(tween(260)) + scaleIn(initialScale = 0.94f, animationSpec = AriaMotion.spatialDefault())) togetherWith
+                        (fadeOut(tween(180)) + scaleOut(targetScale = 1.04f))
+                },
+                label = "styledCoverSwap",
+            ) { (_, url) ->
+                if (playerStyle == PlayerStyle.VINYL_TURNTABLE) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CanvasMotionArtwork(
+                            url = url,
+                            contentDescription = track.title,
+                            playing = playing,
+                            shape = CircleShape,
+                            enabled = canvasMotionEnabled,
+                            modifier = Modifier.fillMaxSize().padding(18.dp),
+                        )
+                        // Subtle vinyl grooves + center spindle ring
+                        Canvas(Modifier.fillMaxSize()) {
+                            val r = size.minDimension / 2f
+                            drawCircle(Color.Black.copy(alpha = 0.55f), radius = r * 0.97f, style = Stroke(width = 18.dp.toPx()))
+                            drawCircle(Color.White.copy(alpha = 0.08f), radius = r * 0.88f, style = Stroke(width = 1.dp.toPx()))
+                            drawCircle(Color.White.copy(alpha = 0.08f), radius = r * 0.72f, style = Stroke(width = 1.dp.toPx()))
+                            drawCircle(Color.Black.copy(alpha = 0.82f), radius = r * 0.14f)
+                            drawCircle(artworkColors.primary.copy(alpha = 0.65f), radius = r * 0.11f, style = Stroke(width = 2.dp.toPx()))
+                            drawCircle(Color(0xFF0A0A0C), radius = r * 0.045f)
+                        }
+                    }
+                } else {
                     CanvasMotionArtwork(
                         url = url,
                         contentDescription = track.title,
                         playing = playing,
-                        shape = CircleShape,
+                        shape = shape,
                         enabled = canvasMotionEnabled,
-                        modifier = Modifier.fillMaxSize().padding(18.dp),
+                        modifier = Modifier.fillMaxSize(),
                     )
-                    // Subtle vinyl grooves + center spindle ring
-                    Canvas(Modifier.fillMaxSize()) {
-                        val r = size.minDimension / 2f
-                        drawCircle(Color.Black.copy(alpha = 0.55f), radius = r * 0.97f, style = Stroke(width = 18.dp.toPx()))
-                        drawCircle(Color.White.copy(alpha = 0.08f), radius = r * 0.88f, style = Stroke(width = 1.dp.toPx()))
-                        drawCircle(Color.White.copy(alpha = 0.08f), radius = r * 0.72f, style = Stroke(width = 1.dp.toPx()))
-                        drawCircle(Color.Black.copy(alpha = 0.82f), radius = r * 0.14f)
-                        drawCircle(artworkColors.primary.copy(alpha = 0.65f), radius = r * 0.11f, style = Stroke(width = 2.dp.toPx()))
-                        drawCircle(Color(0xFF0A0A0C), radius = r * 0.045f)
-                    }
                 }
-            } else {
-                CanvasMotionArtwork(
-                    url = url,
-                    contentDescription = track.title,
-                    playing = playing,
-                    shape = shape,
-                    enabled = canvasMotionEnabled,
-                    modifier = Modifier.fillMaxSize(),
+            }
+            if (playerStyle == PlayerStyle.FLAMINGO_GLASS || playerStyle == PlayerStyle.BITCHORD || playerStyle == PlayerStyle.SPATIAL_FLOW) {
+                AriaSheenBorder(
+                    accentColor = artworkColors.primary,
+                    cornerRadius = if (playerStyle == PlayerStyle.BITCHORD) 14.dp else 32.dp,
+                    active = playing,
                 )
             }
         }

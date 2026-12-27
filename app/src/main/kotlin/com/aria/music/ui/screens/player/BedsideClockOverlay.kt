@@ -2,6 +2,12 @@ package com.aria.music.ui.screens.player
 
 import android.app.Activity
 import android.view.WindowManager
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +59,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aria.music.models.MediaMetadata
 import com.aria.music.ui.components.ArtImage
+import com.aria.music.ui.components.expressivePressScale
+import com.aria.music.ui.motion.AriaAmbientHeaderAura
+import com.aria.music.ui.motion.AriaSheenBorder
+import com.aria.music.ui.motion.rememberShouldAnimateFx
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -115,11 +125,21 @@ fun BedsideClockOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(24.dp),
+            .background(Color.Black),
     ) {
+        AriaAmbientHeaderAura(
+            primaryColor = accentColor.copy(alpha = 0.28f),
+            secondaryColor = accentColor.copy(alpha = 0.14f),
+            height = 220.dp,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(24.dp),
+        ) {
         IconButton(
             onClick = onExit,
             modifier = Modifier.align(Alignment.TopEnd).size(48.dp),
@@ -183,6 +203,7 @@ fun BedsideClockOverlay(
                 color = Color.White.copy(alpha = 0.5f),
             )
         }
+        }
     }
 }
 
@@ -195,15 +216,53 @@ private fun ClockColumn(
     accentColor: Color,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = timeText,
-            fontSize = 84.sp,
-            fontWeight = FontWeight.Light,
-            letterSpacing = (-2).sp,
-            color = Color.White.copy(alpha = 0.92f),
-            style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
+    val animate = rememberShouldAnimateFx(active = true)
+    val colonAlpha = if (animate) {
+        rememberInfiniteTransition(label = "bedColon").animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
+            label = "colonA",
         )
+    } else null
+    val parts = timeText.split(":")
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        if (parts.size == 2) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = parts[0],
+                    fontSize = 84.sp,
+                    fontWeight = FontWeight.Light,
+                    letterSpacing = (-2).sp,
+                    color = Color.White.copy(alpha = 0.92f),
+                    style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
+                )
+                Text(
+                    text = ":",
+                    fontSize = 80.sp,
+                    fontWeight = FontWeight.Light,
+                    color = accentColor,
+                    modifier = Modifier.graphicsLayer { alpha = colonAlpha?.value ?: 0.85f },
+                )
+                Text(
+                    text = parts[1],
+                    fontSize = 84.sp,
+                    fontWeight = FontWeight.Light,
+                    letterSpacing = (-2).sp,
+                    color = Color.White.copy(alpha = 0.92f),
+                    style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
+                )
+            }
+        } else {
+            Text(
+                text = timeText,
+                fontSize = 84.sp,
+                fontWeight = FontWeight.Light,
+                letterSpacing = (-2).sp,
+                color = Color.White.copy(alpha = 0.92f),
+                style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
+            )
+        }
         Text(
             text = dateText.uppercase(),
             style = MaterialTheme.typography.labelLarge,
@@ -244,7 +303,14 @@ private fun NowPlayingBedsideTile(
             color = Color(0xFF141418),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                AriaSheenBorder(
+                    accentColor = accentColor.copy(alpha = 0.6f),
+                    cornerRadius = 26.dp,
+                    active = playing,
+                    modifier = Modifier.matchParentSize(),
+                )
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     ArtImage(track.thumbnailUrl, track.title, shape = RoundedCornerShape(14.dp), modifier = Modifier.size(62.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -272,18 +338,19 @@ private fun NowPlayingBedsideTile(
                     }
                 }
             }
+            }
         }
         // Quick sleep presets
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(15, 30, 60).forEach { m ->
-                Surface(shape = CircleShape, color = Color(0xFF1A1A20), onClick = { onSetSleepMinutes(m) }) {
+                Surface(shape = CircleShape, color = Color(0xFF1A1A20), onClick = { onSetSleepMinutes(m) }, modifier = Modifier.expressivePressScale(0.92f)) {
                     Text("${m}m", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f), modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
                 }
             }
-            Surface(shape = CircleShape, color = Color(0xFF1A1A20), onClick = onSleepAfterTrack) {
+            Surface(shape = CircleShape, color = Color(0xFF1A1A20), onClick = onSleepAfterTrack, modifier = Modifier.expressivePressScale(0.92f)) {
                 Text("Song", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f), modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
             }
-            Surface(shape = CircleShape, color = Color(0xFF1A1A20), onClick = onCancelSleep) {
+            Surface(shape = CircleShape, color = Color(0xFF1A1A20), onClick = onCancelSleep, modifier = Modifier.expressivePressScale(0.92f)) {
                 Text("Off", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.55f), modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp))
             }
         }

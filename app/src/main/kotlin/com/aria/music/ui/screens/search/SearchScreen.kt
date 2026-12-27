@@ -6,8 +6,11 @@ import android.speech.RecognizerIntent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +30,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -48,9 +52,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -67,6 +75,11 @@ import com.aria.music.models.MediaMetadata
 import com.aria.music.ui.components.ArtImage
 import com.aria.music.ui.components.ExpressiveSectionHeader
 import com.aria.music.ui.components.TrackRow
+import com.aria.music.ui.components.expressivePressScale
+import com.aria.music.ui.motion.AriaAmbientHeaderAura
+import com.aria.music.ui.motion.AriaSheenBorder
+import com.aria.music.ui.motion.ariaEntrance
+import com.aria.music.ui.theme.AriaMotion
 import com.aria.music.ui.viewmodel.AriaSearchFilter
 import com.aria.music.ui.viewmodel.SearchViewModel
 import com.music.innertube.models.AlbumItem
@@ -105,6 +118,7 @@ fun SearchScreen(
     val state by searchViewModel.state.collectAsState()
     val history by searchViewModel.history.collectAsState()
     val focusManager = LocalFocusManager.current
+    var searchFocused by remember { mutableStateOf(false) }
 
     val voiceLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
@@ -118,32 +132,46 @@ fun SearchScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .imePadding(),
-    ) {
-        Text(
-            text = "Search",
-            style = MaterialTheme.typography.displayMedium,
-            modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 10.dp),
+    Box(modifier = Modifier.fillMaxSize()) {
+        AriaAmbientHeaderAura(
+            primaryColor = MaterialTheme.colorScheme.primary,
+            secondaryColor = MaterialTheme.colorScheme.tertiary,
+            height = 220.dp,
+            modifier = Modifier.align(Alignment.TopCenter),
         )
-
-        // Expressive Pill Search Bar
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 4.dp,
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .height(54.dp),
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .imePadding(),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 16.dp),
+            Text(
+                text = "Search",
+                style = MaterialTheme.typography.displayMedium,
+                modifier = Modifier.ariaEntrance(0).padding(start = 20.dp, top = 16.dp, bottom = 10.dp),
+            )
+
+            // Expressive Pill Search Bar with animated focus sheen
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = if (searchFocused) 8.dp else 4.dp,
+                modifier = Modifier
+                    .ariaEntrance(1)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .height(54.dp),
             ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    AriaSheenBorder(
+                        accentColor = MaterialTheme.colorScheme.primary,
+                        cornerRadius = 27.dp,
+                        active = searchFocused || state.query.isNotEmpty(),
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                    ) {
                 Icon(
                     Icons.Rounded.Search,
                     contentDescription = null,
@@ -173,7 +201,7 @@ fun SearchScreen(
                                 searchViewModel.submitSearch()
                             },
                         ),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().onFocusChanged { searchFocused = it.isFocused },
                     )
                 }
                 if (state.query.isNotEmpty()) {
@@ -198,6 +226,7 @@ fun SearchScreen(
                     }
                 }
             }
+            }
         }
 
         // Filter Chips when searching
@@ -207,17 +236,31 @@ fun SearchScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(AriaSearchFilter.entries) { filter ->
+                items(AriaSearchFilter.entries, key = { it.name }) { filter ->
                     val selected = state.activeFilter == filter
+                    val chipCorner by animateDpAsState(if (selected) 12.dp else 20.dp, AriaMotion.spatialFast(), label = "sfCorner")
+                    val chipBg by animateColorAsState(
+                        if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        AriaMotion.effects(),
+                        label = "sfBg",
+                    )
+                    val chipFg by animateColorAsState(
+                        if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                        AriaMotion.effects(),
+                        label = "sfFg",
+                    )
+                    val src = remember { MutableInteractionSource() }
                     Surface(
-                        shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
-                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(chipCorner),
+                        color = chipBg,
                         onClick = { searchViewModel.setFilter(filter) },
+                        interactionSource = src,
+                        modifier = Modifier.expressivePressScale(0.93f, src),
                     ) {
                         Text(
                             text = filter.label,
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                            color = chipFg,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                         )
                     }
@@ -243,14 +286,18 @@ fun SearchScreen(
                     }
                 }
                 state.submitted && state.summary != null -> {
-                    state.summary!!.summaries.forEach { summary ->
-                        item(key = "sum_hdr_${summary.title}") {
+                    state.summary!!.summaries.forEachIndexed { sIdx, summary ->
+                        item(key = "sum_hdr_${sIdx}_${summary.title}", contentType = "section_header") {
                             ExpressiveSectionHeader(title = summary.title)
                         }
                         val visibleItems = if (aiFilterEnabled) {
                             summary.items.filterNot { item -> item is SongItem && RecommendationEngine.isLowEffortOrAiSpam(item.title, item.artists.joinToString(", ") { it.name }) }
                         } else summary.items
-                        items(visibleItems, key = { "sum_${summary.title}_${it.id}" }) { item ->
+                        itemsIndexed(
+                            visibleItems,
+                            key = { idx, item -> "sum_${sIdx}_${idx}_${item.id}" },
+                            contentType = { _, _ -> "result" },
+                        ) { _, item ->
                             SearchResultItemRow(
                                 item = item,
                                 currentTrackId = currentTrackId,
@@ -269,7 +316,11 @@ fun SearchScreen(
                     val visibleItems = if (aiFilterEnabled) {
                         state.items.filterNot { item -> item is SongItem && RecommendationEngine.isLowEffortOrAiSpam(item.title, item.artists.joinToString(", ") { it.name }) }
                     } else state.items
-                    items(visibleItems, key = { "res_${it.id}" }) { item ->
+                    itemsIndexed(
+                        visibleItems,
+                        key = { idx, item -> "res_${idx}_${item.id}" },
+                        contentType = { _, _ -> "result" },
+                    ) { _, item ->
                         SearchResultItemRow(
                             item = item,
                             currentTrackId = currentTrackId,
@@ -313,7 +364,11 @@ fun SearchScreen(
                             }
                         }
                     }
-                    items(state.suggestions!!.recommendedItems, key = { "sug_${it.id}" }) { item ->
+                    itemsIndexed(
+                        state.suggestions!!.recommendedItems,
+                        key = { idx, item -> "sug_${idx}_${item.id}" },
+                        contentType = { _, _ -> "result" },
+                    ) { _, item ->
                         SearchResultItemRow(
                             item = item,
                             currentTrackId = currentTrackId,
@@ -360,12 +415,13 @@ fun SearchScreen(
                         }
                     }
                     // Podcasts browse shortcut (ArchiveTune #22)
-                    item(key = "podcasts_shortcut") {
+                    item(key = "podcasts_shortcut", contentType = "banner") {
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.secondaryContainer,
                             onClick = { onOpenBrowse("FEmusic_podcasts", null) },
                             modifier = Modifier
+                                .ariaEntrance(2)
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                         ) {
@@ -388,9 +444,14 @@ fun SearchScreen(
                             ExpressiveSectionHeader(title = "Explore moods & genres")
                         }
                         val allItems = state.moodsAndGenres.flatMap { it.items }
-                        items(allItems.chunked(2)) { pair ->
+                        itemsIndexed(
+                            allItems.chunked(2),
+                            key = { rowIdx, pair -> "moodrow_${rowIdx}_${pair.firstOrNull()?.title}" },
+                            contentType = { _, _ -> "mood_pair" },
+                        ) { rowIdx, pair ->
                             Row(
                                 modifier = Modifier
+                                    .ariaEntrance(rowIdx.coerceAtMost(6) + 2)
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 5.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -426,6 +487,7 @@ fun SearchScreen(
                 }
             }
         }
+    }
     }
 }
 

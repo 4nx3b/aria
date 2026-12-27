@@ -85,4 +85,12 @@ Offload heavy background audio/DSP/effects and artwork palette processing into a
   - Compiles `libaria_core.so` for `arm64-v8a` & `armeabi-v7a` (`--platform 24 --release`), enforces `align 2**14` via `llvm-objdump`, and verifies both `.so` files are bundled in the signed APK.
 
 ### Commits & CI History
-- Pending push and GitHub Actions verification.
+- `203d598` — Added `rust/aria_core/`, `RustCore.kt`, `RustDspAudioProcessor.kt`, updated `AudioEffectsManager.kt`, `MusicService.kt`, `AriaApp.kt`, `ArtworkPalette.kt`, `AudioEffectsSheet.kt`, `AriaEnhancedComponents.kt` (AGSL `layout(color)` shader + packed `toArgb()` uniforms + lifecycle/Power Saver gating), `ExpressiveComponents.kt` (lifecycle/Power Saver gating on wavy seek bar & EQ glyph, reusable `Path()`, `graphicsLayer` drag), ProGuard keep rule, CI NDK r28c + `cargo-ndk` workflow, and updated `AGENTS.md`, `RULES.md`, `README.md`.
+  - Run `52089217840` ❌ Failed in 45s (`cargo-ndk` looks up `Cargo.toml` from CWD instead of `--manifest-path`).
+- `031f4b7` — Invoked `cargo ndk` from inside `rust/aria_core` so Cargo metadata and `.cargo/config.toml` load cleanly.
+  - Run `52089397984` ✅ **GREEN** (6m 51s) — Released **`v1.0.8`** (`Aria-v1.0.8.apk`, 6,529,096 bytes, `versionCode=8`, `versionName=1.0.8`, V2 SHA-256 verified identical: `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`).
+  - Native Rust libs verified in APK with zero warnings and **all 4 `LOAD` segments 16 KB aligned (`align 2**14`)**:
+    - `lib/arm64-v8a/libaria_core.so` — 291,928 bytes (286 KB)
+    - `lib/armeabi-v7a/libaria_core.so` — 218,488 bytes (214 KB)
+- **CI Status**: Green. Update installs cleanly in-place over `v1.0.6` and `v1.0.4`.
+- **Release URL**: https://github.com/4nx3b/aria/releases/tag/v1.0.8

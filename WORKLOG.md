@@ -339,3 +339,32 @@ Complete the final items (#34–#49) of the 49-item `4nx3b/ArchiveTune` porting 
   - **Safe Preset Packs** (`modules/SafePresetPack.kt`): zero-execution JSON export/import replacing arbitrary dynamic DEX `modules/` and external proprietary `muzo/` server.
 - **Commit / CI / Release**: `5ff7e80` → Run `52118378708` ✅ **GREEN** (first shot!) → **`v1.0.26`** (`Aria-v1.0.26.apk`, V2 SHA-256 `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`).
 - **Roadmap Status**: **34 / 34** Sora features shipped across `v1.0.22` → `v1.0.26` (plus `v1.0.19` launch-crash fix & auto crash-log saver).
+
+---
+
+## Round 16 — Original Aria Kinetic FX System, Pervasive Animations & UI Rebrand (`v1.0.27`, 2026-12-27)
+
+### Goal
+Add pervasive 60/120 fps transitions, animations, and visual effects across every screen and interaction, and replace all borrowed third-party UI chrome/labels with **100% original Aria** frosted-glass, light, and tonal design while preserving all ported features and DataStore enum compatibility.
+
+### Changes Implemented
+- **New Original Kinetic FX Engine (`ui/motion/AriaMotionFx.kt`)**:
+  - `rememberShouldAnimateFx(active)` gating continuous FX on `LocalExpressiveMotionEnabled && !isPowerSaveMode && Lifecycle.State.RESUMED`.
+  - `Modifier.ariaEntrance(index)` upgraded to a zero-subcomposition `Modifier.Node` (`LayoutModifierNode` + `CompositionLocalConsumerModifierNode` + `placeWithLayer` + persistent `Animatable`s).
+  - `AriaAmbientHeaderAura` (breathing dual radial light wash drawn in `drawBehind`), `AriaAudioAuraRing` (live Rust-RMS reactive halo at ~25 fps draw-phase only), `AriaSheenBorder` (moving specular sweep in `drawWithCache`), `AriaSparkBurst` (8-particle radial burst on Like/Double-Tap), `AriaRollingText` (vertical spring `AnimatedContent` swaps), `AriaPulseDot` (live pulsing clip/active halo), and `AriaLiquidRibbonBackdrop` (single-pass AGSL `RuntimeShader` on API 33+ with reusable `Path.rewind()` flowing ribbons on API 24–32).
+- **100% Original Aria UI & Rebrand** (enum IDs kept intact for safe DataStore migration):
+  - `IpodPlayerOverlay.kt`: replaced retro hardware shell with futuristic frosted-glass **Aria Rotary Deck** (`Deck` / `Queue` / `Orbit` modes, orbital progress arc, luminous rotating tick marks, `AriaLiquidRibbonBackdrop`, `AriaAudioAuraRing`, `AriaSheenBorder`).
+  - `AriaConstants.kt`: rebranded `PlayerBackdropStyle` (`Fluid Mesh`, `Soft Bokeh`, `Monolith`, `Velvet Aurora`, `Graphite`, `Tonal Mist`, `Liquid Ribbon`) and `PlayerStyle` (`Aria Signature`, `Prism Glass`, `Kinetic Halo`, `Obsidian Disc`, `Atelier Frame`, `Aurora Stage`, `Editorial`).
+  - `PlayerStyles.kt`: `APPLE_GRADIENT` now renders `AriaLiquidRibbonBackdrop`; `StyledArtworkFrame` integrates `AriaAudioAuraRing` and `AriaSheenBorder`.
+  - Scrubbed remaining borrowed UI strings in `NowPlayingSheet.kt` (`"Aria Rotary Deck"`), `SettingsScreen.kt` (`"Playback & Audio DSP"`, `"Social, Sync, Cast & Tools"`, `"Connected to YouTube Music"`), and `ListenTogetherScreen.kt` (while preserving honest OSS attribution in `About Aria` / `strings.xml` / `README.md` and actual API name `SimpMusic`).
+- **Pervasive Motion & Visual Polish Across Every Screen**:
+  - `ExpressiveComponents.kt`, `AriaEnhancedComponents.kt`: `AriaSheenBorder` on Mini Player, Floating Nav Pill, and `LiveAudioChainPill` (`matchParentSize()`); morphing `TrackRow` selection corners; animated `AriaBrandEmblem(breathing = true)`; spring press-scale on section header pills.
+  - `NowPlayingSheet.kt`, `BedsideClockOverlay.kt`: `AriaSparkBurst` on Like & double-tap heart burst, `AriaRollingText` header badges, `AriaPulseDot` DSP indicator, `AriaSheenBorder` status pill, pulsing bedside colon + subtle ambient OLED aura + sheen tile.
+  - `HomeScreen.kt`, `SearchScreen.kt`, `LibraryScreen.kt`, `DetailScreens.kt`: `AriaAmbientHeaderAura` headers, staggered `ariaEntrance` reveals, focus sheen on Search pill, `itemsIndexed` + salted `key` + `contentType` hardening on Search results, `AriaRollingText` Liked count, scroll-driven `graphicsLayer` parallax artwork on Album/Artist/Playlist headers, and spring corner-morphing filter/tab chips.
+  - `AudioLabScreen.kt`, `AudioEffectsSheet.kt`, `SettingsScreen.kt`, `MainActivity.kt`: `AriaAmbientHeaderAura`, `AriaSheenBorder` on live meter cards & Settings search bar, `AriaPulseDot` clip indicators, soft glowing stroke under the EQ curve, `expressivePressScale` on Settings rows, and scale+slide+fade `NavHost` transitions.
+
+### Commit, CI & Release
+- `351f00b` → Run `52119961118` ✅ **GREEN** (first shot!) → **`v1.0.27`** (`Aria-v1.0.27.apk`, `7,420,606` B, `versionCode=27`, `versionName=1.0.27`).
+- Persistent V2 Signer SHA-256 verified identical: `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`.
+- Bundled Rust DSP libs: `lib/arm64-v8a/libaria_core.so` (`364,944` B), `lib/armeabi-v7a/libaria_core.so` (`277,488` B).
+- Release URL: https://github.com/4nx3b/aria/releases/tag/v1.0.27

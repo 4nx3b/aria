@@ -27,6 +27,31 @@ enum class ThemeMode {
     DARK,
 }
 
+/**
+ * Top-level UI design preset. Each preset defines its own layout rules,
+ * locked typography/motion defaults, and future navigation/player styles
+ * so adding new presets never bleeds rules across designs.
+ */
+enum class AriaUiPreset(
+    val label: String,
+    val subtitle: String,
+    val lockedFont: AppFont?,
+    val lockedExpressiveMotion: Boolean?,
+    val defaultDynamicColor: Boolean,
+    val defaultFloatingBlur: Boolean,
+    val defaultArtworkScalePct: Int,
+) {
+    MATERIAL_3_EXPRESSIVE(
+        label = "Material 3 Expressive",
+        subtitle = "Google Sans Flex · Dynamic wallpaper color · Expressive springs",
+        lockedFont = AppFont.GOOGLE_SANS_FLEX,
+        lockedExpressiveMotion = true,
+        defaultDynamicColor = true,
+        defaultFloatingBlur = true,
+        defaultArtworkScalePct = 100,
+    ),
+}
+
 enum class AppFont(val label: String) {
     GOOGLE_SANS_FLEX("Google Sans Flex"),
     INTER("Inter"),
@@ -155,7 +180,8 @@ val CacheMaxMbKey = intPreferencesKey("cache_max_mb")
 val ReportPlaysToYouTubeKey = booleanPreferencesKey("report_plays_to_youtube")
 val SwipeActionsEnabledKey = booleanPreferencesKey("swipe_actions_enabled")
 
-// Appearance & Material 3 Expressive preferences
+// Appearance & preset preferences
+val UiPresetKey = stringPreferencesKey("ui_preset")
 val ThemeModeKey = stringPreferencesKey("theme_mode")
 val AppFontKey = stringPreferencesKey("app_font")
 val PlayerBackdropStyleKey = stringPreferencesKey("player_backdrop_style")
@@ -240,6 +266,7 @@ val CrashLogFolderLabelKey = stringPreferencesKey("crash_log_folder_label")
 // Sora Wave 1: Player Layout Studio
 val SeekBarStyleKey = stringPreferencesKey("seek_bar_style")
 val ArtworkRadiusDpKey = intPreferencesKey("artwork_radius_dp")
+val ArtworkScalePctKey = intPreferencesKey("artwork_scale_pct")
 val ShowBottomRoutePillKey = booleanPreferencesKey("show_bottom_route_pill")
 
 // Sora Wave 2: Pro Audio Lab & Rust DSP

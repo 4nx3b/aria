@@ -106,7 +106,6 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.aria.music.extensions.formatDurationSeconds
 import com.aria.music.models.MediaMetadata
-import com.aria.music.ui.motion.AriaSheenBorder
 import com.aria.music.ui.theme.AriaMotion
 import com.aria.music.ui.theme.LocalAriaTokens
 import com.aria.music.ui.theme.LocalExpressiveMotionEnabled
@@ -684,12 +683,6 @@ fun ExpressiveMiniPlayer(
                 durationMsFlow = durationMsFlow,
                 modifier = Modifier.align(Alignment.BottomStart),
             )
-            // Signature Aria specular sheen along the floating mini player edge
-            AriaSheenBorder(
-                accentColor = MaterialTheme.colorScheme.primary,
-                cornerRadius = 24.dp,
-                active = playing,
-            )
         }
     }
 }
@@ -753,19 +746,13 @@ fun ExpressiveFloatingNavBar(
             .fillMaxWidth()
             .height(tokens.navBarHeight),
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            AriaSheenBorder(
-                accentColor = MaterialTheme.colorScheme.primary,
-                cornerRadius = tokens.navBarHeight / 2,
-                active = true,
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             items.forEach { item ->
                 val selected = selectedRoute == item.route
                 val pillColor by animateColorAsState(
@@ -838,7 +825,6 @@ fun ExpressiveFloatingNavBar(
             }
         }
     }
-}
 }
 
 /** Bottom chrome gradient scrim fading scrolling content smoothly under floating shapes. */

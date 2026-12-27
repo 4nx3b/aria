@@ -75,7 +75,6 @@ import com.aria.music.nativecore.RustCore
 import com.aria.music.playback.detectAudioOutputRoute
 import com.aria.music.ui.motion.AriaAmbientHeaderAura
 import com.aria.music.ui.motion.AriaPulseDot
-import com.aria.music.ui.motion.AriaSheenBorder
 import com.aria.music.ui.motion.ariaEntrance
 import com.aria.music.ui.theme.LocalExpressiveMotionEnabled
 import kotlinx.coroutines.delay
@@ -230,14 +229,7 @@ fun AudioLabScreen(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.ariaEntrance(1).fillMaxWidth(),
             ) {
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    AriaSheenBorder(
-                        accentColor = primary,
-                        cornerRadius = 24.dp,
-                        active = isPlaying,
-                        modifier = Modifier.matchParentSize(),
-                    )
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Live Signal Meters", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(
@@ -263,7 +255,6 @@ fun AudioLabScreen(
                             )
                         }
                     }
-                }
                 }
             }
         }

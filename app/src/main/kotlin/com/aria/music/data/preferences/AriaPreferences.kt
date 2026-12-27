@@ -13,6 +13,7 @@ import com.aria.music.constants.AiContentFilterKey
 import com.aria.music.constants.AmoledDarkKey
 import com.aria.music.constants.AppFont
 import com.aria.music.constants.AppFontKey
+import com.aria.music.constants.AriaUiPreset
 import com.aria.music.constants.ArtworkPlayerThemeKey
 import com.aria.music.constants.AudioNormalizationKey
 import com.aria.music.constants.AudioQuality
@@ -100,6 +101,7 @@ import com.aria.music.constants.SeekBarStyle
 import com.aria.music.constants.SeekBarStyleKey
 import com.aria.music.constants.ShowBottomRoutePillKey
 import com.aria.music.constants.ArtworkRadiusDpKey
+import com.aria.music.constants.ArtworkScalePctKey
 import com.aria.music.constants.AutoSwitchDeviceProfileKey
 import com.aria.music.constants.CompAmountKey
 import com.aria.music.constants.DeviceAudioProfilesJsonKey
@@ -109,6 +111,7 @@ import com.aria.music.constants.PeqProfileJsonKey
 import com.aria.music.constants.StageWidthPctKey
 import com.aria.music.constants.TubeWarmthKey
 import com.aria.music.constants.TvFocusModeKey
+import com.aria.music.constants.UiPresetKey
 import com.aria.music.constants.SkipSilenceKey
 import com.aria.music.constants.SofterLightKey
 import com.aria.music.constants.SpectrumVisualizerKey
@@ -177,6 +180,7 @@ class AriaPreferencesRepository @Inject constructor(
             }
             (parsed + AudioSourceId.entries).distinct()
         }
+        val uiPreset = prefs[UiPresetKey].toEnum(AriaUiPreset.MATERIAL_3_EXPRESSIVE)
         AriaSettings(
             audioQuality = prefs[AudioQualityKey].toEnum(AudioQuality.AUTO),
             streamBackend = prefs[StreamBackendKey].toEnum(StreamBackend.INNERTUBEX),
@@ -187,8 +191,9 @@ class AriaPreferencesRepository @Inject constructor(
             persistentQueue = prefs[PersistentQueueKey] ?: true,
             cacheMaxMb = prefs[CacheMaxMbKey] ?: 1024,
             reportPlaysToYouTube = prefs[ReportPlaysToYouTubeKey] ?: true,
+            uiPreset = uiPreset,
             themeMode = prefs[ThemeModeKey].toEnum(ThemeMode.DARK),
-            appFont = prefs[AppFontKey].toEnum(AppFont.GOOGLE_SANS_FLEX),
+            appFont = uiPreset.lockedFont ?: prefs[AppFontKey].toEnum(AppFont.GOOGLE_SANS_FLEX),
             playerBackdropStyle = prefs[PlayerBackdropStyleKey].toEnum(PlayerBackdropStyle.DYNAMIC_MESH),
             playerStyle = prefs[PlayerStyleKey].toEnum(PlayerStyle.ARIA_MINIMAL),
             canvasMotionEnabled = prefs[CanvasMotionEnabledKey] ?: true,
@@ -196,12 +201,12 @@ class AriaPreferencesRepository @Inject constructor(
             forceTabletLayout = prefs[ForceTabletLayoutKey] ?: false,
             uiScale = (prefs[UiScaleKey] ?: 1.0f).coerceIn(0.85f, 1.25f),
             swipeActionsEnabled = prefs[SwipeActionsEnabledKey] ?: true,
-            dynamicColor = prefs[DynamicColorKey] ?: true,
+            dynamicColor = prefs[DynamicColorKey] ?: uiPreset.defaultDynamicColor,
             seedColorArgb = prefs[SeedColorKey] ?: 0xFFFF5C8A.toInt(),
             amoledDark = prefs[AmoledDarkKey] ?: false,
             softerLight = prefs[SofterLightKey] ?: false,
-            floatingBlur = prefs[FloatingBlurKey] ?: true,
-            expressiveMotion = prefs[ExpressiveMotionKey] ?: true,
+            floatingBlur = prefs[FloatingBlurKey] ?: uiPreset.defaultFloatingBlur,
+            expressiveMotion = uiPreset.lockedExpressiveMotion ?: (prefs[ExpressiveMotionKey] ?: true),
             artworkPlayerTheme = prefs[ArtworkPlayerThemeKey] ?: true,
             lyricsProviderOrder = order,
             disabledLyricsProviders = disabled,
@@ -262,6 +267,7 @@ class AriaPreferencesRepository @Inject constructor(
             crashLogFolderLabel = prefs[CrashLogFolderLabelKey].orEmpty(),
             seekBarStyle = prefs[SeekBarStyleKey].toEnum(SeekBarStyle.WAVY),
             artworkRadiusDp = (prefs[ArtworkRadiusDpKey] ?: 24).coerceIn(8, 40),
+            artworkScalePct = (prefs[ArtworkScalePctKey] ?: uiPreset.defaultArtworkScalePct).coerceIn(65, 110),
             showBottomRoutePill = prefs[ShowBottomRoutePillKey] ?: true,
             eightDSpeed = (prefs[EightDSpeedKey] ?: 0).coerceIn(0, 1000),
             stageWidthPct = (prefs[StageWidthPctKey] ?: 100).coerceIn(0, 200),

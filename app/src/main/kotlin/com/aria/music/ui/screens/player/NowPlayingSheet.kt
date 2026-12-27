@@ -109,6 +109,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -120,8 +121,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -165,7 +169,6 @@ import com.aria.music.ui.components.expressivePressScale
 import com.aria.music.ui.components.groupedItemShape
 import com.aria.music.ui.motion.AriaPulseDot
 import com.aria.music.ui.motion.AriaRollingText
-import com.aria.music.ui.motion.AriaSheenBorder
 import com.aria.music.ui.motion.AriaSparkBurst
 import com.aria.music.ui.theme.AriaMotion
 import com.aria.music.ui.theme.ArtworkColors
@@ -251,6 +254,7 @@ fun NowPlayingScreen(
     onSelectBackdrop: (PlayerBackdropStyle) -> Unit = {},
     onSelectSeekBarStyle: (com.aria.music.constants.SeekBarStyle) -> Unit = {},
     onArtworkRadiusChange: (Int) -> Unit = {},
+    onArtworkScaleChange: (Int) -> Unit = {},
     onToggleCanvasMotion: (Boolean) -> Unit = {},
     onToggleBottomRoutePill: (Boolean) -> Unit = {},
 ) {
@@ -397,6 +401,7 @@ fun NowPlayingScreen(
                                 isLiked = isLiked,
                                 playerStyle = settings.playerStyle,
                                 baseArtRadiusDp = settings.artworkRadiusDp,
+                                artworkScalePct = settings.artworkScalePct,
                                 canvasMotionEnabled = settings.canvasMotionEnabled,
                                 showHeartBurst = settings.playerDoubleTapAction == PlayerGestureAction.LIKE,
                                 artworkColors = artworkColors,
@@ -554,6 +559,7 @@ fun NowPlayingScreen(
                                         isLiked = isLiked,
                                         playerStyle = settings.playerStyle,
                                         baseArtRadiusDp = settings.artworkRadiusDp,
+                                        artworkScalePct = settings.artworkScalePct,
                                         canvasMotionEnabled = settings.canvasMotionEnabled,
                                         showHeartBurst = settings.playerDoubleTapAction == PlayerGestureAction.LIKE,
                                         artworkColors = artworkColors,
@@ -710,37 +716,29 @@ fun NowPlayingScreen(
                         interactionSource = chipSrc,
                         modifier = Modifier.expressivePressScale(0.94f, chipSrc),
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            AriaSheenBorder(
-                                accentColor = artworkColors.primary,
-                                cornerRadius = 24.dp,
-                                active = playing && (settings.eqEnabled || sleepAfterTrack || sleepTimerRemainingMs != null),
-                                modifier = Modifier.matchParentSize(),
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                routeIcon,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.72f),
+                                modifier = Modifier.size(15.dp),
                             )
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Icon(
-                                    routeIcon,
-                                    contentDescription = null,
-                                    tint = Color.White.copy(alpha = 0.72f),
-                                    modifier = Modifier.size(15.dp),
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.78f),
+                                maxLines = 1,
+                            )
+                            if (RustCore.isAvailable && settings.eqEnabled) {
+                                AriaPulseDot(
+                                    color = artworkColors.primary,
+                                    active = playing,
+                                    dotSize = 5.dp,
                                 )
-                                Text(
-                                    text = statusText,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.78f),
-                                    maxLines = 1,
-                                )
-                                if (RustCore.isAvailable && settings.eqEnabled) {
-                                    AriaPulseDot(
-                                        color = artworkColors.primary,
-                                        active = playing,
-                                        dotSize = 5.dp,
-                                    )
-                                }
                             }
                         }
                     }
@@ -1185,6 +1183,7 @@ fun NowPlayingScreen(
             onSelectBackdrop = onSelectBackdrop,
             onSelectSeekBarStyle = onSelectSeekBarStyle,
             onArtworkRadiusChange = onArtworkRadiusChange,
+            onArtworkScaleChange = onArtworkScaleChange,
             onToggleCanvasMotion = onToggleCanvasMotion,
             onToggleBottomRoutePill = onToggleBottomRoutePill,
             onDismiss = { showStudio = false },
@@ -1458,6 +1457,7 @@ private fun ArtworkStage(
     isLiked: Boolean,
     playerStyle: PlayerStyle,
     baseArtRadiusDp: Int,
+    artworkScalePct: Int = 100,
     canvasMotionEnabled: Boolean,
     showHeartBurst: Boolean,
     artworkColors: ArtworkColors,
@@ -1537,6 +1537,7 @@ private fun ArtworkStage(
                 playing = playing,
                 artCorner = artCorner,
                 artworkColors = artworkColors,
+                artworkScalePct = artworkScalePct,
             )
             // Double-tap spark + heart burst feedback
             AriaSparkBurst(
@@ -1591,128 +1592,109 @@ private fun LyricsStage(
     lineSpacingScale: Float = 1.25f,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val rawPosMs by positionMsFlow.collectAsState()
     val positionMs = rawPosMs + syncOffsetMs
     val listState = rememberLazyListState()
-    var showMenu by remember { mutableStateOf(false) }
+    var showOptionsSheet by remember { mutableStateOf(false) }
 
     val activeIdx = remember(lyrics, positionMs) {
         if (lyrics == null || !lyrics.synced) -1
         else lyrics.lines.indexOfLast { it.startMs <= positionMs + 120L }
     }
 
-    LaunchedEffect(activeIdx) {
-        if (activeIdx >= 0 && !selectingForShare) {
+    val showRecenter by remember(lyrics, activeIdx, selectingForShare) {
+        derivedStateOf {
+            if (lyrics == null || !lyrics.synced || activeIdx < 0 || selectingForShare) false
+            else {
+                val visible = listState.layoutInfo.visibleItemsInfo
+                visible.isNotEmpty() && visible.none { it.index == activeIdx }
+            }
+        }
+    }
+
+    val edgeFadeBrush = remember {
+        Brush.verticalGradient(
+            0.0f to Color.Transparent,
+            0.10f to Color.Black,
+            0.88f to Color.Black,
+            1.0f to Color.Transparent,
+        )
+    }
+
+    LaunchedEffect(activeIdx, selectingForShare) {
+        if (activeIdx >= 0 && !selectingForShare && !listState.isScrollInProgress) {
             listState.animateScrollToItem((activeIdx - 2).coerceAtLeast(0))
         }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
+        // Minimal Material 3 Expressive lyrics header: quiet source pill + single options trigger
         Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.10f)) {
-                Text(
-                    text = lyrics?.let {
-                        buildString {
-                            append(it.provider.displayName)
-                            if (syncOffsetMs != 0L) append(String.format(" · %+.1fs", syncOffsetMs / 1000.0))
-                        }
-                    } ?: "Lyrics",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.85f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                )
+            Surface(
+                shape = CircleShape,
+                color = Color.White.copy(alpha = 0.08f),
+                onClick = onOpenManualSearch,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = lyrics?.provider?.displayName ?: "Lyrics",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.84f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (syncOffsetMs != 0L) {
+                        Text(
+                            text = String.format("%+.1fs", syncOffsetMs / 1000.0),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = accentColor,
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (selectingForShare) {
-                    TextButton(onClick = onToggleSelectMode) {
-                        Text("Done", color = accentColor, style = MaterialTheme.typography.labelMedium)
-                    }
-                } else {
-                    IconButton(onClick = onOpenManualSearch, modifier = Modifier.size(38.dp)) {
-                        Icon(Icons.Rounded.Search, contentDescription = "Search lyrics", tint = Color.White.copy(alpha = 0.82f), modifier = Modifier.size(20.dp))
-                    }
-                    IconButton(onClick = onOpenOffsetDialog, modifier = Modifier.size(38.dp)) {
-                        Icon(Icons.Rounded.Tune, contentDescription = "Sync offset", tint = if (syncOffsetMs != 0L) accentColor else Color.White.copy(alpha = 0.82f), modifier = Modifier.size(20.dp))
-                    }
-                    Box {
-                        IconButton(onClick = { showMenu = true }, modifier = Modifier.size(38.dp)) {
-                            Icon(Icons.Rounded.MoreHoriz, contentDescription = "Lyrics options", tint = Color.White.copy(alpha = 0.82f), modifier = Modifier.size(20.dp))
-                        }
-                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                            if (lyrics != null && lyrics.lines.isNotEmpty()) {
-                                DropdownMenuItem(
-                                    text = { Text(if (romanizeEnabled) "Hide romanization" else "Romanize script (offline)") },
-                                    leadingIcon = { Icon(Icons.Rounded.Tune, null) },
-                                    onClick = { showMenu = false; onToggleRomanize() },
-                                )
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            when {
-                                                translating -> "Translating…"
-                                                translatedLines != null -> "Hide translation"
-                                                else -> "Translate lyrics"
-                                            },
-                                        )
-                                    },
-                                    leadingIcon = { Icon(Icons.Rounded.Lyrics, null) },
-                                    onClick = { showMenu = false; onTranslate() },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Create lyric card") },
-                                    leadingIcon = { Icon(Icons.Rounded.Share, null) },
-                                    onClick = { showMenu = false; onToggleSelectMode() },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Copy lyrics") },
-                                    leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
-                                    onClick = {
-                                        showMenu = false
-                                        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        val text = lyrics.lines.joinToString("\n") { it.text }
-                                        cb.setPrimaryClip(ClipData.newPlainText("${track.title} lyrics", text))
-                                        Toast.makeText(context, "Copied lyrics", Toast.LENGTH_SHORT).show()
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Export .lrc") },
-                                    leadingIcon = { Icon(Icons.Rounded.OfflinePin, null) },
-                                    onClick = {
-                                        showMenu = false
-                                        val safeName = "${track.artistText} - ${track.title}".replace(Regex("""[\\/:*?"<>|]"""), "_").take(80)
-                                        onExportLrc("$safeName.lrc", LyricsTranslator.formatAsLrc(track, lyrics))
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Export .txt (plain)") },
-                                    leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
-                                    onClick = {
-                                        showMenu = false
-                                        val safeName = "${track.artistText} - ${track.title}".replace(Regex("""[\\/:*?"<>|]"""), "_").take(80)
-                                        onExportTxt("$safeName.txt", LyricsTranslator.formatAsPlainText(track, lyrics))
-                                    },
-                                )
-                            }
-                            DropdownMenuItem(
-                                text = { Text("Retry providers") },
-                                leadingIcon = { Icon(Icons.Rounded.Refresh, null) },
-                                onClick = { showMenu = false; onRefresh() },
-                            )
-                        }
-                    }
+            if (selectingForShare) {
+                Surface(
+                    shape = CircleShape,
+                    color = accentColor.copy(alpha = 0.22f),
+                    onClick = onToggleSelectMode,
+                ) {
+                    Text(
+                        "Done",
+                        color = accentColor,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                    )
+                }
+            } else {
+                IconButton(onClick = { showOptionsSheet = true }, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        Icons.Rounded.MoreHoriz,
+                        contentDescription = "Lyrics options",
+                        tint = Color.White.copy(alpha = 0.84f),
+                        modifier = Modifier.size(22.dp),
+                    )
                 }
             }
         }
 
-        AnimatedVisibility(visible = selectingForShare && selectedLines.isNotEmpty(), enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+        AnimatedVisibility(
+            visible = selectingForShare && selectedLines.isNotEmpty(),
+            enter = expandVertically(AriaMotion.spatialFast()) + fadeIn(),
+            exit = shrinkVertically(AriaMotion.spatialFast()) + fadeOut(),
+        ) {
             Button(
                 onClick = onOpenShareCard,
+                shape = CircleShape,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
             ) {
                 Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1727,128 +1709,263 @@ private fun LyricsStage(
             }
             lyrics == null || lyrics.lines.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("No lyrics found for this track", color = Color.White.copy(alpha = 0.72f), style = MaterialTheme.typography.titleMedium)
+                    Text("No lyrics found", color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = onOpenManualSearch) {
+                        Text("Search manually", color = accentColor)
+                    }
                     TextButton(onClick = onRefresh) {
-                        Text("Search providers again", color = accentColor)
+                        Text("Retry providers", color = Color.White.copy(alpha = 0.65f))
                     }
                 }
             }
-            else -> LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(vertical = 32.dp),
-                verticalArrangement = Arrangement.spacedBy((18f * (lineSpacingScale / 1.25f)).dp),
-            ) {
-                itemsIndexed(
-                    items = lyrics.lines,
-                    key = { idx, line -> "${idx}_${line.startMs}" },
-                    contentType = { _, line -> if (line.isInstrumental) "gap" else "lyric" },
-                ) { idx, line ->
-                    val isActive = idx == activeIdx
-                    val isPast = lyrics.synced && idx < activeIdx
-                    val isSelected = line.text in selectedLines
-                    val alpha by animateFloatAsState(
-                        targetValue = when {
-                            selectingForShare -> if (isSelected) 1f else 0.42f
-                            !lyrics.synced -> 0.90f
-                            isActive -> 1f
-                            isPast -> 0.30f
-                            else -> 0.44f
+            else -> Box(modifier = Modifier.fillMaxSize()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(brush = edgeFadeBrush, blendMode = BlendMode.DstIn)
                         },
-                        animationSpec = AriaMotion.effects(),
-                        label = "lyricAlpha",
-                    )
-                    val scale by animateFloatAsState(
-                        targetValue = if (isActive && !selectingForShare) 1.03f else 0.97f,
-                        animationSpec = AriaMotion.spatialFast(),
-                        label = "lyricScale",
-                    )
+                    contentPadding = PaddingValues(top = 56.dp, bottom = 72.dp),
+                    verticalArrangement = Arrangement.spacedBy((22f * (lineSpacingScale / 1.25f)).dp),
+                ) {
+                    itemsIndexed(
+                        items = lyrics.lines,
+                        key = { idx, line -> "${idx}_${line.startMs}" },
+                        contentType = { _, line -> if (line.isInstrumental) "gap" else "lyric" },
+                    ) { idx, line ->
+                        val isActive = idx == activeIdx
+                        val dist = if (activeIdx >= 0) abs(idx - activeIdx) else 0
+                        val isSelected = line.text in selectedLines
+                        val alpha by animateFloatAsState(
+                            targetValue = when {
+                                selectingForShare -> if (isSelected) 1f else 0.36f
+                                !lyrics.synced -> 0.88f
+                                isActive -> 1f
+                                dist == 1 -> 0.48f
+                                dist == 2 -> 0.30f
+                                else -> 0.18f
+                            },
+                            animationSpec = AriaMotion.effects(),
+                            label = "lyricAlpha",
+                        )
+                        val scale by animateFloatAsState(
+                            targetValue = if (isActive && !selectingForShare) 1.04f else 0.96f,
+                            animationSpec = AriaMotion.spatialFast(),
+                            label = "lyricScale",
+                        )
 
-                    if (line.isInstrumental) {
-                        if (isActive) InstrumentalGapDots(color = accentColor)
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (isSelected) accentColor.copy(alpha = 0.22f) else Color.Transparent)
-                                .clickable {
-                                    if (selectingForShare) {
-                                        if (isSelected) selectedLines.remove(line.text)
-                                        else if (selectedLines.size < 5) selectedLines.add(line.text)
-                                    } else if (lyrics.synced) {
-                                        onSeekTo(line.startMs)
-                                    }
+                        if (line.isInstrumental) {
+                            if (isActive) {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                    contentAlignment = if (centered) Alignment.Center else Alignment.CenterStart,
+                                ) {
+                                    InstrumentalGapDots(color = accentColor)
                                 }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                        ) {
-                            val fontSize = (23f * fontScale).sp
-                            val lineHeight = (31f * fontScale).sp
-                            val romanized = remember(line.text, romanizeEnabled) {
-                                if (romanizeEnabled) LyricsTransliterator.romanize(line.text) else null
                             }
-                            val translated = translatedLines?.getOrNull(idx)?.takeIf { it.isNotBlank() && it != line.text }
-                            Column(
-                                horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
+                        } else {
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .graphicsLayer {
-                                        scaleX = scale
-                                        scaleY = scale
-                                        transformOrigin = TransformOrigin(if (centered) 0.5f else 0f, 0.5f)
-                                        if (inactiveBlur && lyrics.synced && !isActive && !selectingForShare &&
-                                            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
-                                        ) {
-                                            renderEffect = android.graphics.RenderEffect.createBlurEffect(
-                                                3.5f, 3.5f, android.graphics.Shader.TileMode.CLAMP,
-                                            ).asComposeRenderEffect()
-                                        } else {
-                                            renderEffect = null
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(if (isSelected) accentColor.copy(alpha = 0.20f) else Color.Transparent)
+                                    .clickable {
+                                        if (selectingForShare) {
+                                            if (isSelected) selectedLines.remove(line.text)
+                                            else if (selectedLines.size < 5) selectedLines.add(line.text)
+                                        } else if (lyrics.synced) {
+                                            onSeekTo(line.startMs)
                                         }
-                                    },
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
                             ) {
-                                if (isActive && wordSweepEnabled && line.isWordSynced) {
-                                    Text(
-                                        text = buildAnnotatedString {
-                                            line.words.forEach { w ->
-                                                val sung = positionMs >= w.startMs
-                                                withStyle(
-                                                    SpanStyle(
-                                                        color = if (sung) Color.White else Color.White.copy(alpha = 0.36f),
-                                                        fontWeight = if (sung) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                                    ),
-                                                ) { append(w.text) }
+                                val fontSize = (27f * fontScale).sp
+                                val lineHeight = (35f * fontScale).sp
+                                val romanized = remember(line.text, romanizeEnabled) {
+                                    if (romanizeEnabled) LyricsTransliterator.romanize(line.text) else null
+                                }
+                                val translated = translatedLines?.getOrNull(idx)?.takeIf { it.isNotBlank() && it != line.text }
+                                Column(
+                                    horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .graphicsLayer {
+                                            scaleX = scale
+                                            scaleY = scale
+                                            transformOrigin = TransformOrigin(if (centered) 0.5f else 0f, 0.5f)
+                                            if (inactiveBlur && lyrics.synced && !isActive && !selectingForShare &&
+                                                android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+                                            ) {
+                                                renderEffect = android.graphics.RenderEffect.createBlurEffect(
+                                                    3.5f, 3.5f, android.graphics.Shader.TileMode.CLAMP,
+                                                ).asComposeRenderEffect()
+                                            } else {
+                                                renderEffect = null
                                             }
                                         },
-                                        fontSize = fontSize,
-                                        lineHeight = lineHeight,
-                                    )
-                                } else {
-                                    Text(
-                                        text = line.text,
-                                        fontSize = fontSize,
-                                        lineHeight = lineHeight,
-                                        fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
-                                        color = Color.White,
-                                        modifier = Modifier.graphicsLayer { this.alpha = alpha },
-                                    )
-                                }
-                                if (romanized != null) {
-                                    Text(
-                                        text = romanized,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = accentColor.copy(alpha = if (isActive) 0.90f else 0.45f),
-                                    )
-                                }
-                                if (translated != null) {
-                                    Text(
-                                        text = translated,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = Color.White.copy(alpha = if (isActive) 0.80f else 0.38f),
-                                    )
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    if (isActive && wordSweepEnabled && line.isWordSynced) {
+                                        Text(
+                                            text = buildAnnotatedString {
+                                                line.words.forEach { w ->
+                                                    val sung = positionMs >= w.startMs
+                                                    withStyle(
+                                                        SpanStyle(
+                                                            color = if (sung) Color.White else Color.White.copy(alpha = 0.34f),
+                                                            fontWeight = if (sung) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                                        ),
+                                                    ) { append(w.text) }
+                                                }
+                                            },
+                                            fontSize = fontSize,
+                                            lineHeight = lineHeight,
+                                        )
+                                    } else {
+                                        Text(
+                                            text = line.text,
+                                            fontSize = fontSize,
+                                            lineHeight = lineHeight,
+                                            fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
+                                            color = Color.White,
+                                            modifier = Modifier.graphicsLayer { this.alpha = alpha },
+                                        )
+                                    }
+                                    if (romanized != null) {
+                                        Text(
+                                            text = romanized,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = accentColor.copy(alpha = if (isActive) 0.90f else 0.42f),
+                                        )
+                                    }
+                                    if (translated != null) {
+                                        Text(
+                                            text = translated,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = Color.White.copy(alpha = if (isActive) 0.80f else 0.34f),
+                                        )
+                                    }
                                 }
                             }
+                        }
+                    }
+                }
+
+                // Floating recenter pill — only shown when scrolled away from current synced line
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = showRecenter,
+                    enter = fadeIn(AriaMotion.effects()) + scaleIn(initialScale = 0.88f, animationSpec = AriaMotion.spatialFast()),
+                    exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.88f),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = accentColor.copy(alpha = 0.92f),
+                        onClick = {
+                            scope.launch {
+                                listState.animateScrollToItem((activeIdx - 2).coerceAtLeast(0))
+                            }
+                        },
+                    ) {
+                        Text(
+                            text = "Sync to current line",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color(0xFF0D0C10),
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Grouped Material 3 Expressive Lyrics Options Sheet
+    if (showOptionsSheet) {
+        ModalBottomSheet(onDismissRequest = { showOptionsSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    "Lyrics options",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+                val nonNullLyrics = lyrics?.takeIf { it.lines.isNotEmpty() }
+                val primaryItems: List<Triple<ImageVector, String, () -> Unit>> = listOf(
+                    Triple(Icons.Rounded.Search, "Search lyrics manually") {
+                        showOptionsSheet = false; onOpenManualSearch()
+                    },
+                    Triple(Icons.Rounded.Tune, "Adjust sync timing") {
+                        showOptionsSheet = false; onOpenOffsetDialog()
+                    },
+                    Triple(Icons.Rounded.Refresh, "Retry all providers") {
+                        showOptionsSheet = false; onRefresh()
+                    },
+                )
+                val primarySubs = listOf(
+                    lyrics?.provider?.displayName,
+                    if (syncOffsetMs != 0L) String.format("%+.1fs", syncOffsetMs / 1000.0) else "0.0s",
+                    null,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    primaryItems.forEachIndexed { idx, (icon, label, action) ->
+                        GroupedSheetRow(icon, label, primarySubs[idx], groupedItemShape(idx, primaryItems.size), action)
+                    }
+                }
+                if (nonNullLyrics != null) {
+                    val textItems: List<Triple<ImageVector, String, () -> Unit>> = listOf(
+                        Triple(Icons.Rounded.Tune, if (romanizeEnabled) "Hide romanization" else "Romanize script (offline)") {
+                            showOptionsSheet = false; onToggleRomanize()
+                        },
+                        Triple(
+                            Icons.Rounded.Lyrics,
+                            when {
+                                translating -> "Translating…"
+                                translatedLines != null -> "Hide translation"
+                                else -> "Translate lyrics"
+                            },
+                        ) {
+                            showOptionsSheet = false; onTranslate()
+                        },
+                        Triple(Icons.Rounded.Share, "Create lyric card") {
+                            showOptionsSheet = false; onToggleSelectMode()
+                        },
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        textItems.forEachIndexed { idx, (icon, label, action) ->
+                            GroupedSheetRow(icon, label, null, groupedItemShape(idx, textItems.size), action)
+                        }
+                    }
+                    val exportItems: List<Triple<ImageVector, String, () -> Unit>> = listOf(
+                        Triple(Icons.Rounded.ContentCopy, "Copy lyrics") {
+                            showOptionsSheet = false
+                            val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            val text = nonNullLyrics.lines.joinToString("\n") { it.text }
+                            cb.setPrimaryClip(ClipData.newPlainText("${track.title} lyrics", text))
+                            Toast.makeText(context, "Copied lyrics", Toast.LENGTH_SHORT).show()
+                        },
+                        Triple(Icons.Rounded.OfflinePin, "Export .lrc") {
+                            showOptionsSheet = false
+                            val safeName = "${track.artistText} - ${track.title}".replace(Regex("""[\\/:*?"<>|]"""), "_").take(80)
+                            onExportLrc("$safeName.lrc", LyricsTranslator.formatAsLrc(track, nonNullLyrics))
+                        },
+                        Triple(Icons.Rounded.ContentCopy, "Export .txt (plain)") {
+                            showOptionsSheet = false
+                            val safeName = "${track.artistText} - ${track.title}".replace(Regex("""[\\/:*?"<>|]"""), "_").take(80)
+                            onExportTxt("$safeName.txt", LyricsTranslator.formatAsPlainText(track, nonNullLyrics))
+                        },
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        exportItems.forEachIndexed { idx, (icon, label, action) ->
+                            GroupedSheetRow(icon, label, null, groupedItemShape(idx, exportItems.size), action)
                         }
                     }
                 }

@@ -6,6 +6,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.aria.music.constants.AriaUiPreset
 
 /**
  * Shared Material 3 Expressive visual scale & motion tokens for Aria.
@@ -39,6 +40,7 @@ data class AriaTokens(
 )
 
 val LocalAriaTokens = staticCompositionLocalOf { AriaTokens() }
+val LocalAriaUiPreset = staticCompositionLocalOf { AriaUiPreset.MATERIAL_3_EXPRESSIVE }
 val LocalExpressiveMotionEnabled = staticCompositionLocalOf { true }
 val LocalFloatingBlurEnabled = staticCompositionLocalOf { true }
 

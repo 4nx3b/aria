@@ -77,7 +77,6 @@ import com.aria.music.ui.components.ExpressiveSectionHeader
 import com.aria.music.ui.components.TrackRow
 import com.aria.music.ui.components.expressivePressScale
 import com.aria.music.ui.motion.AriaAmbientHeaderAura
-import com.aria.music.ui.motion.AriaSheenBorder
 import com.aria.music.ui.motion.ariaEntrance
 import com.aria.music.ui.theme.AriaMotion
 import com.aria.music.ui.viewmodel.AriaSearchFilter
@@ -151,27 +150,21 @@ fun SearchScreen(
                 modifier = Modifier.ariaEntrance(0).padding(start = 20.dp, top = 16.dp, bottom = 10.dp),
             )
 
-            // Expressive Pill Search Bar with animated focus sheen
+            // Expressive Pill Search Bar
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = if (searchFocused) 8.dp else 4.dp,
+                tonalElevation = if (searchFocused) 6.dp else 3.dp,
                 modifier = Modifier
                     .ariaEntrance(1)
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
                     .height(54.dp),
             ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    AriaSheenBorder(
-                        accentColor = MaterialTheme.colorScheme.primary,
-                        cornerRadius = 27.dp,
-                        active = searchFocused || state.query.isNotEmpty(),
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                    ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                ) {
                 Icon(
                     Icons.Rounded.Search,
                     contentDescription = null,
@@ -225,7 +218,6 @@ fun SearchScreen(
                         Icon(Icons.Rounded.Mic, contentDescription = "Voice search", tint = MaterialTheme.colorScheme.primary)
                     }
                 }
-            }
             }
         }
 

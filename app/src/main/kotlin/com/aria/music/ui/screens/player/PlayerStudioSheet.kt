@@ -42,6 +42,7 @@ fun PlayerStudioSheet(
     onSelectBackdrop: (PlayerBackdropStyle) -> Unit,
     onSelectSeekBarStyle: (SeekBarStyle) -> Unit,
     onArtworkRadiusChange: (Int) -> Unit,
+    onArtworkScaleChange: (Int) -> Unit = {},
     onToggleCanvasMotion: (Boolean) -> Unit,
     onToggleBottomRoutePill: (Boolean) -> Unit,
     onDismiss: () -> Unit,
@@ -126,6 +127,30 @@ fun PlayerStudioSheet(
                         }
                     }
                 }
+            }
+
+            // Artwork size slider
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Artwork thumbnail size: ${settings.artworkScalePct}%",
+                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                    )
+                    if (settings.artworkScalePct != 100) {
+                        androidx.compose.material3.TextButton(onClick = { onArtworkScaleChange(100) }) {
+                            Text("Reset")
+                        }
+                    }
+                }
+                Slider(
+                    value = settings.artworkScalePct.toFloat(),
+                    onValueChange = { onArtworkScaleChange(it.toInt()) },
+                    valueRange = 65f..110f,
+                )
             }
 
             // Corner radius slider

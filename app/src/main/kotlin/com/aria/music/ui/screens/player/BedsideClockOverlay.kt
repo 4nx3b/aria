@@ -61,7 +61,6 @@ import com.aria.music.models.MediaMetadata
 import com.aria.music.ui.components.ArtImage
 import com.aria.music.ui.components.expressivePressScale
 import com.aria.music.ui.motion.AriaAmbientHeaderAura
-import com.aria.music.ui.motion.AriaSheenBorder
 import com.aria.music.ui.motion.rememberShouldAnimateFx
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -303,14 +302,7 @@ private fun NowPlayingBedsideTile(
             color = Color(0xFF141418),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                AriaSheenBorder(
-                    accentColor = accentColor.copy(alpha = 0.6f),
-                    cornerRadius = 26.dp,
-                    active = playing,
-                    modifier = Modifier.matchParentSize(),
-                )
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     ArtImage(track.thumbnailUrl, track.title, shape = RoundedCornerShape(14.dp), modifier = Modifier.size(62.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -337,7 +329,6 @@ private fun NowPlayingBedsideTile(
                         Icon(Icons.Rounded.SkipNext, "Next", tint = Color.White.copy(alpha = 0.78f))
                     }
                 }
-            }
             }
         }
         // Quick sleep presets

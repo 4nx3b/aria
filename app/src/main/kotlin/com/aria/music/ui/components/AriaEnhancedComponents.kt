@@ -76,7 +76,6 @@ import coil3.request.crossfade
 import com.aria.music.models.MediaMetadata
 import com.aria.music.models.StreamStats
 import com.aria.music.playback.detectAudioOutputRoute
-import com.aria.music.ui.motion.AriaSheenBorder
 import com.aria.music.ui.motion.rememberShouldAnimateFx
 import com.aria.music.ui.theme.ArtworkColors
 import com.aria.music.ui.theme.LocalExpressiveMotionEnabled
@@ -124,39 +123,31 @@ fun LiveAudioChainPill(
         color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
         modifier = modifier.fillMaxWidth(),
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            AriaSheenBorder(
-                accentColor = accentColor,
-                cornerRadius = 18.dp,
-                active = true,
-                modifier = Modifier.matchParentSize(),
-            )
+        Row(
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            ChainNode("SOURCE", streamStats?.sourceClient ?: "YouTube", accentColor)
+            Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+            ChainNode("STREAM", streamStats?.let { "${it.codec} ${it.bitrateKbps}k" } ?: "—", accentColor)
+            Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+            ChainNode("DSP", dspText, if (bitPerfectMode || eqEnabled || crossfeedActive || normalizationEnabled) accentColor else MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
             Row(
-                modifier = Modifier
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(accentColor.copy(alpha = 0.16f))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
             ) {
-                ChainNode("SOURCE", streamStats?.sourceClient ?: "YouTube", accentColor)
-                Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                ChainNode("STREAM", streamStats?.let { "${it.codec} ${it.bitrateKbps}k" } ?: "—", accentColor)
-                Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                ChainNode("DSP", dspText, if (bitPerfectMode || eqEnabled || crossfeedActive || normalizationEnabled) accentColor else MaterialTheme.colorScheme.onSurfaceVariant)
-                Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(accentColor.copy(alpha = 0.16f))
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                ) {
-                    Icon(routeIcon, null, tint = accentColor, modifier = Modifier.size(15.dp))
-                    Column {
-                        Text("OUTPUT", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(route.label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                    }
+                Icon(routeIcon, null, tint = accentColor, modifier = Modifier.size(15.dp))
+                Column {
+                    Text("OUTPUT", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(route.label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
             }
         }

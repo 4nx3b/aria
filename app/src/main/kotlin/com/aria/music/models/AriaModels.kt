@@ -2,6 +2,7 @@ package com.aria.music.models
 
 import androidx.compose.runtime.Immutable
 import com.aria.music.constants.AppFont
+import com.aria.music.constants.AriaUiPreset
 import com.aria.music.constants.AudioQuality
 import com.aria.music.constants.AutoMixMode
 import com.aria.music.constants.CrossfeedPreset
@@ -167,6 +168,7 @@ data class AriaSettings(
     val persistentQueue: Boolean = true,
     val cacheMaxMb: Int = 1024,
     val reportPlaysToYouTube: Boolean = true,
+    val uiPreset: AriaUiPreset = AriaUiPreset.MATERIAL_3_EXPRESSIVE,
     val themeMode: ThemeMode = ThemeMode.DARK,
     val appFont: AppFont = AppFont.GOOGLE_SANS_FLEX,
     val playerBackdropStyle: PlayerBackdropStyle = PlayerBackdropStyle.DYNAMIC_MESH,
@@ -246,6 +248,7 @@ data class AriaSettings(
     // Sora Wave 1: Player Layout Studio
     val seekBarStyle: SeekBarStyle = SeekBarStyle.WAVY,
     val artworkRadiusDp: Int = 24,
+    val artworkScalePct: Int = 100,
     val showBottomRoutePill: Boolean = true,
     // Sora Wave 2: Pro Audio Lab & Rust DSP
     val eightDSpeed: Int = 0,

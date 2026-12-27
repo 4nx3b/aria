@@ -63,7 +63,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -80,7 +79,9 @@ import com.aria.music.constants.AiContentFilterKey
 import com.aria.music.constants.AmoledDarkKey
 import com.aria.music.constants.AppFont
 import com.aria.music.constants.AppFontKey
+import com.aria.music.constants.AriaUiPreset
 import com.aria.music.constants.ArtworkPlayerThemeKey
+import com.aria.music.constants.ArtworkScalePctKey
 import com.aria.music.constants.AudioNormalizationKey
 import com.aria.music.constants.AudioQuality
 import com.aria.music.constants.AudioQualityKey
@@ -132,6 +133,7 @@ import com.aria.music.constants.StreamBackendKey
 import com.aria.music.constants.SwipeActionsEnabledKey
 import com.aria.music.constants.ThemeMode
 import com.aria.music.constants.ThemeModeKey
+import com.aria.music.constants.UiPresetKey
 import com.aria.music.constants.AudioSourceOrderKey
 import com.aria.music.constants.DiscordTokenKey
 import com.aria.music.constants.LastFmApiKeyKey
@@ -163,8 +165,6 @@ import com.aria.music.ui.components.AriaBrandEmblem
 import com.aria.music.ui.components.ArtImage
 import com.aria.music.ui.components.expressivePressScale
 import com.aria.music.ui.components.groupedItemShape
-import com.aria.music.ui.motion.AriaAmbientHeaderAura
-import com.aria.music.ui.motion.AriaSheenBorder
 import com.aria.music.ui.motion.ariaEntrance
 import com.aria.music.youtube.PlaybackLogEntry
 
@@ -229,7 +229,6 @@ fun SettingsScreen(
     }
 
     var searchQuery by remember { mutableStateOf("") }
-    var searchFocused by remember { mutableStateOf(false) }
     var floatingActive by remember { mutableStateOf(com.aria.music.floating.FloatingLyricsService.isRunning) }
     var showLogsDialog by remember { mutableStateOf(false) }
     var showLyricsTestDialog by remember { mutableStateOf(false) }
@@ -240,80 +239,119 @@ fun SettingsScreen(
         return q.isEmpty() || terms.any { it.lowercase().contains(q) }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        AriaAmbientHeaderAura(
-            primaryColor = MaterialTheme.colorScheme.primary,
-            secondaryColor = MaterialTheme.colorScheme.tertiary,
-            height = 200.dp,
-            modifier = Modifier.align(Alignment.TopCenter),
-        )
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .imePadding(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                bottom = bottomPadding.calculateBottomPadding() + 28.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            item {
+    val preset = settings.uiPreset
+    val showFontPicker = preset.lockedFont == null
+    val showMotionToggle = preset.lockedExpressiveMotion == null
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .imePadding(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            bottom = bottomPadding.calculateBottomPadding() + 28.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        item {
+            Row(
+                modifier = Modifier.ariaEntrance(0).fillMaxWidth().padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
+                Text("Settings", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        // Clean inline searchable settings bar (zero ambient gradient / zero animated border)
+        item {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier
+                    .ariaEntrance(1)
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+                    .height(48.dp),
+            ) {
                 Row(
-                    modifier = Modifier.ariaEntrance(0).fillMaxWidth().padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                 ) {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
-                    Text("Settings", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (searchQuery.isEmpty()) {
+                            Text("Search settings...", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
+                        }
+                    }
                 }
             }
+        }
 
-            // Inline searchable settings bar with focus sheen
-            item {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier
-                        .ariaEntrance(1)
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp)
-                        .height(48.dp),
-                ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        AriaSheenBorder(
-                            accentColor = MaterialTheme.colorScheme.primary,
-                            cornerRadius = 24.dp,
-                            active = searchFocused || searchQuery.isNotEmpty(),
-                        )
+        // DESIGN PRESET (controls layout, fonts, motion, player & chrome rules per preset)
+        if (matches("preset", "design", "layout", "material", "expressive", "style", "theme", "ui")) {
+            item { GroupHeader("Design Preset") }
+            AriaUiPreset.entries.forEachIndexed { idx, candidate ->
+                val selected = preset == candidate
+                item(key = "preset_${candidate.name}") {
+                    Surface(
+                        shape = groupedItemShape(idx, AriaUiPreset.entries.size),
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        onClick = {
+                            setPref(UiPresetKey, candidate.name)
+                            candidate.lockedFont?.let { setPref(AppFontKey, it.name) }
+                            candidate.lockedExpressiveMotion?.let { setPref(ExpressiveMotionKey, it) }
+                            setPref(DynamicColorKey, candidate.defaultDynamicColor)
+                            setPref(FloatingBlurKey, candidate.defaultFloatingBlur)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                         ) {
-                            Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(10.dp))
-                            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                                if (searchQuery.isEmpty()) {
-                                    Text("Search settings...", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                BasicTextField(
-                                    value = searchQuery,
-                                    onValueChange = { searchQuery = it },
-                                    singleLine = true,
-                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                    modifier = Modifier.fillMaxWidth().onFocusChanged { searchFocused = it.isFocused },
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    candidate.label,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    candidate.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.80f) else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(28.dp)) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
-                                }
+                            if (selected) {
+                                Spacer(Modifier.width(12.dp))
+                                Icon(
+                                    Icons.Rounded.Check,
+                                    contentDescription = "Selected preset",
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
                             }
                         }
                     }
                 }
             }
+        }
 
         // ACCOUNT
         if (matches("account", "youtube", "sign in", "login", "guest", "visitor", "switch")) {
@@ -404,40 +442,46 @@ fun SettingsScreen(
             }
         }
 
-        // APPEARANCE
-        if (matches("theme", "appearance", "font", "typography", "color", "amoled", "blur", "backdrop", "mesh", "motion", "palette", "swipe")) {
-            item { GroupHeader("Appearance & Material 3 Expressive") }
-            item {
-                Surface(
-                    shape = groupedItemShape(0, 11),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Font family", style = MaterialTheme.typography.titleSmall)
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(AppFont.entries) { font ->
-                                val selected = settings.appFont == font
-                                Surface(
-                                    shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
-                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    onClick = { setPref(AppFontKey, font.name) },
-                                ) {
-                                    Text(
-                                        font.label,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
-                                    )
+        // APPEARANCE (preset-aware: locks font & expressive motion in Material 3 Expressive)
+        if (matches("theme", "appearance", "color", "amoled", "blur", "backdrop", "mesh", "palette", "swipe", "artwork", "size", "thumbnail", "scale", "icon", "gesture", "font", "motion")) {
+            val appCount = 15 + (if (showFontPicker) 1 else 0) + (if (showMotionToggle) 1 else 0)
+            var appIdx = 0
+            item { GroupHeader("Appearance · ${preset.label}") }
+            if (showFontPicker) {
+                val i = appIdx++
+                item {
+                    Surface(
+                        shape = groupedItemShape(i, appCount),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Font family", style = MaterialTheme.typography.titleSmall)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(AppFont.entries) { font ->
+                                    val selected = settings.appFont == font
+                                    Surface(
+                                        shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
+                                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        onClick = { setPref(AppFontKey, font.name) },
+                                    ) {
+                                        Text(
+                                            font.label,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
+            val iBackdrop = appIdx++
             item {
                 Surface(
-                    shape = groupedItemShape(1, 11),
+                    shape = groupedItemShape(iBackdrop, appCount),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -463,9 +507,10 @@ fun SettingsScreen(
                     }
                 }
             }
+            val iTheme = appIdx++
             item {
                 Surface(
-                    shape = groupedItemShape(2, 11),
+                    shape = groupedItemShape(iTheme, appCount),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -486,10 +531,12 @@ fun SettingsScreen(
                     }
                 }
             }
-            item { SettingsSwitchRow("Dynamic wallpaper colors", "Use Material You palette on Android 12+", settings.dynamicColor, 3, 11) { setPref(DynamicColorKey, it) } }
+            val iDyn = appIdx++
+            item { SettingsSwitchRow("Dynamic wallpaper colors", "Use Material You palette on Android 12+", settings.dynamicColor, iDyn, appCount) { setPref(DynamicColorKey, it) } }
+            val iSeed = appIdx++
             item {
                 Surface(
-                    shape = groupedItemShape(4, 11),
+                    shape = groupedItemShape(iSeed, appCount),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -517,15 +564,24 @@ fun SettingsScreen(
                     }
                 }
             }
-            item { SettingsSwitchRow("AMOLED pure black", "True black surfaces in dark mode", settings.amoledDark, 5, 11) { setPref(AmoledDarkKey, it) } }
-            item { SettingsSwitchRow("Softer light background", "Subtle tinted surfaces in light mode", settings.softerLight, 6, 11) { setPref(SofterLightKey, it) } }
-            item { SettingsSwitchRow("Artwork player theme", "Tint Now Playing to match album cover", settings.artworkPlayerTheme, 7, 11) { setPref(ArtworkPlayerThemeKey, it) } }
-            item { SettingsSwitchRow("Frosted floating chrome", "Translucent floating bar & mini player", settings.floatingBlur, 8, 11) { setPref(FloatingBlurKey, it) } }
-            item { SettingsSwitchRow("Expressive motion & springs", "Wavy seek bar, button squish, morphing shapes", settings.expressiveMotion, 9, 11) { setPref(ExpressiveMotionKey, it) } }
-            item { SettingsSwitchRow("Swipe track actions", "Swipe right for Play Next, left to Like", settings.swipeActionsEnabled, 10, 16) { setPref(SwipeActionsEnabledKey, it) } }
+            val iAmoled = appIdx++
+            item { SettingsSwitchRow("AMOLED pure black", "True black surfaces in dark mode", settings.amoledDark, iAmoled, appCount) { setPref(AmoledDarkKey, it) } }
+            val iSoft = appIdx++
+            item { SettingsSwitchRow("Softer light background", "Subtle tinted surfaces in light mode", settings.softerLight, iSoft, appCount) { setPref(SofterLightKey, it) } }
+            val iArtTheme = appIdx++
+            item { SettingsSwitchRow("Artwork player theme", "Tint Now Playing to match album cover", settings.artworkPlayerTheme, iArtTheme, appCount) { setPref(ArtworkPlayerThemeKey, it) } }
+            val iBlur = appIdx++
+            item { SettingsSwitchRow("Frosted floating chrome", "Translucent floating bar & mini player", settings.floatingBlur, iBlur, appCount) { setPref(FloatingBlurKey, it) } }
+            if (showMotionToggle) {
+                val iMot = appIdx++
+                item { SettingsSwitchRow("Expressive motion & springs", "Wavy seek bar, button squish, morphing shapes", settings.expressiveMotion, iMot, appCount) { setPref(ExpressiveMotionKey, it) } }
+            }
+            val iSwipe = appIdx++
+            item { SettingsSwitchRow("Swipe track actions", "Swipe right for Play Next, left to Like", settings.swipeActionsEnabled, iSwipe, appCount) { setPref(SwipeActionsEnabledKey, it) } }
+            val iStyle = appIdx++
             item {
                 Surface(
-                    shape = groupedItemShape(11, 16),
+                    shape = groupedItemShape(iStyle, appCount),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -546,10 +602,41 @@ fun SettingsScreen(
                     }
                 }
             }
-            item { SettingsSwitchRow("Canvas motion artwork", "Gentle looping GPU Ken Burns drift while playing", settings.canvasMotionEnabled, 12, 16) { setPref(CanvasMotionEnabledKey, it) } }
+            val iArtSize = appIdx++
             item {
                 Surface(
-                    shape = groupedItemShape(13, 16),
+                    shape = groupedItemShape(iArtSize, appCount),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "Artwork thumbnail size (${settings.artworkScalePct}%)",
+                                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                            )
+                            if (settings.artworkScalePct != 100) {
+                                TextButton(onClick = { setPref(ArtworkScalePctKey, 100) }) { Text("Reset") }
+                            }
+                        }
+                        Slider(
+                            value = settings.artworkScalePct.toFloat(),
+                            onValueChange = { setPref(ArtworkScalePctKey, it.toInt()) },
+                            valueRange = 65f..110f,
+                        )
+                    }
+                }
+            }
+            val iCanvas = appIdx++
+            item { SettingsSwitchRow("Canvas motion artwork", "Gentle looping GPU Ken Burns drift while playing", settings.canvasMotionEnabled, iCanvas, appCount) { setPref(CanvasMotionEnabledKey, it) } }
+            val iTap = appIdx++
+            item {
+                Surface(
+                    shape = groupedItemShape(iTap, appCount),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -570,9 +657,10 @@ fun SettingsScreen(
                     }
                 }
             }
+            val iScale = appIdx++
             item {
                 Surface(
-                    shape = groupedItemShape(14, 16),
+                    shape = groupedItemShape(iScale, appCount),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -590,9 +678,10 @@ fun SettingsScreen(
                     }
                 }
             }
+            val iIcon = appIdx++
             item {
                 Surface(
-                    shape = groupedItemShape(15, 16),
+                    shape = groupedItemShape(iIcon, appCount),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -633,7 +722,7 @@ fun SettingsScreen(
             }
             item {
                 Surface(
-                    shape = groupedItemShape(0, 13),
+                    shape = groupedItemShape(1, 15),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -656,7 +745,7 @@ fun SettingsScreen(
             }
             item {
                 Surface(
-                    shape = groupedItemShape(1, 13),
+                    shape = groupedItemShape(2, 15),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -685,13 +774,13 @@ fun SettingsScreen(
                     title = "Bit-Perfect mode",
                     subtitle = "Pure bypass: disables EQ, crossfeed, reverb, normalization, skip silence & AutoMix",
                     checked = settings.bitPerfectMode,
-                    index = 2,
-                    count = 13,
+                    index = 3,
+                    count = 15,
                 ) { setPref(BitPerfectModeKey, it) }
             }
             item {
                 Surface(
-                    shape = groupedItemShape(3, 13),
+                    shape = groupedItemShape(4, 15),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -722,7 +811,7 @@ fun SettingsScreen(
             }
             item {
                 Surface(
-                    shape = groupedItemShape(4, 13),
+                    shape = groupedItemShape(5, 15),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -754,17 +843,17 @@ fun SettingsScreen(
                     }
                 }
             }
-            item { SettingsSwitchRow("SponsorBlock auto-skip", "Skip non-music intros, outros & breaks in videos", settings.sponsorBlockEnabled, 5, 13) { setPref(SponsorBlockEnabledKey, it) } }
-            item { SettingsSwitchRow("Rust FFT spectrum visualizer", "Show live audio bars inside Equalizer & FX", settings.spectrumVisualizerEnabled, 6, 13) { setPref(SpectrumVisualizerKey, it) } }
-            item { SettingsSwitchRow("Data saver on metered networks", "Prefer lower-bitrate Opus streams on cellular", settings.dataSaver, 7, 13) { setPref(DataSaverKey, it) } }
-            item { SettingsSwitchRow("Audio normalization", "Balance loudness via loudnessDb / ReplayGain tags", settings.audioNormalization, 8, 13) { setPref(AudioNormalizationKey, it) } }
-            item { SettingsSwitchRow("Skip silence", "Automatically trim quiet gaps", settings.skipSilence, 9, 13) { setPref(SkipSilenceKey, it) } }
-            item { SettingsSwitchRow("Autoplay radio", "Keep playing similar songs when queue ends", settings.autoPlayRadio, 10, 13) { setPref(AutoPlayRadioKey, it) } }
-            item { SettingsSwitchRow("Report plays to YouTube", "Sync watch history when signed in", settings.reportPlaysToYouTube, 11, 14) { setPref(ReportPlaysToYouTubeKey, it) } }
-            item { SettingsSwitchRow("Hide AI & low-effort tracks", "Filter sped-up, slowed, nightcore, karaoke & AI covers", settings.aiContentFilter, 12, 14) { setPref(AiContentFilterKey, it) } }
+            item { SettingsSwitchRow("SponsorBlock auto-skip", "Skip non-music intros, outros & breaks in videos", settings.sponsorBlockEnabled, 6, 15) { setPref(SponsorBlockEnabledKey, it) } }
+            item { SettingsSwitchRow("Rust FFT spectrum visualizer", "Show live audio bars inside Equalizer & FX", settings.spectrumVisualizerEnabled, 7, 15) { setPref(SpectrumVisualizerKey, it) } }
+            item { SettingsSwitchRow("Data saver on metered networks", "Prefer lower-bitrate Opus streams on cellular", settings.dataSaver, 8, 15) { setPref(DataSaverKey, it) } }
+            item { SettingsSwitchRow("Audio normalization", "Balance loudness via loudnessDb / ReplayGain tags", settings.audioNormalization, 9, 15) { setPref(AudioNormalizationKey, it) } }
+            item { SettingsSwitchRow("Skip silence", "Automatically trim quiet gaps", settings.skipSilence, 10, 15) { setPref(SkipSilenceKey, it) } }
+            item { SettingsSwitchRow("Autoplay radio", "Keep playing similar songs when queue ends", settings.autoPlayRadio, 11, 15) { setPref(AutoPlayRadioKey, it) } }
+            item { SettingsSwitchRow("Report plays to YouTube", "Sync watch history when signed in", settings.reportPlaysToYouTube, 12, 15) { setPref(ReportPlaysToYouTubeKey, it) } }
+            item { SettingsSwitchRow("Hide AI & low-effort tracks", "Filter sped-up, slowed, nightcore, karaoke & AI covers", settings.aiContentFilter, 13, 15) { setPref(AiContentFilterKey, it) } }
             item {
                 Surface(
-                    shape = groupedItemShape(13, 14),
+                    shape = groupedItemShape(14, 15),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -1151,7 +1240,6 @@ fun SettingsScreen(
             },
             onDismiss = { showRecognitionDialog = false },
         )
-    }
     }
 }
 

@@ -224,11 +224,15 @@ fun AriaTheme(
         !isDark && settings.softerLight -> baseScheme.applySofterLight()
         else -> baseScheme
     }
-    val typography = remember(settings.appFont) { buildAriaTypography(settings.appFont) }
+    val preset = settings.uiPreset
+    val effectiveFont = preset.lockedFont ?: settings.appFont
+    val effectiveMotion = preset.lockedExpressiveMotion ?: settings.expressiveMotion
+    val typography = remember(effectiveFont) { buildAriaTypography(effectiveFont) }
 
     CompositionLocalProvider(
         LocalAriaTokens provides AriaTokens(),
-        LocalExpressiveMotionEnabled provides settings.expressiveMotion,
+        LocalAriaUiPreset provides preset,
+        LocalExpressiveMotionEnabled provides effectiveMotion,
         LocalFloatingBlurEnabled provides settings.floatingBlur,
     ) {
         MaterialExpressiveTheme(

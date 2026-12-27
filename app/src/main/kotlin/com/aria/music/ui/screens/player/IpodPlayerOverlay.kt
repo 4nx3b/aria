@@ -77,7 +77,6 @@ import com.aria.music.models.MediaMetadata
 import com.aria.music.ui.components.ArtImage
 import com.aria.music.ui.motion.AriaAudioAuraRing
 import com.aria.music.ui.motion.AriaLiquidRibbonBackdrop
-import com.aria.music.ui.motion.AriaSheenBorder
 import com.aria.music.ui.theme.AriaMotion
 import com.aria.music.ui.theme.ArtworkColors
 import kotlinx.coroutines.flow.StateFlow
@@ -220,7 +219,6 @@ fun IpodPlayerOverlay(
                     .clip(RoundedCornerShape(34.dp))
                     .background(Color.White.copy(alpha = 0.06f)),
             ) {
-                AriaSheenBorder(accentColor = accentColor, cornerRadius = 34.dp, active = playing)
                 AnimatedContent(
                     targetState = viewMode,
                     transitionSpec = {

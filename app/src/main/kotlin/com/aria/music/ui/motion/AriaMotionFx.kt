@@ -30,9 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -254,50 +252,6 @@ fun AriaAudioAuraRing(
             radius = outerR * 0.90f,
         )
     }
-}
-
-/** Moving specular light sheen border drawn around Aria's floating chrome surfaces. */
-@Composable
-fun AriaSheenBorder(
-    accentColor: Color,
-    cornerRadius: Dp,
-    active: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val animate = rememberShouldAnimateFx(active = active)
-    val tState = if (animate) {
-        rememberInfiniteTransition(label = "sheen").animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(4_800, easing = LinearEasing)),
-            label = "sheenT",
-        )
-    } else null
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .drawWithCache {
-                val r = cornerRadius.toPx()
-                val cr = CornerRadius(r, r)
-                val stroke = Stroke(width = 1.25.dp.toPx())
-                onDrawBehind {
-                    val t = tState?.value ?: 0.3f
-                    val startX = -size.width * 0.4f + size.width * 1.8f * t
-                    val brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.06f),
-                            accentColor.copy(alpha = 0.55f),
-                            Color.White.copy(alpha = 0.36f),
-                            Color.White.copy(alpha = 0.06f),
-                        ),
-                        start = Offset(startX - 180f, 0f),
-                        end = Offset(startX + 180f, size.height),
-                    )
-                    drawRoundRect(brush = brush, cornerRadius = cr, style = stroke)
-                }
-            },
-    )
 }
 
 /** Radial spark burst fired on Like / Double-Tap gestures (phase-deferred, zero layout thrash). */

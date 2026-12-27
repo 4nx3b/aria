@@ -71,7 +71,6 @@ import com.aria.music.models.AriaSettings
 import com.aria.music.models.EqualizerPreset
 import com.aria.music.nativecore.RustCore
 import com.aria.music.ui.motion.AriaPulseDot
-import com.aria.music.ui.motion.AriaSheenBorder
 import com.aria.music.ui.theme.LocalExpressiveMotionEnabled
 import kotlinx.coroutines.delay
 
@@ -212,17 +211,10 @@ fun AudioEffectsSheet(
                     color = surfaceHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        AriaSheenBorder(
-                            accentColor = primary,
-                            cornerRadius = 20.dp,
-                            active = isPlaying && dspInteractive,
-                            modifier = Modifier.matchParentSize(),
-                        )
-                        Column(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         if (settings.spectrumVisualizerEnabled) {
                             Canvas(
                                 modifier = Modifier
@@ -285,7 +277,6 @@ fun AudioEffectsSheet(
                                 dotSize = 7.dp,
                             )
                         }
-                    }
                     }
                 }
             }

@@ -389,6 +389,7 @@ private fun AriaRoot(
         },
     )
 
+    val effectiveMotion = settings.uiPreset.lockedExpressiveMotion ?: settings.expressiveMotion
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState, modifier = Modifier.padding(bottom = floatingPadding.calculateBottomPadding())) },
@@ -398,28 +399,28 @@ private fun AriaRoot(
                 startDestination = "home",
                 modifier = Modifier.fillMaxSize(),
                 enterTransition = {
-                    if (settings.expressiveMotion) {
+                    if (effectiveMotion) {
                         slideInHorizontally(AriaMotion.spatialDefault()) { (it * 0.10f).toInt() } +
                             scaleIn(initialScale = 0.96f, animationSpec = AriaMotion.spatialDefault()) +
                             fadeIn(tween(200))
                     } else fadeIn(tween(120))
                 },
                 exitTransition = {
-                    if (settings.expressiveMotion) {
+                    if (effectiveMotion) {
                         slideOutHorizontally(tween(210)) { -(it * 0.05f).toInt() } +
                             scaleOut(targetScale = 0.97f, animationSpec = tween(210)) +
                             fadeOut(tween(150))
                     } else fadeOut(tween(100))
                 },
                 popEnterTransition = {
-                    if (settings.expressiveMotion) {
+                    if (effectiveMotion) {
                         slideInHorizontally(AriaMotion.spatialDefault()) { -(it * 0.07f).toInt() } +
                             scaleIn(initialScale = 0.97f, animationSpec = AriaMotion.spatialDefault()) +
                             fadeIn(tween(200))
                     } else fadeIn(tween(120))
                 },
                 popExitTransition = {
-                    if (settings.expressiveMotion) {
+                    if (effectiveMotion) {
                         slideOutHorizontally(tween(220)) { (it * 0.10f).toInt() } +
                             scaleOut(targetScale = 0.96f, animationSpec = tween(220)) +
                             fadeOut(tween(150))
@@ -916,6 +917,7 @@ private fun AriaRoot(
                     onSelectBackdrop = { appVm.updatePref(com.aria.music.constants.PlayerBackdropStyleKey, it.name) },
                     onSelectSeekBarStyle = { appVm.updatePref(com.aria.music.constants.SeekBarStyleKey, it.name) },
                     onArtworkRadiusChange = { appVm.updatePref(com.aria.music.constants.ArtworkRadiusDpKey, it) },
+                    onArtworkScaleChange = { appVm.updatePref(com.aria.music.constants.ArtworkScalePctKey, it) },
                     onToggleCanvasMotion = { appVm.updatePref(com.aria.music.constants.CanvasMotionEnabledKey, it) },
                     onToggleBottomRoutePill = { appVm.updatePref(com.aria.music.constants.ShowBottomRoutePillKey, it) },
                 )

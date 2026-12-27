@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -50,7 +51,6 @@ import com.aria.music.ui.components.CanvasMotionArtwork
 import com.aria.music.ui.components.DynamicMeshBackdrop
 import com.aria.music.ui.motion.AriaAudioAuraRing
 import com.aria.music.ui.motion.AriaLiquidRibbonBackdrop
-import com.aria.music.ui.motion.AriaSheenBorder
 import com.aria.music.ui.theme.AriaMotion
 import com.aria.music.ui.theme.ArtworkColors
 import com.aria.music.ui.theme.LocalExpressiveMotionEnabled
@@ -119,6 +119,7 @@ fun StyledArtworkFrame(
     playing: Boolean,
     artCorner: Dp,
     artworkColors: ArtworkColors,
+    artworkScalePct: Int = 100,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -160,11 +161,18 @@ fun StyledArtworkFrame(
         else -> Color.White.copy(alpha = 0.09f)
     }
     val borderWidth = if (playerStyle == PlayerStyle.FLAMINGO_GLASS || playerStyle == PlayerStyle.BITCHORD) 1.5.dp else 1.dp
+    val userScale by animateFloatAsState(
+        targetValue = artworkScalePct.coerceIn(65, 110) / 100f,
+        animationSpec = AriaMotion.spatialDefault(),
+        label = "artUserScale",
+    )
+    val baseMaxDp = if (playerStyle == PlayerStyle.VERTICAL_CARD) 310f else 380f
+    val baseWidthFrac = if (playerStyle == PlayerStyle.SPATIAL_FLOW) 0.96f else 0.92f
 
     Box(
         modifier = modifier
-            .widthIn(max = if (playerStyle == PlayerStyle.VERTICAL_CARD) 310.dp else 380.dp)
-            .fillMaxWidth(if (playerStyle == PlayerStyle.SPATIAL_FLOW) 0.96f else 0.92f)
+            .widthIn(max = (baseMaxDp * userScale).dp)
+            .fillMaxWidth((baseWidthFrac * userScale).coerceIn(0.55f, 1.0f))
             .aspectRatio(aspect),
         contentAlignment = Alignment.Center,
     ) {
@@ -226,13 +234,6 @@ fun StyledArtworkFrame(
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
-            }
-            if (playerStyle == PlayerStyle.FLAMINGO_GLASS || playerStyle == PlayerStyle.BITCHORD || playerStyle == PlayerStyle.SPATIAL_FLOW) {
-                AriaSheenBorder(
-                    accentColor = artworkColors.primary,
-                    cornerRadius = if (playerStyle == PlayerStyle.BITCHORD) 14.dp else 32.dp,
-                    active = playing,
-                )
             }
         }
     }

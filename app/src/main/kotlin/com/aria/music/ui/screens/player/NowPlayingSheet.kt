@@ -321,7 +321,7 @@ fun NowPlayingScreen(
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 ) {
                     Text(
-                        text = track.album?.name ?: "NOW PLAYING",
+                        text = track.album?.title ?: "NOW PLAYING",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.62f),
                         maxLines = 1,

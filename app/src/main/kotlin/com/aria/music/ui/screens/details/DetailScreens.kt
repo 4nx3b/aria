@@ -854,7 +854,7 @@ private fun filterAndSortTracks(
         tracks.filter {
             it.title.lowercase().contains(q) ||
                 it.artistText.lowercase().contains(q) ||
-                (it.album?.name?.lowercase()?.contains(q) == true)
+                (it.album?.title?.lowercase()?.contains(q) == true)
         }
     }
     return when (sort) {

@@ -543,21 +543,31 @@ fun ExpressiveMiniPlayer(
                     modifier = Modifier.size(tokens.coverMini),
                 )
                 Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = track.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        modifier = Modifier.basicMarquee(),
-                    )
-                    Text(
-                        text = track.artistText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                AnimatedContent(
+                    targetState = track.id to (track.title to track.artistText),
+                    transitionSpec = {
+                        (fadeIn(tween(180)) + androidx.compose.animation.slideInVertically { it / 3 }) togetherWith
+                            (fadeOut(tween(120)) + androidx.compose.animation.slideOutVertically { -it / 3 })
+                    },
+                    modifier = Modifier.weight(1f),
+                    label = "miniTrackSwap",
+                ) { (_, meta) ->
+                    Column {
+                        Text(
+                            text = meta.first,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            modifier = Modifier.basicMarquee(),
+                        )
+                        Text(
+                            text = meta.second,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
                 Spacer(Modifier.width(8.dp))
                 Surface(

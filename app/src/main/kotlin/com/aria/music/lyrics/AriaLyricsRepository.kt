@@ -4,6 +4,7 @@ import com.aria.music.constants.LyricsProviderId
 import com.aria.music.models.LyricLine
 import com.aria.music.models.LyricWord
 import com.aria.music.models.LyricsData
+import com.aria.music.models.LyricsSearchCandidate
 import com.aria.music.models.MediaMetadata
 import com.aria.music.youtube.AppProxy
 import com.aria.music.youtube.await
@@ -38,6 +39,43 @@ class AriaLyricsRepository @Inject constructor() {
 
     fun clearCache(videoId: String? = null) {
         if (videoId == null) cache.clear() else cache.remove(videoId)
+    }
+
+    fun applyManualLyrics(videoId: String, data: LyricsData) {
+        cache[videoId] = data
+    }
+
+    /** Interactive manual search against LRCLib (inspired by ArchiveTune). */
+    suspend fun searchLrcLib(query: String): List<LyricsSearchCandidate> = withContext(Dispatchers.IO) {
+        val q = query.trim()
+        if (q.isEmpty()) return@withContext emptyList()
+        val url = "https://lrclib.net/api/search?q=${encode(q)}"
+        val req = Request.Builder().url(url).header("User-Agent", "Aria/1.0 (https://github.com/4nx3b/aria)").build()
+        val body = runCatching {
+            http.newCall(req).await().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                resp.body.string()
+            }
+        }.getOrNull() ?: return@withContext emptyList()
+        val arr = runCatching { json.parseToJsonElement(body).jsonArray }.getOrNull() ?: return@withContext emptyList()
+        arr.mapNotNull { el ->
+            val obj = el as? JsonObject ?: return@mapNotNull null
+            val data = parseLrcLibObject(obj) ?: return@mapNotNull null
+            val id = obj["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+            val trackName = obj["trackName"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val artistName = obj["artistName"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val albumName = obj["albumName"]?.jsonPrimitive?.contentOrNull
+            val duration = obj["duration"]?.jsonPrimitive?.doubleOrNull?.toInt() ?: 0
+            LyricsSearchCandidate(
+                id = id,
+                trackName = trackName,
+                artistName = artistName,
+                albumName = albumName,
+                durationSec = duration,
+                synced = data.synced,
+                lyricsData = data,
+            )
+        }
     }
 
     suspend fun getLyrics(

@@ -1,3 +1,5 @@
+// Aria Android app — YouTube Music InnerTube/streaming/login built on Mochy-Music
+// (https://github.com/realidkroo/Mochy-Music, GPL-3.0; ViviMusic/Metrolist lineage).
 plugins {
     id("com.android.application")
     alias(libs.plugins.hilt)

@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,10 +34,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.QueuePlayNext
@@ -78,6 +81,7 @@ import com.aria.music.constants.BassBoostKey
 import com.aria.music.constants.EqBandLevelsKey
 import com.aria.music.constants.EqEnabledKey
 import com.aria.music.constants.EqPresetKey
+import com.aria.music.constants.LyricsSyncOffsetMsKey
 import com.aria.music.constants.VirtualizerKey
 import com.aria.music.data.db.AriaDao
 import com.aria.music.models.MediaMetadata
@@ -183,6 +187,10 @@ private fun AriaRoot(
     val pinnedItems by appVm.pinnedItems.collectAsState()
     val currentLyrics by appVm.currentLyrics.collectAsState()
     val lyricsLoading by appVm.lyricsLoading.collectAsState()
+    val manualLyricsResults by appVm.manualLyricsResults.collectAsState()
+    val manualLyricsSearching by appVm.manualLyricsSearching.collectAsState()
+    val activeDownloads by appVm.activeDownloads.collectAsState()
+    val backupNotice by appVm.backupNotice.collectAsState()
     val cacheUsageBytes by appVm.cacheUsageBytes.collectAsState()
     val playbackLogs by appVm.playbackLogs.collectAsState()
 
@@ -198,11 +206,21 @@ private fun AriaRoot(
     val repeat by controller.repeatMode.collectAsState()
     val speed by controller.playbackSpeed.collectAsState()
     val pitch by controller.playbackPitch.collectAsState()
+    val loopStartMs by controller.loopStartMs.collectAsState()
+    val loopEndMs by controller.loopEndMs.collectAsState()
     val streamStats by controller.currentStreamStats.collectAsState()
     val sleepMs by controller.sleepTimerRemainingMs.collectAsState()
     val sleepEndOfTrack by controller.sleepAfterCurrentTrack.collectAsState()
     val cachedIds by controller.cachedTrackIds.collectAsState()
     val playbackError by controller.lastError.collectAsState()
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri -> if (uri != null) appVm.exportBackup(uri) }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) appVm.importBackup(uri) }
 
     var playerExpanded by remember { mutableStateOf(initialOpenPlayer) }
     var showEqSheet by remember { mutableStateOf(false) }
@@ -214,6 +232,12 @@ private fun AriaRoot(
         val msg = playbackError ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(msg)
         controller.clearError()
+    }
+
+    LaunchedEffect(backupNotice) {
+        val msg = backupNotice ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
+        appVm.clearBackupNotice()
     }
 
     BackHandler(enabled = playerExpanded) { playerExpanded = false }
@@ -290,6 +314,10 @@ private fun AriaRoot(
                         onOpenAlbum = { navController.navigate("album/${enc(it)}") },
                         onOpenArtist = { navController.navigate("artist/${enc(it)}") },
                         onCreatePlaylist = { n, d -> appVm.createPlaylist(n, d) },
+                        onSwipePlayNext = { controller.playNext(it) },
+                        onSwipeToggleLike = { appVm.toggleLike(it) },
+                        swipeEnabled = settings.swipeActionsEnabled,
+                        likedIds = likedIds,
                         onTrackMore = { actionTrack = it },
                     )
                 }
@@ -421,6 +449,8 @@ private fun AriaRoot(
                         onUpdatePref = { k, v -> appVm.updatePref(k, v) },
                         onMoveLyricsProvider = { p, d -> appVm.moveLyricsProvider(p, d) },
                         onToggleLyricsProvider = { p -> appVm.toggleLyricsProvider(p) },
+                        onExportBackup = { exportBackupLauncher.launch("aria-backup-${System.currentTimeMillis()}.json") },
+                        onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "*/*")) },
                         onClearMediaCache = { appVm.clearMediaCache() },
                         onClearImageCache = { appVm.clearImageCache() },
                         onClearHistory = { appVm.clearHistory() },
@@ -500,8 +530,12 @@ private fun AriaRoot(
                     streamStats = streamStats,
                     sleepTimerRemainingMs = sleepMs,
                     sleepAfterTrack = sleepEndOfTrack,
+                    loopStartMs = loopStartMs,
+                    loopEndMs = loopEndMs,
                     lyrics = currentLyrics,
                     lyricsLoading = lyricsLoading,
+                    manualLyricsResults = manualLyricsResults,
+                    manualLyricsSearching = manualLyricsSearching,
                     settings = settings,
                     onDismiss = { playerExpanded = false },
                     onTogglePlay = { controller.togglePlayPause() },
@@ -522,6 +556,9 @@ private fun AriaRoot(
                         navController.navigate("album/${enc(it)}")
                     },
                     onRefreshLyrics = { appVm.fetchLyrics(track, force = true) },
+                    onSetLyricsOffset = { appVm.updatePref(LyricsSyncOffsetMsKey, it) },
+                    onManualLyricsSearch = { appVm.searchLyricsManually(it) },
+                    onApplyManualLyrics = { appVm.applyManualLyrics(track.id, it) },
                     onQueueSelect = { controller.skipToQueueIndex(it) },
                     onQueueMove = { f, t -> controller.moveQueueItem(f, t) },
                     onQueueRemove = { controller.removeQueueItem(it) },
@@ -530,6 +567,9 @@ private fun AriaRoot(
                     onSleepAfterTrack = { controller.sleepAfterTrack() },
                     onCancelSleep = { controller.cancelSleepTimer() },
                     onSetSpeedPitch = { s, p -> controller.setPlaybackParameters(s, p) },
+                    onSetLoopA = { controller.setLoopPointA() },
+                    onSetLoopB = { controller.setLoopPointB() },
+                    onClearLoop = { controller.clearLoop() },
                     onOpenEqualizer = { showEqSheet = true },
                 )
             }
@@ -586,6 +626,19 @@ private fun AriaRoot(
                 }
                 ActionSheetRow(Icons.Rounded.PlaylistAdd, "Add to playlist") {
                     playlistPickerTrack = track; actionTrack = null
+                }
+                val isCached = track.id in cachedIds
+                val dlProgress = activeDownloads[track.id]
+                ActionSheetRow(
+                    if (isCached) Icons.Rounded.DeleteOutline else Icons.Rounded.OfflinePin,
+                    when {
+                        dlProgress != null -> "Saving offline (${(dlProgress * 100).toInt()}%)..."
+                        isCached -> "Remove offline cache"
+                        else -> "Save for offline"
+                    },
+                ) {
+                    if (isCached) appVm.removeOfflineTrack(track.id) else appVm.downloadTrackForOffline(track)
+                    actionTrack = null
                 }
                 ActionSheetRow(Icons.Rounded.Share, "Share link") {
                     val intent = Intent(Intent.ACTION_SEND).apply {

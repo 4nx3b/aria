@@ -23,21 +23,24 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Logout
-import androidx.compose.material.icons.rounded.Lyrics
-import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -57,11 +60,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.aria.music.R
 import com.aria.music.constants.AmoledDarkKey
+import com.aria.music.constants.AppFont
+import com.aria.music.constants.AppFontKey
 import com.aria.music.constants.ArtworkPlayerThemeKey
 import com.aria.music.constants.AudioNormalizationKey
 import com.aria.music.constants.AudioQuality
@@ -75,18 +83,21 @@ import com.aria.music.constants.LyricsFontScaleKey
 import com.aria.music.constants.LyricsKeepScreenOnKey
 import com.aria.music.constants.LyricsProviderId
 import com.aria.music.constants.LyricsWordSweepKey
-import com.aria.music.constants.PersistentQueueKey
+import com.aria.music.constants.PlayerBackdropStyle
+import com.aria.music.constants.PlayerBackdropStyleKey
 import com.aria.music.constants.ReportPlaysToYouTubeKey
 import com.aria.music.constants.SeedColorKey
 import com.aria.music.constants.SkipSilenceKey
 import com.aria.music.constants.SofterLightKey
 import com.aria.music.constants.StreamBackend
 import com.aria.music.constants.StreamBackendKey
+import com.aria.music.constants.SwipeActionsEnabledKey
 import com.aria.music.constants.ThemeMode
 import com.aria.music.constants.ThemeModeKey
 import com.aria.music.models.AccountProfile
 import com.aria.music.models.AriaSettings
 import com.aria.music.models.CuratedSeedPalette
+import com.aria.music.ui.components.AriaBrandEmblem
 import com.aria.music.ui.components.ArtImage
 import com.aria.music.ui.components.groupedItemShape
 import com.aria.music.youtube.PlaybackLogEntry
@@ -105,6 +116,8 @@ fun SettingsScreen(
     onUpdatePref: (androidx.datastore.preferences.core.Preferences.Key<Any>, Any) -> Unit,
     onMoveLyricsProvider: (LyricsProviderId, Int) -> Unit,
     onToggleLyricsProvider: (LyricsProviderId) -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
     onClearMediaCache: () -> Unit,
     onClearImageCache: () -> Unit,
     onClearHistory: () -> Unit,
@@ -115,7 +128,13 @@ fun SettingsScreen(
         onUpdatePref(key as androidx.datastore.preferences.core.Preferences.Key<Any>, value)
     }
 
+    var searchQuery by remember { mutableStateOf("") }
     var showLogsDialog by remember { mutableStateOf(false) }
+
+    fun matches(vararg terms: String): Boolean {
+        val q = searchQuery.trim().lowercase()
+        return q.isEmpty() || terms.any { it.lowercase().contains(q) }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -138,262 +157,368 @@ fun SettingsScreen(
             }
         }
 
-        // ACCOUNT
-        item { GroupHeader("YouTube Music Account") }
+        // Inline searchable settings bar (inspired by 4nx3b/ArchiveTune)
         item {
             Surface(
-                shape = groupedItemShape(0, 2),
+                shape = CircleShape,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+                    .height(48.dp),
             ) {
                 Row(
-                    modifier = Modifier
-                        .clickable { if (!account.signedIn) onOpenSignIn() }
-                        .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 16.dp),
                 ) {
-                    if (account.signedIn && account.photoUrl.isNotBlank()) {
-                        ArtImage(account.photoUrl, account.name, shape = CircleShape, modifier = Modifier.size(48.dp))
-                    } else {
-                        Box(
-                            modifier = Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Rounded.Person, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (searchQuery.isEmpty()) {
+                            Text("Search settings...", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            if (account.signedIn) account.name.ifBlank { "YouTube Music Account" } else "Not signed in",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Text(
-                            if (account.signedIn) listOfNotNull(account.channelHandle.ifBlank { null }, account.email.ifBlank { null }).joinToString(" · ").ifBlank { "Signed in via Mochy login" }
-                            else "Tap to sign in securely with Google",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    if (account.signedIn) {
-                        IconButton(onClick = onSignOut) {
-                            Icon(Icons.Rounded.Logout, contentDescription = "Sign out", tint = MaterialTheme.colorScheme.error)
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
                         }
-                    } else {
-                        Button(onClick = onOpenSignIn, shape = CircleShape) { Text("Sign in") }
                     }
                 }
             }
-        }
-        item {
-            SettingsActionRow(
-                title = "Rotate guest session",
-                subtitle = "Refresh visitorData if playback hits bot checks",
-                index = 1,
-                count = 2,
-                icon = Icons.Rounded.Refresh,
-                onClick = onRotateGuestSession,
-            )
         }
 
-        // APPEARANCE (Mornye + Material 3 Expressive)
-        item { GroupHeader("Appearance & Material 3 Expressive") }
-        item {
-            Surface(
-                shape = groupedItemShape(0, 8),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Theme mode", style = MaterialTheme.typography.titleSmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ThemeMode.entries.forEach { mode ->
-                            val selected = settings.themeMode == mode
-                            Surface(
-                                shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
-                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                onClick = { setPref(ThemeModeKey, mode.name) },
-                            ) {
-                                Text(mode.name.lowercase().replaceFirstChar(Char::uppercase), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        item { SettingsSwitchRow("Dynamic wallpaper colors", "Use Material You palette on Android 12+", settings.dynamicColor, 1, 8) { setPref(DynamicColorKey, it) } }
-        item {
-            Surface(
-                shape = groupedItemShape(2, 8),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Curated seed palette", style = MaterialTheme.typography.titleSmall)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(CuratedSeedPalette.all, key = { it.name }) { pal ->
-                            val selected = settings.seedColorArgb == pal.colorArgb && !settings.dynamicColor
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(pal.colorArgb))
-                                    .then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
-                                    .clickable {
-                                        setPref(DynamicColorKey, false)
-                                        setPref(SeedColorKey, pal.colorArgb)
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        item { SettingsSwitchRow("AMOLED pure black", "True black surfaces in dark mode", settings.amoledDark, 3, 8) { setPref(AmoledDarkKey, it) } }
-        item { SettingsSwitchRow("Softer light background", "Subtle tinted surfaces in light mode", settings.softerLight, 4, 8) { setPref(SofterLightKey, it) } }
-        item { SettingsSwitchRow("Artwork player theme", "Tint Now Playing to match album cover", settings.artworkPlayerTheme, 5, 8) { setPref(ArtworkPlayerThemeKey, it) } }
-        item { SettingsSwitchRow("Frosted floating chrome", "Translucent floating bar & mini player", settings.floatingBlur, 6, 8) { setPref(FloatingBlurKey, it) } }
-        item { SettingsSwitchRow("Expressive motion & springs", "Wavy seek bar, button squish, morphing shapes", settings.expressiveMotion, 7, 8) { setPref(ExpressiveMotionKey, it) } }
-
-        // PLAYBACK & STREAMING
-        item { GroupHeader("Playback & Streaming (Mochy Engine)") }
-        item {
-            Surface(
-                shape = groupedItemShape(0, 7),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Audio quality", style = MaterialTheme.typography.titleSmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(AudioQuality.LOW, AudioQuality.MEDIUM, AudioQuality.HIGH, AudioQuality.AUTO).forEach { q ->
-                            val selected = settings.audioQuality == q
-                            Surface(
-                                shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
-                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                onClick = { setPref(AudioQualityKey, q.name) },
-                            ) {
-                                Text(q.name.lowercase().replaceFirstChar(Char::uppercase), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        item {
-            Surface(
-                shape = groupedItemShape(1, 7),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Stream resolver backend", style = MaterialTheme.typography.titleSmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(
-                            StreamBackend.INNERTUBEX to "InnerTubeX + Fallback",
-                            StreamBackend.DIRECT_FALLBACK to "Direct Multi-Client",
-                        ).forEach { (b, label) ->
-                            val selected = settings.streamBackend == b
-                            Surface(
-                                shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
-                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                onClick = { setPref(StreamBackendKey, b.name) },
-                            ) {
-                                Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        item { SettingsSwitchRow("Data saver on metered networks", "Prefer lower-bitrate Opus streams on cellular", settings.dataSaver, 2, 7) { setPref(DataSaverKey, it) } }
-        item { SettingsSwitchRow("Audio normalization", "Balance loudness across songs using loudnessDb", settings.audioNormalization, 3, 7) { setPref(AudioNormalizationKey, it) } }
-        item { SettingsSwitchRow("Skip silence", "Automatically trim quiet gaps", settings.skipSilence, 4, 7) { setPref(SkipSilenceKey, it) } }
-        item { SettingsSwitchRow("Autoplay radio", "Keep playing similar songs when queue ends", settings.autoPlayRadio, 5, 7) { setPref(AutoPlayRadioKey, it) } }
-        item { SettingsSwitchRow("Report plays to YouTube", "Sync watch history when signed in", settings.reportPlaysToYouTube, 6, 7) { setPref(ReportPlaysToYouTubeKey, it) } }
-
-        // LYRICS
-        item { GroupHeader("Lyrics") }
-        item { SettingsSwitchRow("Word-by-word highlight sweep", "Smooth word timing when provider supports it", settings.lyricsWordSweep, 0, 3) { setPref(LyricsWordSweepKey, it) } }
-        item { SettingsSwitchRow("Keep screen awake on lyrics", "Prevent dimming while reading synced lyrics", settings.lyricsKeepScreenOn, 1, 3) { setPref(LyricsKeepScreenOnKey, it) } }
-        item {
-            Surface(
-                shape = groupedItemShape(2, 3),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Lyrics text size (${String.format("%.1fx", settings.lyricsFontScale)})", style = MaterialTheme.typography.titleSmall)
-                    Slider(
-                        value = settings.lyricsFontScale,
-                        onValueChange = { setPref(LyricsFontScaleKey, it) },
-                        valueRange = 0.8f..1.4f,
-                    )
-                }
-            }
-        }
-        item { GroupHeader("Lyrics Provider Priority") }
-        settings.lyricsProviderOrder.forEachIndexed { idx, provider ->
-            val enabled = provider !in settings.disabledLyricsProviders
-            item(key = "lp_${provider.name}") {
+        // ACCOUNT
+        if (matches("account", "youtube", "sign in", "login", "guest", "visitor")) {
+            item { GroupHeader("YouTube Music Account") }
+            item {
                 Surface(
-                    shape = groupedItemShape(idx, settings.lyricsProviderOrder.size),
+                    shape = groupedItemShape(0, 2),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier
+                            .clickable { if (!account.signedIn) onOpenSignIn() }
+                            .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("${idx + 1}. ${provider.displayName}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                        IconButton(onClick = { onMoveLyricsProvider(provider, -1) }, enabled = idx > 0, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move up", modifier = Modifier.size(16.dp))
+                        if (account.signedIn && account.photoUrl.isNotBlank()) {
+                            ArtImage(account.photoUrl, account.name, shape = CircleShape, modifier = Modifier.size(48.dp))
+                        } else {
+                            Box(
+                                modifier = Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Rounded.Person, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                            }
                         }
-                        IconButton(onClick = { onMoveLyricsProvider(provider, 1) }, enabled = idx < settings.lyricsProviderOrder.lastIndex, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move down", modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                if (account.signedIn) account.name.ifBlank { "YouTube Music Account" } else "Not signed in",
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(
+                                if (account.signedIn) listOfNotNull(account.channelHandle.ifBlank { null }, account.email.ifBlank { null }).joinToString(" · ").ifBlank { "Signed in via Mochy login" }
+                                else "Tap to sign in securely with Google",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
-                        Switch(checked = enabled, onCheckedChange = { onToggleLyricsProvider(provider) })
+                        if (account.signedIn) {
+                            IconButton(onClick = onSignOut) {
+                                Icon(Icons.Rounded.Logout, contentDescription = "Sign out", tint = MaterialTheme.colorScheme.error)
+                            }
+                        } else {
+                            Button(onClick = onOpenSignIn, shape = CircleShape) { Text("Sign in") }
+                        }
+                    }
+                }
+            }
+            item {
+                SettingsActionRow(
+                    title = "Rotate guest session",
+                    subtitle = "Refresh visitorData if playback hits bot checks",
+                    index = 1,
+                    count = 2,
+                    icon = Icons.Rounded.Refresh,
+                    onClick = onRotateGuestSession,
+                )
+            }
+        }
+
+        // APPEARANCE
+        if (matches("theme", "appearance", "font", "typography", "color", "amoled", "blur", "backdrop", "mesh", "motion", "palette", "swipe")) {
+            item { GroupHeader("Appearance & Material 3 Expressive") }
+            item {
+                Surface(
+                    shape = groupedItemShape(0, 11),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Font family", style = MaterialTheme.typography.titleSmall)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(AppFont.entries) { font ->
+                                val selected = settings.appFont == font
+                                Surface(
+                                    shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
+                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    onClick = { setPref(AppFontKey, font.name) },
+                                ) {
+                                    Text(
+                                        font.label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                Surface(
+                    shape = groupedItemShape(1, 11),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Now Playing backdrop", style = MaterialTheme.typography.titleSmall)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(PlayerBackdropStyle.entries) { style ->
+                                val selected = settings.playerBackdropStyle == style
+                                Surface(
+                                    shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
+                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    onClick = { setPref(PlayerBackdropStyleKey, style.name) },
+                                ) {
+                                    Text(
+                                        style.label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                Surface(
+                    shape = groupedItemShape(2, 11),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Theme mode", style = MaterialTheme.typography.titleSmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ThemeMode.entries.forEach { mode ->
+                                val selected = settings.themeMode == mode
+                                Surface(
+                                    shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
+                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    onClick = { setPref(ThemeModeKey, mode.name) },
+                                ) {
+                                    Text(mode.name.lowercase().replaceFirstChar(Char::uppercase), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            item { SettingsSwitchRow("Dynamic wallpaper colors", "Use Material You palette on Android 12+", settings.dynamicColor, 3, 11) { setPref(DynamicColorKey, it) } }
+            item {
+                Surface(
+                    shape = groupedItemShape(4, 11),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Curated seed palette", style = MaterialTheme.typography.titleSmall)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(CuratedSeedPalette.all, key = { it.name }) { pal ->
+                                val selected = settings.seedColorArgb == pal.colorArgb && !settings.dynamicColor
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(pal.colorArgb))
+                                        .then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
+                                        .clickable {
+                                            setPref(DynamicColorKey, false)
+                                            setPref(SeedColorKey, pal.colorArgb)
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            item { SettingsSwitchRow("AMOLED pure black", "True black surfaces in dark mode", settings.amoledDark, 5, 11) { setPref(AmoledDarkKey, it) } }
+            item { SettingsSwitchRow("Softer light background", "Subtle tinted surfaces in light mode", settings.softerLight, 6, 11) { setPref(SofterLightKey, it) } }
+            item { SettingsSwitchRow("Artwork player theme", "Tint Now Playing to match album cover", settings.artworkPlayerTheme, 7, 11) { setPref(ArtworkPlayerThemeKey, it) } }
+            item { SettingsSwitchRow("Frosted floating chrome", "Translucent floating bar & mini player", settings.floatingBlur, 8, 11) { setPref(FloatingBlurKey, it) } }
+            item { SettingsSwitchRow("Expressive motion & springs", "Wavy seek bar, button squish, morphing shapes", settings.expressiveMotion, 9, 11) { setPref(ExpressiveMotionKey, it) } }
+            item { SettingsSwitchRow("Swipe track actions", "Swipe right for Play Next, left to Like", settings.swipeActionsEnabled, 10, 11) { setPref(SwipeActionsEnabledKey, it) } }
+        }
+
+        // PLAYBACK
+        if (matches("playback", "audio", "quality", "stream", "backend", "innertubex", "data saver", "normalization", "silence", "radio", "report")) {
+            item { GroupHeader("Playback & Streaming (Mochy Engine)") }
+            item {
+                Surface(
+                    shape = groupedItemShape(0, 7),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Audio quality", style = MaterialTheme.typography.titleSmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(AudioQuality.LOW, AudioQuality.MEDIUM, AudioQuality.HIGH, AudioQuality.AUTO).forEach { q ->
+                                val selected = settings.audioQuality == q
+                                Surface(
+                                    shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
+                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    onClick = { setPref(AudioQualityKey, q.name) },
+                                ) {
+                                    Text(q.name.lowercase().replaceFirstChar(Char::uppercase), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                Surface(
+                    shape = groupedItemShape(1, 7),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Stream resolver backend", style = MaterialTheme.typography.titleSmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                StreamBackend.INNERTUBEX to "InnerTubeX + Fallback",
+                                StreamBackend.DIRECT_FALLBACK to "Direct Multi-Client",
+                            ).forEach { (b, label) ->
+                                val selected = settings.streamBackend == b
+                                Surface(
+                                    shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
+                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    onClick = { setPref(StreamBackendKey, b.name) },
+                                ) {
+                                    Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            item { SettingsSwitchRow("Data saver on metered networks", "Prefer lower-bitrate Opus streams on cellular", settings.dataSaver, 2, 7) { setPref(DataSaverKey, it) } }
+            item { SettingsSwitchRow("Audio normalization", "Balance loudness across songs using loudnessDb", settings.audioNormalization, 3, 7) { setPref(AudioNormalizationKey, it) } }
+            item { SettingsSwitchRow("Skip silence", "Automatically trim quiet gaps", settings.skipSilence, 4, 7) { setPref(SkipSilenceKey, it) } }
+            item { SettingsSwitchRow("Autoplay radio", "Keep playing similar songs when queue ends", settings.autoPlayRadio, 5, 7) { setPref(AutoPlayRadioKey, it) } }
+            item { SettingsSwitchRow("Report plays to YouTube", "Sync watch history when signed in", settings.reportPlaysToYouTube, 6, 7) { setPref(ReportPlaysToYouTubeKey, it) } }
+        }
+
+        // LYRICS
+        if (matches("lyrics", "word", "lrclib", "betterlyrics", "captions", "awake", "provider", "size")) {
+            item { GroupHeader("Lyrics") }
+            item { SettingsSwitchRow("Word-by-word highlight sweep", "Smooth word timing when provider supports it", settings.lyricsWordSweep, 0, 3) { setPref(LyricsWordSweepKey, it) } }
+            item { SettingsSwitchRow("Keep screen awake on lyrics", "Prevent dimming while reading synced lyrics", settings.lyricsKeepScreenOn, 1, 3) { setPref(LyricsKeepScreenOnKey, it) } }
+            item {
+                Surface(
+                    shape = groupedItemShape(2, 3),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text("Lyrics text size (${String.format("%.1fx", settings.lyricsFontScale)})", style = MaterialTheme.typography.titleSmall)
+                        Slider(
+                            value = settings.lyricsFontScale,
+                            onValueChange = { setPref(LyricsFontScaleKey, it) },
+                            valueRange = 0.8f..1.4f,
+                        )
+                    }
+                }
+            }
+            item { GroupHeader("Lyrics Provider Priority") }
+            settings.lyricsProviderOrder.forEachIndexed { idx, provider ->
+                val enabled = provider !in settings.disabledLyricsProviders
+                item(key = "lp_${provider.name}") {
+                    Surface(
+                        shape = groupedItemShape(idx, settings.lyricsProviderOrder.size),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("${idx + 1}. ${provider.displayName}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            IconButton(onClick = { onMoveLyricsProvider(provider, -1) }, enabled = idx > 0, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move up", modifier = Modifier.size(16.dp))
+                            }
+                            IconButton(onClick = { onMoveLyricsProvider(provider, 1) }, enabled = idx < settings.lyricsProviderOrder.lastIndex, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move down", modifier = Modifier.size(16.dp))
+                            }
+                            Switch(checked = enabled, onCheckedChange = { onToggleLyricsProvider(provider) })
+                        }
                     }
                 }
             }
         }
 
-        // STORAGE & DIAGNOSTICS
-        item { GroupHeader("Storage & Diagnostics") }
-        item {
-            val mb = String.format("%.1f MB", cacheUsageBytes / (1024.0 * 1024.0))
-            SettingsActionRow("Clear audio cache", "Currently using $mb total (audio + art)", 0, 4, Icons.Rounded.Storage, onClearMediaCache)
+        // BACKUP, STORAGE & DIAGNOSTICS
+        if (matches("backup", "restore", "export", "import", "json", "storage", "cache", "history", "log", "diagnostics")) {
+            item { GroupHeader("Backup, Storage & Diagnostics") }
+            item { SettingsActionRow("Export library backup", "Save likes, playlists, albums & pins as JSON", 0, 6, Icons.Rounded.Upload, onExportBackup) }
+            item { SettingsActionRow("Restore library backup", "Import an Aria JSON backup file", 1, 6, Icons.Rounded.Download, onImportBackup) }
+            item {
+                val mb = String.format("%.1f MB", cacheUsageBytes / (1024.0 * 1024.0))
+                SettingsActionRow("Clear audio cache", "Currently using $mb total (audio + art)", 2, 6, Icons.Rounded.Storage, onClearMediaCache)
+            }
+            item { SettingsActionRow("Clear artwork cache", "Remove cached album covers", 3, 6, Icons.Rounded.DeleteSweep, onClearImageCache) }
+            item { SettingsActionRow("Clear listening history", "Reset Room stats & Rewind data", 4, 6, Icons.Rounded.DeleteSweep, onClearHistory) }
+            item { SettingsActionRow("Playback diagnostics log", "${playbackLogs.size} events captured", 5, 6, Icons.Rounded.BugReport) { showLogsDialog = true } }
         }
-        item { SettingsActionRow("Clear artwork cache", "Remove cached album covers", 1, 4, Icons.Rounded.DeleteSweep, onClearImageCache) }
-        item { SettingsActionRow("Clear listening history", "Reset Room stats & Rewind data", 2, 4, Icons.Rounded.DeleteSweep, onClearHistory) }
-        item { SettingsActionRow("Playback diagnostics log", "${playbackLogs.size} events captured", 3, 4, Icons.Rounded.BugReport) { showLogsDialog = true } }
 
         // ABOUT
-        item { GroupHeader("About Aria") }
-        item {
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("Aria 1.0.0 · GPL-3.0", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        if (matches("about", "aria", "license", "credits", "mochy", "mornye", "archivetune", "sora")) {
+            item { GroupHeader("About Aria") }
+            item {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            AriaBrandEmblem(modifier = Modifier.size(30.dp))
+                            Text("Aria · GPL-3.0", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        }
+                        Text(
+                            stringResource(R.string.about_credits_body),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
-                    Text(
-                        "Material 3 Expressive YouTube Music client for Android.\n\n" +
-                            "• YouTube Music InnerTube, streaming resolver, BotGuard PoToken, Cipher deobfuscation & WebView login ported directly from Mochy-Music (GPL-3.0).\n" +
-                            "• Design language, motion curves, equalizer & feature concepts inspired by Mornye (LGPL-3.0).\n" +
-                            "• Lyrics powered by BetterLyrics, LRCLib, YouTube Music & YouTube Captions.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
         }

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.cache.SimpleCache
 import com.aria.music.constants.LyricsProviderId
+import com.aria.music.data.backup.BackupRestoreManager
 import com.aria.music.data.db.AriaDao
 import com.aria.music.data.db.FollowedArtistEntity
 import com.aria.music.data.db.PinnedItemEntity
@@ -19,8 +20,10 @@ import com.aria.music.lyrics.AriaLyricsRepository
 import com.aria.music.models.AccountProfile
 import com.aria.music.models.AriaSettings
 import com.aria.music.models.LyricsData
+import com.aria.music.models.LyricsSearchCandidate
 import com.aria.music.models.MediaMetadata
 import com.aria.music.playback.AudioEffectsManager
+import com.aria.music.playback.OfflineCacheManager
 import com.aria.music.playback.PlayerController
 import com.aria.music.youtube.BotDetectionMitigator
 import com.aria.music.youtube.PlaybackLogManager
@@ -48,6 +51,8 @@ class AriaAppStateViewModel @Inject constructor(
     val preferences: AriaPreferencesRepository,
     val playerController: PlayerController,
     val effectsManager: AudioEffectsManager,
+    val offlineCacheManager: OfflineCacheManager,
+    val backupManager: BackupRestoreManager,
     private val dao: AriaDao,
     private val lyricsRepository: AriaLyricsRepository,
     private val playerCache: SimpleCache,
@@ -92,6 +97,17 @@ class AriaAppStateViewModel @Inject constructor(
 
     private val _lyricsLoading = MutableStateFlow(false)
     val lyricsLoading: StateFlow<Boolean> = _lyricsLoading.asStateFlow()
+
+    private val _manualLyricsResults = MutableStateFlow<List<LyricsSearchCandidate>>(emptyList())
+    val manualLyricsResults: StateFlow<List<LyricsSearchCandidate>> = _manualLyricsResults.asStateFlow()
+
+    private val _manualLyricsSearching = MutableStateFlow(false)
+    val manualLyricsSearching: StateFlow<Boolean> = _manualLyricsSearching.asStateFlow()
+
+    private val _backupNotice = MutableStateFlow<String?>(null)
+    val backupNotice: StateFlow<String?> = _backupNotice.asStateFlow()
+
+    val activeDownloads = offlineCacheManager.activeDownloads
 
     private val _cacheUsageBytes = MutableStateFlow(0L)
     val cacheUsageBytes: StateFlow<Long> = _cacheUsageBytes.asStateFlow()
@@ -311,6 +327,53 @@ class AriaAppStateViewModel @Inject constructor(
 
     fun clearPlaybackLogs() {
         PlaybackLogManager.clearLogs()
+    }
+
+    fun searchLyricsManually(query: String) {
+        viewModelScope.launch {
+            _manualLyricsSearching.value = true
+            _manualLyricsResults.value = lyricsRepository.searchLrcLib(query)
+            _manualLyricsSearching.value = false
+        }
+    }
+
+    fun applyManualLyrics(videoId: String, data: LyricsData) {
+        lyricsRepository.applyManualLyrics(videoId, data)
+        if (lastLyricsVideoId == videoId) {
+            _currentLyrics.value = data
+        }
+    }
+
+    fun clearManualLyricsResults() {
+        _manualLyricsResults.value = emptyList()
+    }
+
+    fun downloadTrackForOffline(track: MediaMetadata) {
+        offlineCacheManager.cacheTrack(track, settings.value.audioQuality)
+    }
+
+    fun removeOfflineTrack(videoId: String) {
+        offlineCacheManager.removeCachedTrack(videoId)
+    }
+
+    fun exportBackup(uri: android.net.Uri) {
+        viewModelScope.launch {
+            backupManager.exportToUri(uri)
+                .onSuccess { count -> _backupNotice.value = "Exported $count library items to backup." }
+                .onFailure { err -> _backupNotice.value = "Export failed: ${err.message}" }
+        }
+    }
+
+    fun importBackup(uri: android.net.Uri) {
+        viewModelScope.launch {
+            backupManager.importFromUri(uri)
+                .onSuccess { count -> _backupNotice.value = "Restored $count library items." }
+                .onFailure { err -> _backupNotice.value = "Import failed: ${err.message}" }
+        }
+    }
+
+    fun clearBackupNotice() {
+        _backupNotice.value = null
     }
 
     private fun directorySize(dir: File): Long {

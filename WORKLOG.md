@@ -1,0 +1,54 @@
+# WORKLOG.md — Aria Engineering Log
+
+Chronological record of work performed, architectural decisions, commits, CI runs, and releases.
+
+---
+
+## Round 1 — Initial Build: Aria v1.0.4 (2026-12-27)
+
+### Goal
+Build **Aria**, a Material 3 Expressive YouTube Music client for Android, porting exact YouTube Music login & streaming code from `realidkroo/Mochy-Music` and building UI/motion/features from scratch using `mornyeapp/Mornye` as a reference. Push to `4nx3b/aria` with persistent signing and cloud-only CI builds.
+
+### Key Decisions & Discoveries
+- Mochy-Music's `main` branch had moved YouTube Music out to an external `.mochypck` module (BYOS commit `5e33fa3f`). Located pre-BYOS parent commit `caf8a8acd3daed510c31bc992038af4d62263008` containing the full `providers/innertube`, `YTPlayerUtils.kt`, `InnerTubeXStreams.kt`, `BotDetectionMitigator.kt`, `SongVersions.kt`, `cipher/`, `potoken/`, `sabr/`, `po_token.html`, and `YouTubePlayReporter.kt`.
+- Combined `caf8a8ac`'s complete InnerTube/streaming engine with `main`'s upgraded `YouTubeLoginScreen.kt` (brand account `pageId`/`authUser`/`dataSyncId` + WebView cookie purge) and added `X-Goog-AuthUser` / `X-Goog-PageId` support + `YouTubeAuthHelpers.kt` to `:innertube`.
+- Generated persistent 4096-bit RSA release keystore (10,000-day validity) outside the repo and stored signing secrets on `4nx3b/aria`.
+  - Public SHA-256: `23:3D:9E:E3:A3:AE:C6:8A:77:72:C5:6F:EE:9E:6E:F2:C2:B6:5E:C2:2E:77:D4:98:53:E3:5E:3E:E7:EB:49:93`
+- Stopped local compilation per user instruction; switched strictly to GitHub Actions builds.
+
+### Commits & CI History
+- `72b550f` — Initial Aria codebase, Mochy InnerTube/streaming/login port, M3E UI, Room DB, Media3 service, lyrics engine, EQ, stats/Rewind, signing workflow.
+  - Run `52084199501` ❌ Failed in `android-actions/setup-android@v3` (legacy removed `tools` package).
+- `658e9c5` — Dropped `setup-android@v3`, used preinstalled `$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager` and `setup-java@v5`.
+  - Run `52084308211` ❌ Failed in `:app:checkReleaseAarMetadata` (`innertubex-android:v0.11.6` and `okhttp-android:5.5.0` require `compileSdk = 37`).
+- `1f007be` — Restored `compileSdk = 37` and installed `platforms;android-37.0` + `build-tools;37.0.0` in CI.
+  - Run `52084642382` ❌ Compiled Kotlin cleanly (0 errors); R8 flagged missing optional `com.google.re2j` referenced by `jsoup`.
+- `e28bc5a` — Added R8 keep/`-dontwarn` rules for `com.google.re2j`, `kotlinx.serialization`, and `@JavascriptInterface` WebView bridges.
+  - Run `52085134526` ✅ **GREEN** (5m 7s) — Released **`v1.0.4`** (`Aria-v1.0.4.apk`, 5.54 MB, `versionCode=4`, V2 SHA-256 verified).
+
+---
+
+## Round 2 — Feature Expansion, Typography, Icons, Motion & Agent Docs (2026-12-27)
+
+### Goal
+Add features and UI/UX polish inspired by **Mochy-Music**, **Mornye**, **rukamori/ArchiveTune (`dev`)**, **4nx3b/ArchiveTune**, and **4nx3b/sora-private**, upgrade fonts/icons/typography/animations, and author `AGENTS.md`, `RULES.md`, and `WORKLOG.md`.
+
+### Planned Changes
+- **Fonts & Typography**: Bundled SIL OFL 1.1 variable fonts (`google_sans_flex.ttf`, `inter_variable.ttf`, `lexend_variable.ttf`) with selectable font family in Appearance settings, API 26+ `FontVariation` weights, refined negative tracking, and `tnum` numerals.
+- **Icons, Motion & Visual Polish**:
+  - Shimmer skeleton loading placeholders on Home and detail screens.
+  - Rolling/animated `AnimatedContent` track title/artist transitions on Mini Player and Now Playing.
+  - Swipe actions on `TrackRow` (swipe right → Play Next, swipe left → Like with spring reveal & haptics).
+  - 4 selectable Now Playing backdrop styles (`Ambient Gradient`, `Blurred Cover`, `Dynamic Mesh`, `OLED Black`).
+  - Adaptive landscape/tablet two-pane Now Playing (`BoxWithConstraints` `>= 600dp`).
+- **New Features**:
+  - **Live Audio Chain Pill** & active output route detector (`Speaker`, `Bluetooth`, `Wired`, `USB DAC`) inside Now Playing & Audio Signal Path sheet (inspired by `4nx3b/ArchiveTune` & Mochy `SignalPath`).
+  - **Lyrics Sync Offset adjuster** (`-5.0s` to `+5.0s`, quick step pills, reset) + **Manual Lyrics Search** dialog (search LRCLib interactively) + **Copy Lyrics** button (inspired by ArchiveTune).
+  - **A–B Section Loop** inside Now Playing (set A/B loop markers & clear).
+  - **Offline Track Cache Downloader** (`OfflineCacheManager` fetching resolved YouTube streams into Media3 `SimpleCache` with live progress & offline badge).
+  - **Smart Taste Mixes** on Home (`On Repeat`, `Liked Shuffle`, `Recent Gems` built locally from Room stats).
+  - **Library Sorting** (`Recent`, `Title`, `Artist`, `Most Played`).
+  - **Versioned JSON Backup & Restore** via Android SAF (`BackupRestoreManager` for likes, local playlists, albums, artists, pinned shortcuts, search history, and settings).
+  - **Searchable Settings** inline search filter (inspired by `4nx3b/ArchiveTune`).
+  - **Attribution** in `AriaApp.kt`, `app/build.gradle.kts`, `res/values/strings.xml`, `README.md`, `NOTICE`, and `AGENTS.md`.
+- **CI Status**: Pending commit & push.

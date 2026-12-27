@@ -3,6 +3,7 @@ package com.aria.music.constants
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 
 enum class AudioQuality {
@@ -24,6 +25,27 @@ enum class ThemeMode {
     SYSTEM,
     LIGHT,
     DARK,
+}
+
+enum class AppFont(val label: String) {
+    GOOGLE_SANS_FLEX("Google Sans Flex"),
+    INTER("Inter"),
+    LEXEND("Lexend"),
+    SYSTEM("System"),
+}
+
+enum class PlayerBackdropStyle(val label: String) {
+    AMBIENT_GRADIENT("Ambient"),
+    DYNAMIC_MESH("Mesh"),
+    BLURRED_COVER("Blurred"),
+    OLED_BLACK("OLED"),
+}
+
+enum class LibrarySort(val label: String) {
+    RECENT("Recent"),
+    TITLE("Title"),
+    ARTIST("Artist"),
+    MOST_PLAYED("Most played"),
 }
 
 enum class LyricsProviderId(val displayName: String) {
@@ -67,9 +89,12 @@ val AutoPlayRadioKey = booleanPreferencesKey("auto_play_radio")
 val PersistentQueueKey = booleanPreferencesKey("persistent_queue")
 val CacheMaxMbKey = intPreferencesKey("cache_max_mb")
 val ReportPlaysToYouTubeKey = booleanPreferencesKey("report_plays_to_youtube")
+val SwipeActionsEnabledKey = booleanPreferencesKey("swipe_actions_enabled")
 
-// Appearance & Material 3 Expressive preferences (inspired by Mornye)
+// Appearance & Material 3 Expressive preferences
 val ThemeModeKey = stringPreferencesKey("theme_mode")
+val AppFontKey = stringPreferencesKey("app_font")
+val PlayerBackdropStyleKey = stringPreferencesKey("player_backdrop_style")
 val DynamicColorKey = booleanPreferencesKey("dynamic_color")
 val SeedColorKey = intPreferencesKey("seed_color")
 val AmoledDarkKey = booleanPreferencesKey("amoled_dark")
@@ -84,6 +109,7 @@ val DisabledLyricsProvidersKey = stringPreferencesKey("disabled_lyrics_providers
 val LyricsWordSweepKey = booleanPreferencesKey("lyrics_word_sweep")
 val LyricsKeepScreenOnKey = booleanPreferencesKey("lyrics_keep_screen_on")
 val LyricsFontScaleKey = floatPreferencesKey("lyrics_font_scale")
+val LyricsSyncOffsetMsKey = longPreferencesKey("lyrics_sync_offset_ms")
 
 // Equalizer preferences
 val EqEnabledKey = booleanPreferencesKey("eq_enabled")

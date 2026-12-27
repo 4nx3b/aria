@@ -71,6 +71,12 @@ class PlayerController @Inject constructor(
     private val _playbackPitch = MutableStateFlow(1.0f)
     val playbackPitch: StateFlow<Float> = _playbackPitch.asStateFlow()
 
+    private val _loopStartMs = MutableStateFlow<Long?>(null)
+    val loopStartMs: StateFlow<Long?> = _loopStartMs.asStateFlow()
+
+    private val _loopEndMs = MutableStateFlow<Long?>(null)
+    val loopEndMs: StateFlow<Long?> = _loopEndMs.asStateFlow()
+
     val currentStreamStats: StateFlow<StreamStats?> = stateBus.currentStreamStats
     val sleepTimerRemainingMs: StateFlow<Long?> = stateBus.sleepTimerRemainingMs
     val sleepAfterCurrentTrack: StateFlow<Boolean> = stateBus.sleepAfterCurrentTrack
@@ -83,8 +89,15 @@ class PlayerController @Inject constructor(
             while (true) {
                 val c = controller
                 if (c != null) {
-                    _positionMs.value = c.currentPosition.coerceAtLeast(0L)
+                    val pos = c.currentPosition.coerceAtLeast(0L)
+                    _positionMs.value = pos
                     if (c.duration > 0L) _durationMs.value = c.duration
+                    // Enforce A-B section loop smoothly when both markers are set
+                    val a = _loopStartMs.value
+                    val b = _loopEndMs.value
+                    if (a != null && b != null && b > a + 500L && pos >= b && c.isPlaying) {
+                        c.seekTo(a)
+                    }
                 }
                 delay(if (_isPlaying.value) 150L else 500L)
             }
@@ -111,10 +124,16 @@ class PlayerController @Inject constructor(
     }
 
     private fun syncFrom(player: Player) {
+        val prevId = _currentTrack.value?.id
         val items = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).toAriaMetadata() }
         _queue.value = items
         _currentIndex.value = player.currentMediaItemIndex.coerceAtLeast(0)
-        _currentTrack.value = player.currentMediaItem?.toAriaMetadata()
+        val nextTrack = player.currentMediaItem?.toAriaMetadata()
+        if (nextTrack?.id != prevId) {
+            _loopStartMs.value = null
+            _loopEndMs.value = null
+        }
+        _currentTrack.value = nextTrack
         _isPlaying.value = player.isPlaying
         _isBuffering.value = player.playbackState == Player.STATE_BUFFERING
         _durationMs.value = player.duration.coerceAtLeast(0L)
@@ -254,5 +273,26 @@ class PlayerController @Inject constructor(
 
     fun clearError() {
         stateBus.postError(null)
+    }
+
+    fun setLoopPointA() {
+        val pos = _positionMs.value
+        _loopStartMs.value = pos
+        val end = _loopEndMs.value
+        if (end != null && end <= pos + 500L) _loopEndMs.value = null
+    }
+
+    fun setLoopPointB() {
+        val start = _loopStartMs.value ?: 0L
+        val pos = _positionMs.value
+        if (pos > start + 500L) {
+            if (_loopStartMs.value == null) _loopStartMs.value = 0L
+            _loopEndMs.value = pos
+        }
+    }
+
+    fun clearLoop() {
+        _loopStartMs.value = null
+        _loopEndMs.value = null
     }
 }

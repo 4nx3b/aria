@@ -56,8 +56,10 @@ import com.aria.music.extensions.highResThumbnail
 import com.aria.music.extensions.toAriaMetadata
 import com.aria.music.models.AccountProfile
 import com.aria.music.models.MediaMetadata
+import com.aria.music.ui.components.AriaBrandEmblem
 import com.aria.music.ui.components.ArtImage
 import com.aria.music.ui.components.ExpressiveSectionHeader
+import com.aria.music.ui.components.ShimmerHomeSkeleton
 import com.aria.music.ui.components.expressivePressScale
 import com.aria.music.ui.theme.AriaMotion
 import com.aria.music.ui.viewmodel.HomeViewModel
@@ -121,11 +123,17 @@ fun HomeScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Text(
-                            text = "Aria",
-                            style = MaterialTheme.typography.displayMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            AriaBrandEmblem(modifier = Modifier.size(32.dp))
+                            Text(
+                                text = "Aria",
+                                style = MaterialTheme.typography.displayMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
                     }
                     IconButton(onClick = onOpenStats) {
                         Icon(Icons.Rounded.AutoGraph, contentDescription = "Listening Stats")
@@ -336,17 +344,54 @@ fun HomeScreen(
                 }
             }
 
+            // Smart Taste Mixes (Mornye-inspired local taste shortcuts)
+            if (recentlyPlayed.size >= 3) {
+                item(key = "smart_mixes") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ExpressiveSectionHeader(title = "Made for your ears", subtitle = "Built locally from your listening")
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(22.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                onClick = { onPlayTrack(recentlyPlayed.first()) },
+                                modifier = Modifier.weight(1f).height(86.dp),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text("On Repeat", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    Text("${recentlyPlayed.size} tracks ready", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f))
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(22.dp),
+                                color = MaterialTheme.colorScheme.tertiaryContainer,
+                                onClick = { onOpenStats() },
+                                modifier = Modifier.weight(1f).height(86.dp),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text("Aria Rewind", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                                    Text("See your top stats", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.78f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Loading / Error states
             if (state.loading) {
                 item(key = "loading") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(260.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        ContainedLoadingIndicator()
-                    }
+                    ShimmerHomeSkeleton(modifier = Modifier.padding(top = 8.dp))
                 }
             } else if (state.error != null && state.sections.isEmpty()) {
                 item(key = "error") {

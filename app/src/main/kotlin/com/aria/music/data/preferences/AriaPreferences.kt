@@ -10,6 +10,8 @@ import com.aria.music.constants.AccountEmailKey
 import com.aria.music.constants.AccountNameKey
 import com.aria.music.constants.AccountPhotoUrlKey
 import com.aria.music.constants.AmoledDarkKey
+import com.aria.music.constants.AppFont
+import com.aria.music.constants.AppFontKey
 import com.aria.music.constants.ArtworkPlayerThemeKey
 import com.aria.music.constants.AudioNormalizationKey
 import com.aria.music.constants.AudioQuality
@@ -32,15 +34,19 @@ import com.aria.music.constants.LyricsFontScaleKey
 import com.aria.music.constants.LyricsKeepScreenOnKey
 import com.aria.music.constants.LyricsProviderId
 import com.aria.music.constants.LyricsProviderOrderKey
+import com.aria.music.constants.LyricsSyncOffsetMsKey
 import com.aria.music.constants.LyricsWordSweepKey
 import com.aria.music.constants.PageIdKey
 import com.aria.music.constants.PersistentQueueKey
+import com.aria.music.constants.PlayerBackdropStyle
+import com.aria.music.constants.PlayerBackdropStyleKey
 import com.aria.music.constants.ReportPlaysToYouTubeKey
 import com.aria.music.constants.SeedColorKey
 import com.aria.music.constants.SkipSilenceKey
 import com.aria.music.constants.SofterLightKey
 import com.aria.music.constants.StreamBackend
 import com.aria.music.constants.StreamBackendKey
+import com.aria.music.constants.SwipeActionsEnabledKey
 import com.aria.music.constants.ThemeMode
 import com.aria.music.constants.ThemeModeKey
 import com.aria.music.constants.VirtualizerKey
@@ -96,6 +102,9 @@ class AriaPreferencesRepository @Inject constructor(
             cacheMaxMb = prefs[CacheMaxMbKey] ?: 1024,
             reportPlaysToYouTube = prefs[ReportPlaysToYouTubeKey] ?: true,
             themeMode = prefs[ThemeModeKey].toEnum(ThemeMode.DARK),
+            appFont = prefs[AppFontKey].toEnum(AppFont.GOOGLE_SANS_FLEX),
+            playerBackdropStyle = prefs[PlayerBackdropStyleKey].toEnum(PlayerBackdropStyle.DYNAMIC_MESH),
+            swipeActionsEnabled = prefs[SwipeActionsEnabledKey] ?: true,
             dynamicColor = prefs[DynamicColorKey] ?: true,
             seedColorArgb = prefs[SeedColorKey] ?: 0xFFFF5C8A.toInt(),
             amoledDark = prefs[AmoledDarkKey] ?: false,
@@ -108,6 +117,7 @@ class AriaPreferencesRepository @Inject constructor(
             lyricsWordSweep = prefs[LyricsWordSweepKey] ?: true,
             lyricsKeepScreenOn = prefs[LyricsKeepScreenOnKey] ?: true,
             lyricsFontScale = prefs[LyricsFontScaleKey] ?: 1.0f,
+            lyricsSyncOffsetMs = prefs[LyricsSyncOffsetMsKey] ?: 0L,
             eqEnabled = prefs[EqEnabledKey] ?: false,
             eqPresetId = prefs[EqPresetKey] ?: "flat",
             eqBandLevels = eqLevels,

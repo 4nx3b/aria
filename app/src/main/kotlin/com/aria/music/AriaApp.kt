@@ -1,3 +1,6 @@
+// Aria — built on top of Mochy-Music's YouTube Music streaming & login engine
+// (https://github.com/realidkroo/Mochy-Music, GPL-3.0; ViviMusic/Metrolist lineage).
+// UI & feature concepts inspired by Mornye, ArchiveTune, and Sora.
 package com.aria.music
 
 import android.app.Application

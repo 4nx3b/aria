@@ -10,21 +10,26 @@ A **Material 3 Expressive** YouTube Music client for Android, built with Kotlin,
   - Secure WebView Google sign-in (`YouTubeLoginScreen`) extracting `SAPISID` / auth cookies, `VISITOR_DATA`, `DATASYNC_ID`, `DELEGATED_SESSION_ID`, and `SESSION_INDEX` (personal & brand accounts), then purging live cookies from global WebView storage.
   - Guest session rotation (`BotDetectionMitigator`) and authenticated watch-history reporting (`YouTubePlayReporter`).
 
-- **Material 3 Expressive UI & Motion (inspired by Mornye, built from scratch in Compose)**
+- **Material 3 Expressive UI & Motion (inspired by Mornye, ArchiveTune & Sora)**
   - `MaterialExpressiveTheme` with `MotionScheme.expressive()` springs, Android 12+ Dynamic Color, curated seed palettes (`materialKolor`), **AMOLED pure black**, **Softer Light** surfaces, and optional frosted floating chrome.
-  - **Dynamic Artwork Palette** with near-grayscale detection so black-and-white album art stays tastefully monochrome.
-  - **Expressive Wavy Seek Bar**: animated sine-wave active track while playing, smoothly flattens when paused, thickens (`4dp → 9dp`) and expands the pill handle (`24dp → 34dp`) while scrubbing with haptic feedback.
-  - **Connected Expressive Playback Transport**: Play/Pause morphs between a pill (paused) and rounded square (playing); pressing any transport button widens it and gently squishes its neighbors.
-  - **Floating Pill Navigation Bar & Docked Mini Player** with swipe-to-skip gestures and live edge progress indicator.
-  - **Grouped Expressive Settings Cards** (`22dp` outer / `6dp` inner radii).
+  - **Bundled Selectable Variable Fonts** (SIL OFL 1.1): **Google Sans Flex** (`ROND` 100 display / 45 body), **Inter Variable**, **Lexend Variable**, or System — with tight display tracking & `tnum` tabular numerals.
+  - **4 Now Playing Backdrop Styles**: **Dynamic Mesh** (animated radial orbs), **Blurred Cover** (Android 12+ RenderEffect), **Ambient Gradient**, and **OLED Black**.
+  - **Rolling Track Transitions**, **Shimmer Skeleton Loading**, **Swipe Track Actions** (right → Play Next, left → Like), **Expressive Wavy Seek Bar**, **Connected Morphing Playback Transport**, **Floating Pill Navigation Bar**, and **Docked Mini Player**.
+  - **Grouped Expressive Settings Cards** with **inline Settings search**.
 
 - **Rich Audio, Lyrics & Library Features**
-  - **Multi-provider Synced Lyrics** with reorderable & toggleable priority: **BetterLyrics** (word-by-word TTML sweep), **LRCLib** (synced & plain), **YouTube Music**, and **YouTube Captions**, plus animated instrumental gap dots and keep-screen-awake toggle.
+  - **Multi-provider Synced Lyrics** with reorderable & toggleable priority (**BetterLyrics** word-synced TTML, **LRCLib**, **YouTube Music**, **YouTube Captions**), **Sync Offset adjuster** (`-5.0s` to `+5.0s`), **Manual LRCLib Lyrics Search**, **Copy Lyrics**, animated instrumental gap dots, and keep-screen-awake toggle.
   - **Shareable Lyric Cards**: pick up to 5 lyric lines, choose Artwork / Midnight / Paper theme, and export a 1080×1350 PNG via the Android Sharesheet.
   - **Hardware Equalizer & Audio FX**: interactive Canvas Bézier frequency response curve, 5-band sliders, curated presets, Bass Boost, Virtualizer, and per-track `loudnessDb` normalization.
-  - **Audio Signal Path Sheet**: inspect codec, itag, bitrate, sample rate, resolving YouTube client, backend, loudness dB, stream size, and URL expiry.
-  - **Playback Tools**: Sleep timer (minutes or end of track), variable speed & pitch (0.5x–2.0x), skip silence, autoplay radio, persistent queue, and live **Playback Diagnostics Log Viewer**.
-  - **Local Library & Analytics**: Room-backed Liked Songs, Local Playlists, Saved Albums, Followed Artists, Pinned Home Shortcuts, Listening History, and **Stats & Aria Rewind** story recap (7 days / 30 days / All time).
+  - **Live Audio Chain Pill & Signal Path Sheet**: live `SOURCE → STREAM → DSP → OUTPUT` chain (`Speaker` / `Wired` / `Bluetooth` / `USB DAC`), codec, itag, bitrate, sample rate, resolving YouTube client, loudness dB, size, and URL expiry.
+  - **Playback & Offline Tools**: **Save for Offline** (downloads straight into Media3 `SimpleCache`), **A–B Section Loop**, sleep timer (minutes or end of track), variable speed & pitch (0.5x–2.0x), skip silence, autoplay radio, persistent queue, and live **Playback Diagnostics Log Viewer**.
+  - **Local Library, Backup & Analytics**: Room-backed Liked Songs (with sorting: Recent, Title, Artist, Most Played), Local Playlists, Saved Albums, Followed Artists, Pinned Shortcuts, **Smart Taste Mixes**, **Versioned JSON Backup & Restore** (SAF), and **Stats & Aria Rewind** story recap.
+
+## Agent & Contributor Docs
+
+- [AGENTS.md](AGENTS.md) — Architecture map, hard rules, CI workflow, and lineage notes for AI coding agents.
+- [RULES.md](RULES.md) — Engineering, UI, signing, R8, and commit standards.
+- [WORKLOG.md](WORKLOG.md) — Chronological engineering log of tasks, commits, CI runs, and releases.
 
 ## Project Structure
 

@@ -15,6 +15,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -22,6 +24,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -49,6 +52,7 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
@@ -63,9 +67,11 @@ import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -106,15 +112,20 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
+import com.aria.music.constants.PlayerBackdropStyle
 import com.aria.music.extensions.formatDuration
 import com.aria.music.models.AriaSettings
 import com.aria.music.models.LyricLine
 import com.aria.music.models.LyricsData
+import com.aria.music.models.LyricsSearchCandidate
 import com.aria.music.models.MediaMetadata
 import com.aria.music.models.StreamStats
 import com.aria.music.ui.components.ArtImage
+import com.aria.music.ui.components.BlurredCoverBackdrop
+import com.aria.music.ui.components.DynamicMeshBackdrop
 import com.aria.music.ui.components.ExpressivePlaybackTransport
 import com.aria.music.ui.components.ExpressiveWavySeekBar
+import com.aria.music.ui.components.LiveAudioChainPill
 import com.aria.music.ui.components.NowPlayingBarsGlyph
 import com.aria.music.ui.theme.AriaMotion
 import com.aria.music.ui.theme.ArtworkColors
@@ -141,8 +152,12 @@ fun NowPlayingScreen(
     streamStats: StreamStats?,
     sleepTimerRemainingMs: Long?,
     sleepAfterTrack: Boolean,
+    loopStartMs: Long?,
+    loopEndMs: Long?,
     lyrics: LyricsData?,
     lyricsLoading: Boolean,
+    manualLyricsResults: List<LyricsSearchCandidate>,
+    manualLyricsSearching: Boolean,
     settings: AriaSettings,
     onDismiss: () -> Unit,
     onTogglePlay: () -> Unit,
@@ -157,6 +172,9 @@ fun NowPlayingScreen(
     onOpenArtist: (String) -> Unit,
     onOpenAlbum: (String) -> Unit,
     onRefreshLyrics: () -> Unit,
+    onSetLyricsOffset: (Long) -> Unit,
+    onManualLyricsSearch: (String) -> Unit,
+    onApplyManualLyrics: (LyricsData) -> Unit,
     onQueueSelect: (Int) -> Unit,
     onQueueMove: (Int, Int) -> Unit,
     onQueueRemove: (Int) -> Unit,
@@ -165,6 +183,9 @@ fun NowPlayingScreen(
     onSleepAfterTrack: () -> Unit,
     onCancelSleep: () -> Unit,
     onSetSpeedPitch: (Float, Float) -> Unit,
+    onSetLoopA: () -> Unit,
+    onSetLoopB: () -> Unit,
+    onClearLoop: () -> Unit,
     onOpenEqualizer: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -173,6 +194,8 @@ fun NowPlayingScreen(
     var showSignalSheet by remember { mutableStateOf(false) }
     var showSleepSheet by remember { mutableStateOf(false) }
     var showSpeedSheet by remember { mutableStateOf(false) }
+    var showOffsetDialog by remember { mutableStateOf(false) }
+    var showManualLyricsDialog by remember { mutableStateOf(false) }
     var selectingLyricsForShare by remember { mutableStateOf(false) }
     val selectedLyricLines = remember { mutableStateListOf<String>() }
     var showShareLyricCard by remember { mutableStateOf(false) }
@@ -198,17 +221,22 @@ fun NowPlayingScreen(
     val effectiveProgress = previewFraction ?: (positionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
     val shownPositionMs = (effectiveProgress * safeDuration).toLong()
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    0.0f to artworkColors.midBackground,
-                    0.48f to artworkColors.deepBackground,
-                    1.0f to Color(0xFF07070A),
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Selectable Expressive Player Backdrop (Mornye & ArchiveTune inspired)
+        when (settings.playerBackdropStyle) {
+            PlayerBackdropStyle.DYNAMIC_MESH -> DynamicMeshBackdrop(colors = artworkColors, playing = playing)
+            PlayerBackdropStyle.BLURRED_COVER -> BlurredCoverBackdrop(thumbnailUrl = track.thumbnailUrl, fallback = artworkColors)
+            PlayerBackdropStyle.OLED_BLACK -> Box(Modifier.fillMaxSize().background(Color.Black))
+            PlayerBackdropStyle.AMBIENT_GRADIENT -> Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        0.0f to artworkColors.midBackground,
+                        0.48f to artworkColors.deepBackground,
+                        1.0f to Color(0xFF07070A),
+                    ),
                 ),
-            ),
-    ) {
+            )
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -298,9 +326,11 @@ fun NowPlayingScreen(
                             onTapLyrics = { activePane = PlayerPane.LYRICS },
                         )
                         PlayerPane.LYRICS -> LyricsStage(
+                            track = track,
                             lyrics = lyrics,
                             loading = lyricsLoading,
-                            positionMs = positionMs,
+                            positionMs = positionMs + settings.lyricsSyncOffsetMs,
+                            syncOffsetMs = settings.lyricsSyncOffsetMs,
                             fontScale = settings.lyricsFontScale,
                             wordSweepEnabled = settings.lyricsWordSweep,
                             accentColor = artworkColors.primary,
@@ -311,7 +341,9 @@ fun NowPlayingScreen(
                                 if (!selectingLyricsForShare) selectedLyricLines.clear()
                             },
                             onOpenShareCard = { showShareLyricCard = true },
-                            onSeekTo = onSeek,
+                            onOpenOffsetDialog = { showOffsetDialog = true },
+                            onOpenManualSearch = { showManualLyricsDialog = true },
+                            onSeekTo = { target -> onSeek((target - settings.lyricsSyncOffsetMs).coerceAtLeast(0L)) },
                             onRefresh = onRefreshLyrics,
                         )
                         PlayerPane.QUEUE -> QueueStage(
@@ -335,29 +367,39 @@ fun NowPlayingScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = track.title,
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .basicMarquee()
-                            .clickable(enabled = track.album != null) {
-                                track.album?.id?.let(onOpenAlbum)
+                AnimatedContent(
+                    targetState = track.id to (track.title to track.artistText),
+                    transitionSpec = {
+                        (fadeIn(tween(200)) + slideInVertically { it / 3 }) togetherWith
+                            (fadeOut(tween(150)) + slideOutVertically { -it / 3 })
+                    },
+                    modifier = Modifier.weight(1f),
+                    label = "npTitleSwap",
+                ) { (_, meta) ->
+                    Column {
+                        Text(
+                            text = meta.first,
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .basicMarquee()
+                                .clickable(enabled = track.album != null) {
+                                    track.album?.id?.let(onOpenAlbum)
+                                },
+                        )
+                        Text(
+                            text = meta.second,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Color.White.copy(alpha = 0.74f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.clickable(enabled = track.primaryArtistId != null) {
+                                track.primaryArtistId?.let(onOpenArtist)
                             },
-                    )
-                    Text(
-                        text = track.artistText,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = Color.White.copy(alpha = 0.74f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.clickable(enabled = track.primaryArtistId != null) {
-                            track.primaryArtistId?.let(onOpenArtist)
-                        },
-                    )
+                        )
+                    }
                 }
                 IconButton(onClick = onAddToPlaylist) {
                     Icon(Icons.Rounded.PlaylistAdd, contentDescription = "Add to playlist", tint = Color.White.copy(alpha = 0.85f))
@@ -517,6 +559,44 @@ fun NowPlayingScreen(
                     Icon(Icons.Rounded.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Text("Audio Signal Path", style = MaterialTheme.typography.titleLarge)
                 }
+                LiveAudioChainPill(
+                    streamStats = streamStats,
+                    eqEnabled = settings.eqEnabled,
+                    normalizationEnabled = settings.audioNormalization,
+                    accentColor = artworkColors.primary,
+                )
+                // A-B Section Loop quick controls
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (loopStartMs != null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        onClick = onSetLoopA,
+                    ) {
+                        Text(
+                            loopStartMs?.let { "A: ${it.formatDuration()}" } ?: "Set A",
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = if (loopEndMs != null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        onClick = onSetLoopB,
+                    ) {
+                        Text(
+                            loopEndMs?.let { "B: ${it.formatDuration()}" } ?: "Set B",
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        )
+                    }
+                    if (loopStartMs != null || loopEndMs != null) {
+                        TextButton(onClick = onClearLoop) { Text("Clear loop") }
+                    }
+                }
                 if (streamStats == null) {
                     Text("No active stream metadata yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
@@ -646,6 +726,25 @@ fun NowPlayingScreen(
         }
     }
 
+    if (showOffsetDialog) {
+        LyricsSyncOffsetDialog(
+            currentOffsetMs = settings.lyricsSyncOffsetMs,
+            onApply = onSetLyricsOffset,
+            onDismiss = { showOffsetDialog = false },
+        )
+    }
+
+    if (showManualLyricsDialog) {
+        ManualLyricsSearchDialog(
+            initialQuery = "${track.title} ${track.artistText}",
+            results = manualLyricsResults,
+            searching = manualLyricsSearching,
+            onSearch = onManualLyricsSearch,
+            onSelect = onApplyManualLyrics,
+            onDismiss = { showManualLyricsDialog = false },
+        )
+    }
+
     if (showShareLyricCard && selectedLyricLines.isNotEmpty()) {
         LyricsShareDialog(
             track = track,
@@ -720,9 +819,11 @@ private fun ArtworkStage(
 
 @Composable
 private fun LyricsStage(
+    track: MediaMetadata,
     lyrics: LyricsData?,
     loading: Boolean,
     positionMs: Long,
+    syncOffsetMs: Long,
     fontScale: Float,
     wordSweepEnabled: Boolean,
     accentColor: Color,
@@ -730,9 +831,12 @@ private fun LyricsStage(
     selectedLines: MutableList<String>,
     onToggleSelectMode: () -> Unit,
     onOpenShareCard: () -> Unit,
+    onOpenOffsetDialog: () -> Unit,
+    onOpenManualSearch: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onRefresh: () -> Unit,
 ) {
+    val context = LocalContext.current
     val listState = rememberLazyListState()
     val activeIdx = remember(lyrics, positionMs) {
         if (lyrics == null || !lyrics.synced) -1
@@ -754,24 +858,46 @@ private fun LyricsStage(
             Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.12f)) {
                 Text(
                     text = lyrics?.let {
-                        "${it.provider.displayName}${if (it.wordSynced) " · Word sync" else if (it.synced) " · Synced" else ""}"
+                        buildString {
+                            append(it.provider.displayName)
+                            if (syncOffsetMs != 0L) append(String.format(" · %+.1fs", syncOffsetMs / 1000.0))
+                        }
                     } ?: "Lyrics",
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.White.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onOpenManualSearch, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.Search, contentDescription = "Search lyrics", tint = Color.White.copy(alpha = 0.82f), modifier = Modifier.size(18.dp))
+                }
+                IconButton(onClick = onOpenOffsetDialog, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.Tune, contentDescription = "Sync offset", tint = if (syncOffsetMs != 0L) accentColor else Color.White.copy(alpha = 0.82f), modifier = Modifier.size(18.dp))
+                }
                 if (lyrics != null && lyrics.lines.isNotEmpty()) {
+                    IconButton(
+                        onClick = {
+                            val cb = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            val text = lyrics.lines.joinToString("\n") { it.text }
+                            cb.setPrimaryClip(android.content.ClipData.newPlainText("${track.title} lyrics", text))
+                            android.widget.Toast.makeText(context, "Copied lyrics", android.widget.Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy lyrics", tint = Color.White.copy(alpha = 0.82f), modifier = Modifier.size(17.dp))
+                    }
                     TextButton(onClick = onToggleSelectMode) {
                         Text(
-                            if (selectingForShare) "Done" else "Share lines",
+                            if (selectingForShare) "Done" else "Card",
                             color = accentColor,
                             style = MaterialTheme.typography.labelMedium,
                         )
                     }
                 }
-                IconButton(onClick = onRefresh, modifier = Modifier.size(34.dp)) {
+                IconButton(onClick = onRefresh, modifier = Modifier.size(32.dp)) {
                     Icon(Icons.Rounded.Refresh, contentDescription = "Retry lyrics", tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
                 }
             }

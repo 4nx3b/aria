@@ -1,6 +1,7 @@
 package com.aria.music.ui.theme
 
 import android.os.Build
+import androidx.annotation.FontRes
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -12,118 +13,165 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aria.music.R
+import com.aria.music.constants.AppFont
 import com.aria.music.constants.ThemeMode
 import com.aria.music.models.AriaSettings
 import com.materialkolor.PaletteStyle
 import com.materialkolor.rememberDynamicColorScheme
 
-private val AriaTypography = Typography(
-    displayLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 44.sp,
-        lineHeight = 50.sp,
-        letterSpacing = (-1.2).sp,
-    ),
-    displayMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 34.sp,
-        lineHeight = 40.sp,
-        letterSpacing = (-0.8).sp,
-    ),
-    headlineLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.ExtraBold,
-        fontSize = 30.sp,
-        lineHeight = 36.sp,
-        letterSpacing = (-0.6).sp,
-    ),
-    headlineMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
-        letterSpacing = (-0.4).sp,
-    ),
-    headlineSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
-        letterSpacing = (-0.25).sp,
-    ),
-    titleLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
-        letterSpacing = (-0.15).sp,
-    ),
-    titleMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
-        letterSpacing = 0.sp,
-    ),
-    titleSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.1.sp,
-    ),
-    bodyLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 23.sp,
-    ),
-    bodyMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-    ),
-    bodySmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-    ),
-    labelLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.1.sp,
-    ),
-    labelMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.3.sp,
-        fontFeatureSettings = "tnum",
-    ),
-    labelSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
-        letterSpacing = 0.4.sp,
-        fontFeatureSettings = "tnum",
-    ),
-)
+@OptIn(ExperimentalTextApi::class)
+private fun variableFontFamily(@FontRes resId: Int, roundness: Float? = null): FontFamily {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+        return FontFamily(Font(resId))
+    }
+    fun variant(weight: FontWeight): Font {
+        val settings = if (roundness != null) {
+            FontVariation.Settings(
+                weight,
+                androidx.compose.ui.text.font.FontStyle.Normal,
+                FontVariation.Setting("ROND", roundness),
+            )
+        } else {
+            FontVariation.Settings(weight, androidx.compose.ui.text.font.FontStyle.Normal)
+        }
+        return Font(resId = resId, weight = weight, variationSettings = settings)
+    }
+    return FontFamily(
+        variant(FontWeight.Normal),
+        variant(FontWeight.Medium),
+        variant(FontWeight.SemiBold),
+        variant(FontWeight.Bold),
+        variant(FontWeight.ExtraBold),
+    )
+}
+
+private fun resolveFontPair(appFont: AppFont): Pair<FontFamily, FontFamily> = when (appFont) {
+    AppFont.GOOGLE_SANS_FLEX ->
+        variableFontFamily(R.font.google_sans_flex, roundness = 100f) to
+            variableFontFamily(R.font.google_sans_flex, roundness = 45f)
+    AppFont.INTER ->
+        variableFontFamily(R.font.inter_variable).let { it to it }
+    AppFont.LEXEND ->
+        variableFontFamily(R.font.lexend_variable).let { it to it }
+    AppFont.SYSTEM ->
+        FontFamily.SansSerif to FontFamily.SansSerif
+}
+
+private fun buildAriaTypography(appFont: AppFont): Typography {
+    val (display, body) = resolveFontPair(appFont)
+    return Typography(
+        displayLarge = TextStyle(
+            fontFamily = display,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 44.sp,
+            lineHeight = 48.sp,
+            letterSpacing = (-1.4).sp,
+        ),
+        displayMedium = TextStyle(
+            fontFamily = display,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 35.sp,
+            lineHeight = 40.sp,
+            letterSpacing = (-0.9).sp,
+        ),
+        headlineLarge = TextStyle(
+            fontFamily = display,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 30.sp,
+            lineHeight = 35.sp,
+            letterSpacing = (-0.7).sp,
+        ),
+        headlineMedium = TextStyle(
+            fontFamily = display,
+            fontWeight = FontWeight.Bold,
+            fontSize = 24.sp,
+            lineHeight = 30.sp,
+            letterSpacing = (-0.45).sp,
+        ),
+        headlineSmall = TextStyle(
+            fontFamily = display,
+            fontWeight = FontWeight.Bold,
+            fontSize = 20.sp,
+            lineHeight = 26.sp,
+            letterSpacing = (-0.3).sp,
+        ),
+        titleLarge = TextStyle(
+            fontFamily = display,
+            fontWeight = FontWeight.Bold,
+            fontSize = 20.sp,
+            lineHeight = 26.sp,
+            letterSpacing = (-0.2).sp,
+        ),
+        titleMedium = TextStyle(
+            fontFamily = body,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 16.sp,
+            lineHeight = 22.sp,
+            letterSpacing = (-0.1).sp,
+        ),
+        titleSmall = TextStyle(
+            fontFamily = body,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp,
+            lineHeight = 19.sp,
+            letterSpacing = 0.sp,
+        ),
+        bodyLarge = TextStyle(
+            fontFamily = body,
+            fontWeight = FontWeight.Normal,
+            fontSize = 16.sp,
+            lineHeight = 23.sp,
+        ),
+        bodyMedium = TextStyle(
+            fontFamily = body,
+            fontWeight = FontWeight.Normal,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+        ),
+        bodySmall = TextStyle(
+            fontFamily = body,
+            fontWeight = FontWeight.Normal,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+        ),
+        labelLarge = TextStyle(
+            fontFamily = body,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            letterSpacing = 0.05.sp,
+        ),
+        labelMedium = TextStyle(
+            fontFamily = body,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            letterSpacing = 0.25.sp,
+            fontFeatureSettings = "tnum",
+        ),
+        labelSmall = TextStyle(
+            fontFamily = body,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            letterSpacing = 0.35.sp,
+            fontFeatureSettings = "tnum",
+        ),
+    )
+}
 
 private val AriaShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
@@ -176,6 +224,7 @@ fun AriaTheme(
         !isDark && settings.softerLight -> baseScheme.applySofterLight()
         else -> baseScheme
     }
+    val typography = remember(settings.appFont) { buildAriaTypography(settings.appFont) }
 
     CompositionLocalProvider(
         LocalAriaTokens provides AriaTokens(),
@@ -186,7 +235,7 @@ fun AriaTheme(
             colorScheme = finalScheme,
             motionScheme = MotionScheme.expressive(),
             shapes = AriaShapes,
-            typography = AriaTypography,
+            typography = typography,
             content = content,
         )
     }

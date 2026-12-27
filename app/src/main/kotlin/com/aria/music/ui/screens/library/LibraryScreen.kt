@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.aria.music.constants.LibrarySort
 import com.aria.music.data.db.FollowedArtistEntity
 import com.aria.music.data.db.PlayEventEntity
 import com.aria.music.data.db.PlaylistWithCount
@@ -62,6 +63,7 @@ import com.aria.music.models.AccountProfile
 import com.aria.music.models.MediaMetadata
 import com.aria.music.ui.components.ArtImage
 import com.aria.music.ui.components.ExpressiveSectionHeader
+import com.aria.music.ui.components.SwipeableTrackRow
 import com.aria.music.ui.components.TrackRow
 import com.music.innertube.models.PlaylistItem
 
@@ -93,10 +95,24 @@ fun LibraryScreen(
     onOpenAlbum: (String) -> Unit,
     onOpenArtist: (String) -> Unit,
     onCreatePlaylist: (String, String) -> Unit,
+    onSwipePlayNext: (MediaMetadata) -> Unit,
+    onSwipeToggleLike: (MediaMetadata) -> Unit,
+    swipeEnabled: Boolean,
+    likedIds: Set<String>,
     onTrackMore: (MediaMetadata) -> Unit,
 ) {
     var activeTab by remember { mutableStateOf(LibraryTab.ALL) }
+    var sortMode by remember { mutableStateOf(LibrarySort.RECENT) }
     var showCreateDialog by remember { mutableStateOf(false) }
+
+    val sortedLiked = remember(likedSongs, sortMode) {
+        when (sortMode) {
+            LibrarySort.RECENT -> likedSongs
+            LibrarySort.TITLE -> likedSongs.sortedBy { it.title.lowercase() }
+            LibrarySort.ARTIST -> likedSongs.sortedBy { it.artistsJson.lowercase() }
+            LibrarySort.MOST_PLAYED -> likedSongs.sortedByDescending { it.playCount }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -232,17 +248,43 @@ fun LibraryScreen(
 
             // Liked songs list
             if (activeTab == LibraryTab.LIKED) {
-                if (likedSongs.isEmpty()) {
+                item(key = "sort_bar") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        items(LibrarySort.entries) { sort ->
+                            val selected = sortMode == sort
+                            Surface(
+                                shape = CircleShape,
+                                color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                                onClick = { sortMode = sort },
+                            ) {
+                                Text(
+                                    sort.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                if (sortedLiked.isEmpty()) {
                     item { EmptyLibraryHint("Songs you like appear here instantly.") }
                 } else {
-                    items(likedSongs, key = { "liked_${it.id}" }) { song ->
+                    items(sortedLiked, key = { "liked_${it.id}" }) { song ->
                         val meta = song.toMediaMetadata()
-                        TrackRow(
+                        SwipeableTrackRow(
                             track = meta,
                             isCurrent = meta.id == currentTrackId,
                             isPlaying = isPlaying && meta.id == currentTrackId,
+                            isLiked = meta.id in likedIds,
                             isCached = meta.id in cachedIds,
-                            onClick = { onPlayTracks(likedSongs.map { it.toMediaMetadata() }, likedSongs.indexOf(song), false) },
+                            swipeEnabled = swipeEnabled,
+                            onClick = { onPlayTracks(sortedLiked.map { it.toMediaMetadata() }, sortedLiked.indexOf(song), false) },
+                            onSwipePlayNext = { onSwipePlayNext(meta) },
+                            onSwipeToggleLike = { onSwipeToggleLike(meta) },
                             onMoreClick = { onTrackMore(meta) },
                             modifier = Modifier.padding(horizontal = 4.dp),
                         )

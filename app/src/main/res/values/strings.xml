@@ -4,4 +4,5 @@
     <string name="yt_login_failed">Could not save your YouTube Music session. Please try again.</string>
     <string name="notification_channel_playback">Playback</string>
     <string name="notification_channel_playback_desc">Active music playback controls</string>
+    <string name="about_credits_body">Material 3 Expressive YouTube Music client for Android (GPL-3.0).\n\n• YouTube Music InnerTube, stream resolver, BotGuard PoToken, Cipher/SABR solvers &amp; WebView login: ported from Mochy-Music by realidkroo (github.com/realidkroo/Mochy-Music, GPL-3.0; built on ViviMusic &amp; Metrolist).\n• Design tokens, motion, wavy seek bar, morphing transport, stats/Rewind &amp; equalizer concepts: inspired by Mornye (LGPL-3.0).\n• Live audio chain pill, lyrics sync offset, manual lyrics search, searchable settings &amp; backup: inspired by ArchiveTune (rukamori/ArchiveTune &amp; 4nx3b/ArchiveTune, GPL-3.0) and Sora (4nx3b/sora-private, GPL-3.0).\n• Fonts: Google Sans Flex, Inter &amp; Lexend (SIL OFL 1.1).\n• Lyrics: BetterLyrics, LRCLib, YouTube Music &amp; YouTube Captions.</string>
 </resources>

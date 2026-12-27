@@ -1,8 +1,10 @@
 package com.aria.music.models
 
 import androidx.compose.runtime.Immutable
+import com.aria.music.constants.AppFont
 import com.aria.music.constants.AudioQuality
 import com.aria.music.constants.LyricsProviderId
+import com.aria.music.constants.PlayerBackdropStyle
 import com.aria.music.constants.StreamBackend
 import com.aria.music.constants.ThemeMode
 import kotlinx.serialization.Serializable
@@ -132,6 +134,9 @@ data class AriaSettings(
     val cacheMaxMb: Int = 1024,
     val reportPlaysToYouTube: Boolean = true,
     val themeMode: ThemeMode = ThemeMode.DARK,
+    val appFont: AppFont = AppFont.GOOGLE_SANS_FLEX,
+    val playerBackdropStyle: PlayerBackdropStyle = PlayerBackdropStyle.DYNAMIC_MESH,
+    val swipeActionsEnabled: Boolean = true,
     val dynamicColor: Boolean = true,
     val seedColorArgb: Int = 0xFFFF5C8A.toInt(),
     val amoledDark: Boolean = false,
@@ -144,11 +149,32 @@ data class AriaSettings(
     val lyricsWordSweep: Boolean = true,
     val lyricsKeepScreenOn: Boolean = true,
     val lyricsFontScale: Float = 1.0f,
+    val lyricsSyncOffsetMs: Long = 0L,
     val eqEnabled: Boolean = false,
     val eqPresetId: String = "flat",
     val eqBandLevels: List<Int> = listOf(0, 0, 0, 0, 0),
     val bassBoostStrength: Int = 0,
     val virtualizerStrength: Int = 0,
+)
+
+@Immutable
+data class LyricsSearchCandidate(
+    val id: String,
+    val trackName: String,
+    val artistName: String,
+    val albumName: String?,
+    val durationSec: Int,
+    val synced: Boolean,
+    val lyricsData: LyricsData,
+)
+
+@Immutable
+data class AudioOutputRoute(
+    val label: String,
+    val detail: String,
+    val isBluetooth: Boolean = false,
+    val isUsb: Boolean = false,
+    val isWired: Boolean = false,
 )
 
 @Immutable

@@ -112,6 +112,18 @@ class AriaAppStateViewModel @Inject constructor(
     private val _cacheUsageBytes = MutableStateFlow(0L)
     val cacheUsageBytes: StateFlow<Long> = _cacheUsageBytes.asStateFlow()
 
+    private val _audioCacheBytes = MutableStateFlow(0L)
+    val audioCacheBytes: StateFlow<Long> = _audioCacheBytes.asStateFlow()
+
+    private val _imageCacheBytes = MutableStateFlow(0L)
+    val imageCacheBytes: StateFlow<Long> = _imageCacheBytes.asStateFlow()
+
+    private val _localTracks = MutableStateFlow<List<MediaMetadata>>(emptyList())
+    val localTracks: StateFlow<List<MediaMetadata>> = _localTracks.asStateFlow()
+
+    private val _localScanning = MutableStateFlow(false)
+    val localScanning: StateFlow<Boolean> = _localScanning.asStateFlow()
+
     val playbackLogs = PlaybackLogManager.logs
 
     private var lastLyricsVideoId: String? = null
@@ -225,6 +237,48 @@ class AriaAppStateViewModel @Inject constructor(
         }
     }
 
+    fun reorderLocalPlaylist(playlistId: String, orderedSongIds: List<String>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.updatePlaylistOrder(playlistId, orderedSongIds)
+        }
+    }
+
+    fun scanLocalMusic() {
+        viewModelScope.launch {
+            _localScanning.value = true
+            _localTracks.value = com.aria.music.data.local.LocalMusicScanner.scanDeviceAudio(context)
+            _localScanning.value = false
+        }
+    }
+
+    fun playVideoById(videoId: String) {
+        if (videoId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val next = YouTube.next(WatchEndpoint(videoId = videoId)).getOrNull()
+            val items = next?.items?.map { item ->
+                MediaMetadata(
+                    id = item.id,
+                    title = item.title,
+                    artists = item.artists.map { MediaMetadata.Artist(it.id, it.name) },
+                    duration = item.duration ?: 0,
+                    thumbnailUrl = item.thumbnail,
+                    album = item.album?.let { MediaMetadata.Album(it.id, it.name) },
+                    explicit = item.explicit,
+                )
+            }.orEmpty()
+            val tracks = if (items.isNotEmpty()) items else listOf(
+                MediaMetadata(
+                    id = videoId,
+                    title = "YouTube Track",
+                    artists = listOf(MediaMetadata.Artist(null, "YouTube Music")),
+                ),
+            )
+            kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
+                playerController.playTracks(tracks, 0)
+            }
+        }
+    }
+
     fun addTrackToPlaylist(playlistId: String, track: MediaMetadata) {
         viewModelScope.launch(Dispatchers.IO) {
             dao.addSongToPlaylist(playlistId, SongEntity.fromMetadata(track))
@@ -331,6 +385,8 @@ class AriaAppStateViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             val mediaSize = directorySize(File(context.cacheDir, "aria_media_cache"))
             val imgSize = directorySize(File(context.cacheDir, "aria_image_cache"))
+            _audioCacheBytes.value = mediaSize
+            _imageCacheBytes.value = imgSize
             _cacheUsageBytes.value = mediaSize + imgSize
         }
     }

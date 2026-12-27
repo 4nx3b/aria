@@ -38,6 +38,16 @@ pub extern "system" fn Java_com_aria_music_nativecore_RustCore_nativeSetDspParam
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_aria_music_nativecore_RustCore_nativeSetReverb(
+    _env: JNIEnv,
+    _class: JClass,
+    reverb: jint,
+) {
+    PARAMS.reverb.store(reverb.clamp(0, 1000), Ordering::Relaxed);
+    PARAMS.dirty.store(true, Ordering::Release);
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_aria_music_nativecore_RustCore_nativeResetDsp(
     _env: JNIEnv,
     _class: JClass,

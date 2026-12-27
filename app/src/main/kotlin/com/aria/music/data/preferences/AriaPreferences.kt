@@ -20,6 +20,7 @@ import com.aria.music.constants.AuthUserKey
 import com.aria.music.constants.AutoPlayRadioKey
 import com.aria.music.constants.BassBoostKey
 import com.aria.music.constants.CacheMaxMbKey
+import com.aria.music.constants.CrossfadeSecondsKey
 import com.aria.music.constants.DataSaverKey
 import com.aria.music.constants.DataSyncIdKey
 import com.aria.music.constants.DisabledLyricsProvidersKey
@@ -41,9 +42,12 @@ import com.aria.music.constants.PersistentQueueKey
 import com.aria.music.constants.PlayerBackdropStyle
 import com.aria.music.constants.PlayerBackdropStyleKey
 import com.aria.music.constants.ReportPlaysToYouTubeKey
+import com.aria.music.constants.ReverbStrengthKey
 import com.aria.music.constants.SeedColorKey
 import com.aria.music.constants.SkipSilenceKey
 import com.aria.music.constants.SofterLightKey
+import com.aria.music.constants.SpectrumVisualizerKey
+import com.aria.music.constants.SponsorBlockEnabledKey
 import com.aria.music.constants.StreamBackend
 import com.aria.music.constants.StreamBackendKey
 import com.aria.music.constants.SwipeActionsEnabledKey
@@ -123,6 +127,10 @@ class AriaPreferencesRepository @Inject constructor(
             eqBandLevels = eqLevels,
             bassBoostStrength = prefs[BassBoostKey] ?: 0,
             virtualizerStrength = prefs[VirtualizerKey] ?: 0,
+            reverbStrength = prefs[ReverbStrengthKey] ?: 0,
+            crossfadeSeconds = prefs[CrossfadeSecondsKey] ?: 0,
+            sponsorBlockEnabled = prefs[SponsorBlockEnabledKey] ?: true,
+            spectrumVisualizerEnabled = prefs[SpectrumVisualizerKey] ?: true,
         )
     }
 

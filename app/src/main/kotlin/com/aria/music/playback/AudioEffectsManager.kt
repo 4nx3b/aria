@@ -88,6 +88,7 @@ class AudioEffectsManager @Inject constructor() {
                 virtualizer = settings.virtualizerStrength,
                 normGainMb = normMb,
             )
+            RustCore.setReverb(if (settings.eqEnabled) settings.reverbStrength else 0)
             return
         }
 

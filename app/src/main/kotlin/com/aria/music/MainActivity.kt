@@ -87,6 +87,7 @@ import com.aria.music.constants.EqBandLevelsKey
 import com.aria.music.constants.EqEnabledKey
 import com.aria.music.constants.EqPresetKey
 import com.aria.music.constants.LyricsSyncOffsetMsKey
+import com.aria.music.constants.ReverbStrengthKey
 import com.aria.music.constants.VirtualizerKey
 import com.aria.music.data.db.AriaDao
 import com.aria.music.models.MediaMetadata
@@ -127,11 +128,16 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var dao: AriaDao
 
     private val notificationPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    private var pendingDeepLink by mutableStateOf<android.net.Uri?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // Per edge-to-edge skill: prevent OS translucent scrim behind Aria's floating nav pill
+            window.isNavigationBarContrastEnforced = false
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -140,6 +146,7 @@ class MainActivity : ComponentActivity() {
         }
 
         val initialOpenPlayer = intent?.getBooleanExtra("open_player", false) == true
+        pendingDeepLink = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data
 
         setContent {
             val appVm: AriaAppStateViewModel = hiltViewModel()
@@ -150,8 +157,17 @@ class MainActivity : ComponentActivity() {
                     appVm = appVm,
                     dao = dao,
                     initialOpenPlayer = initialOpenPlayer,
+                    deepLinkUri = pendingDeepLink,
+                    onDeepLinkConsumed = { pendingDeepLink = null },
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == Intent.ACTION_VIEW && intent.data != null) {
+            pendingDeepLink = intent.data
         }
     }
 }
@@ -169,6 +185,8 @@ private fun AriaRoot(
     appVm: AriaAppStateViewModel,
     dao: AriaDao,
     initialOpenPlayer: Boolean,
+    deepLinkUri: android.net.Uri?,
+    onDeepLinkConsumed: () -> Unit,
 ) {
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
@@ -198,6 +216,10 @@ private fun AriaRoot(
     val activeDownloads by appVm.activeDownloads.collectAsState()
     val backupNotice by appVm.backupNotice.collectAsState()
     val cacheUsageBytes by appVm.cacheUsageBytes.collectAsState()
+    val audioCacheBytes by appVm.audioCacheBytes.collectAsState()
+    val imageCacheBytes by appVm.imageCacheBytes.collectAsState()
+    val localTracks by appVm.localTracks.collectAsState()
+    val localScanning by appVm.localScanning.collectAsState()
     val playbackLogs by appVm.playbackLogs.collectAsState()
 
     val controller = appVm.playerController
@@ -217,6 +239,7 @@ private fun AriaRoot(
     val sleepEndOfTrack by controller.sleepAfterCurrentTrack.collectAsState()
     val cachedIds by controller.cachedTrackIds.collectAsState()
     val playbackError by controller.lastError.collectAsState()
+    val infoMessage by controller.infoMessage.collectAsState()
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -242,6 +265,38 @@ private fun AriaRoot(
         val msg = backupNotice ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(msg)
         appVm.clearBackupNotice()
+    }
+
+    LaunchedEffect(infoMessage) {
+        val msg = infoMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
+        controller.clearInfo()
+    }
+
+    LaunchedEffect(deepLinkUri) {
+        val uri = deepLinkUri ?: return@LaunchedEffect
+        val host = uri.host.orEmpty().lowercase()
+        val listId = uri.getQueryParameter("list")
+        val videoId = when {
+            host.contains("youtu.be") -> uri.lastPathSegment
+            else -> uri.getQueryParameter("v")
+        }
+        when {
+            !videoId.isNullOrBlank() -> {
+                appVm.playVideoById(videoId)
+                playerExpanded = true
+            }
+            !listId.isNullOrBlank() -> navController.navigate("playlist/${enc(listId)}")
+            uri.path?.startsWith("/browse/") == true -> {
+                val bid = uri.lastPathSegment
+                if (!bid.isNullOrBlank()) {
+                    if (bid.startsWith("MPRE") || bid.startsWith("OLAK")) navController.navigate("album/${enc(bid)}")
+                    else if (bid.startsWith("UC")) navController.navigate("artist/${enc(bid)}")
+                    else navController.navigate("playlist/${enc(bid)}")
+                }
+            }
+        }
+        onDeepLinkConsumed()
     }
 
     BackHandler(enabled = playerExpanded) { playerExpanded = false }
@@ -328,6 +383,8 @@ private fun AriaRoot(
                         savedAlbums = savedAlbums,
                         followedArtists = followedArtists,
                         history = history,
+                        localTracks = localTracks,
+                        localScanning = localScanning,
                         currentTrackId = currentTrack?.id,
                         isPlaying = isPlaying,
                         cachedIds = cachedIds,
@@ -338,6 +395,7 @@ private fun AriaRoot(
                         onOpenAlbum = { navController.navigate("album/${enc(it)}") },
                         onOpenArtist = { navController.navigate("artist/${enc(it)}") },
                         onCreatePlaylist = { n, d -> appVm.createPlaylist(n, d) },
+                        onScanLocalMusic = { appVm.scanLocalMusic() },
                         onSwipePlayNext = { controller.playNext(it) },
                         onSwipeToggleLike = { appVm.toggleLike(it) },
                         swipeEnabled = settings.swipeActionsEnabled,
@@ -436,6 +494,7 @@ private fun AriaRoot(
                         onSwipePlayNext = { controller.playNext(it) },
                         onSwipeToggleLike = { appVm.toggleLike(it) },
                         onRenamePlaylist = { name, desc -> appVm.renamePlaylist(id, name, desc) },
+                        onReorderTracks = { ordered -> appVm.reorderLocalPlaylist(id, ordered) },
                         onRemoveTrack = { songId -> appVm.removeTrackFromPlaylist(id, songId) },
                         onDeletePlaylist = { appVm.deletePlaylist(id) },
                         onTrackMore = { actionTrack = it },
@@ -480,6 +539,8 @@ private fun AriaRoot(
                         settings = settings,
                         account = account,
                         cacheUsageBytes = cacheUsageBytes,
+                        audioCacheBytes = audioCacheBytes,
+                        imageCacheBytes = imageCacheBytes,
                         playbackLogs = playbackLogs,
                         bottomPadding = PaddingValues(bottom = 24.dp),
                         onBack = { navController.popBackStack() },
@@ -625,6 +686,7 @@ private fun AriaRoot(
     if (showEqSheet) {
         AudioEffectsSheet(
             settings = settings,
+            isPlaying = isPlaying,
             onToggleEnabled = { appVm.updatePref(EqEnabledKey, it) },
             onSelectPreset = { preset ->
                 appVm.updatePref(EqPresetKey, preset.id)
@@ -639,6 +701,7 @@ private fun AriaRoot(
             },
             onBassBoostChange = { appVm.updatePref(BassBoostKey, it) },
             onVirtualizerChange = { appVm.updatePref(VirtualizerKey, it) },
+            onReverbChange = { appVm.updatePref(ReverbStrengthKey, it) },
             onDismiss = { showEqSheet = false },
         )
     }

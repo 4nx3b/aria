@@ -14,6 +14,14 @@ pub const NUM_EQ_BANDS: usize = 5;
 pub const BAND_FREQS_HZ: [f32; NUM_EQ_BANDS] = [60.0, 230.0, 910.0, 3600.0, 14000.0];
 const MAX_CHANNELS: usize = 2;
 const FFT_SIZE: usize = 256;
+// Classic Freeverb-inspired mutually prime comb/allpass delay lengths (~44.1-48 kHz)
+// Stored in .bss (zero APK size impact, zero heap allocations).
+const COMB0: usize = 1116;
+const COMB1: usize = 1188;
+const COMB2: usize = 1277;
+const COMB3: usize = 1356;
+const AP0: usize = 556;
+const AP1: usize = 441;
 
 /// Lock-free atomic parameters updated from Kotlin UI thread in nanoseconds.
 pub struct SharedDspParams {
@@ -21,6 +29,7 @@ pub struct SharedDspParams {
     pub bands_mb: [AtomicI32; NUM_EQ_BANDS], // millibels (-1500..+1500)
     pub bass_boost: AtomicI32,               // 0..1000
     pub virtualizer: AtomicI32,              // 0..1000
+    pub reverb: AtomicI32,                   // 0..1000 (room warmth wet mix)
     pub norm_gain_mb: AtomicI32,             // -600..+600 millibels
     pub rms_bits: AtomicI32,                 // f32 bits of latest smoothed RMS (0..1)
     pub peak_bits: AtomicI32,                // f32 bits of latest smoothed peak (0..1)
@@ -40,6 +49,7 @@ impl SharedDspParams {
             ],
             bass_boost: AtomicI32::new(0),
             virtualizer: AtomicI32::new(0),
+            reverb: AtomicI32::new(0),
             norm_gain_mb: AtomicI32::new(0),
             rms_bits: AtomicI32::new(0),
             peak_bits: AtomicI32::new(0),
@@ -157,6 +167,96 @@ impl BiquadState {
     }
 }
 
+/// Real-time zero-alloc Schroeder reverb channel (4 damped combs + 2 all-pass).
+struct ReverbChannel {
+    c0: [f32; COMB0],
+    c1: [f32; COMB1],
+    c2: [f32; COMB2],
+    c3: [f32; COMB3],
+    p0: usize,
+    p1: usize,
+    p2: usize,
+    p3: usize,
+    lp0: f32,
+    lp1: f32,
+    lp2: f32,
+    lp3: f32,
+    a0: [f32; AP0],
+    a1: [f32; AP1],
+    ap0: usize,
+    ap1: usize,
+}
+
+impl ReverbChannel {
+    const fn new() -> Self {
+        Self {
+            c0: [0.0; COMB0],
+            c1: [0.0; COMB1],
+            c2: [0.0; COMB2],
+            c3: [0.0; COMB3],
+            p0: 0,
+            p1: 0,
+            p2: 0,
+            p3: 0,
+            lp0: 0.0,
+            lp1: 0.0,
+            lp2: 0.0,
+            lp3: 0.0,
+            a0: [0.0; AP0],
+            a1: [0.0; AP1],
+            ap0: 0,
+            ap1: 0,
+        }
+    }
+
+    fn reset(&mut self) {
+        self.c0.fill(0.0);
+        self.c1.fill(0.0);
+        self.c2.fill(0.0);
+        self.c3.fill(0.0);
+        self.a0.fill(0.0);
+        self.a1.fill(0.0);
+        self.p0 = 0; self.p1 = 0; self.p2 = 0; self.p3 = 0;
+        self.lp0 = 0.0; self.lp1 = 0.0; self.lp2 = 0.0; self.lp3 = 0.0;
+        self.ap0 = 0; self.ap1 = 0;
+    }
+
+    #[inline(always)]
+    fn comb_tick(buf: &mut [f32], pos: &mut usize, lp: &mut f32, input: f32, fb: f32, damp: f32) -> f32 {
+        let out = buf[*pos];
+        let mut store = out * (1.0 - damp) + *lp * damp;
+        if store.abs() < 1e-24 { store = 0.0; }
+        *lp = store;
+        buf[*pos] = input + store * fb;
+        *pos += 1;
+        if *pos >= buf.len() { *pos = 0; }
+        out
+    }
+
+    #[inline(always)]
+    fn allpass_tick(buf: &mut [f32], pos: &mut usize, input: f32) -> f32 {
+        let buf_out = buf[*pos];
+        let out = -input + buf_out;
+        let mut next = input + buf_out * 0.5;
+        if next.abs() < 1e-24 { next = 0.0; }
+        buf[*pos] = next;
+        *pos += 1;
+        if *pos >= buf.len() { *pos = 0; }
+        out
+    }
+
+    #[inline(always)]
+    fn process(&mut self, input: f32) -> f32 {
+        let x = input * 0.16; // Headroom scaling prevents comb buildup
+        let sum = Self::comb_tick(&mut self.c0, &mut self.p0, &mut self.lp0, x, 0.80, 0.28)
+            + Self::comb_tick(&mut self.c1, &mut self.p1, &mut self.lp1, x, 0.81, 0.28)
+            + Self::comb_tick(&mut self.c2, &mut self.p2, &mut self.lp2, x, 0.79, 0.30)
+            + Self::comb_tick(&mut self.c3, &mut self.p3, &mut self.lp3, x, 0.82, 0.26);
+        let ap = Self::allpass_tick(&mut self.a0, &mut self.ap0, sum);
+        Self::allpass_tick(&mut self.a1, &mut self.ap1, ap)
+    }
+}
+
 /// Real-time DSP state owned exclusively by Media3's audio renderer thread.
 pub struct AudioDspEngine {
     sample_rate: f32,
@@ -164,6 +264,9 @@ pub struct AudioDspEngine {
     eq_states: [[BiquadState; NUM_EQ_BANDS]; MAX_CHANNELS],
     bass_coeffs: BiquadCoeffs,
     bass_states: [BiquadState; MAX_CHANNELS],
+    reverb_l: ReverbChannel,
+    reverb_r: ReverbChannel,
+    reverb_wet: f32,
     side_lp_state: f32, // 1st-order LP on side channel to keep sub-bass mono (<180Hz)
     side_width: f32,
     target_norm_gain: f32,
@@ -180,6 +283,9 @@ impl AudioDspEngine {
             eq_states: [[BiquadState::zero(); NUM_EQ_BANDS]; MAX_CHANNELS],
             bass_coeffs: BiquadCoeffs::identity(),
             bass_states: [BiquadState::zero(); MAX_CHANNELS],
+            reverb_l: ReverbChannel::new(),
+            reverb_r: ReverbChannel::new(),
+            reverb_wet: 0.0,
             side_lp_state: 0.0,
             side_width: 1.0,
             target_norm_gain: 1.0,
@@ -192,6 +298,8 @@ impl AudioDspEngine {
     pub fn reset_states(&mut self) {
         self.eq_states = [[BiquadState::zero(); NUM_EQ_BANDS]; MAX_CHANNELS];
         self.bass_states = [BiquadState::zero(); MAX_CHANNELS];
+        self.reverb_l.reset();
+        self.reverb_r.reset();
         self.side_lp_state = 0.0;
         self.fft_ring = [0.0; FFT_SIZE];
         self.fft_pos = 0;
@@ -211,6 +319,7 @@ impl AudioDspEngine {
         self.bass_coeffs = BiquadCoeffs::low_shelf(self.sample_rate, 85.0, bass_db);
         let virt = (params.virtualizer.load(Ordering::Relaxed) as f32 / 1000.0).clamp(0.0, 1.0);
         self.side_width = 1.0 + virt * 0.65;
+        self.reverb_wet = (params.reverb.load(Ordering::Relaxed) as f32 / 1000.0).clamp(0.0, 1.0) * 0.42;
         let norm_db = (params.norm_gain_mb.load(Ordering::Relaxed) as f32 / 100.0).clamp(-6.0, 6.0);
         self.target_norm_gain = 10.0_f32.powf(norm_db / 20.0);
     }
@@ -281,6 +390,17 @@ impl AudioDspEngine {
                         let widened = side_low * 0.65 + side_high * self.side_width;
                         l = mid + widened;
                         r = mid - widened;
+                    }
+                    // Warm zero-allocation stereo Schroeder room reverb
+                    if self.reverb_wet > 0.004 {
+                        let wet = self.reverb_wet;
+                        let dry = 1.0 - wet * 0.25;
+                        let rev_l = self.reverb_l.process(l);
+                        let rev_r = if ch_count == 2 { self.reverb_r.process(r) } else { rev_l };
+                        l = l * dry + rev_l * wet;
+                        if ch_count == 2 {
+                            r = r * dry + rev_r * wet;
+                        }
                     }
                 }
 

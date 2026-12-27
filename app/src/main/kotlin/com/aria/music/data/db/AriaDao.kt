@@ -88,6 +88,17 @@ interface AriaDao {
         touchPlaylist(playlistId, System.currentTimeMillis(), song.thumbnailUrl)
     }
 
+    @Query("UPDATE playlist_songs SET position = :position WHERE playlistId = :playlistId AND songId = :songId")
+    suspend fun updatePlaylistSongPosition(playlistId: String, songId: String, position: Int)
+
+    @Transaction
+    suspend fun updatePlaylistOrder(playlistId: String, orderedSongIds: List<String>) {
+        orderedSongIds.forEachIndexed { idx, songId ->
+            updatePlaylistSongPosition(playlistId, songId, idx)
+        }
+        touchPlaylist(playlistId, System.currentTimeMillis())
+    }
+
     // Albums & Artists
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun saveAlbum(album: SavedAlbumEntity)

@@ -27,6 +27,9 @@ object RustCore {
     )
 
     @JvmStatic
+    private external fun nativeSetReverb(reverb: Int)
+
+    @JvmStatic
     private external fun nativeResetDsp()
 
     @JvmStatic
@@ -70,6 +73,11 @@ object RustCore {
         if (!isAvailable) return
         val five = if (bandLevelsMb.size == 5) bandLevelsMb else IntArray(5) { bandLevelsMb.getOrElse(it) { 0 } }
         nativeSetDspParams(enabled, five, bassBoost, virtualizer, normGainMb)
+    }
+
+    fun setReverb(strength: Int) {
+        if (!isAvailable) return
+        nativeSetReverb(strength.coerceIn(0, 1000))
     }
 
     fun resetDsp() {

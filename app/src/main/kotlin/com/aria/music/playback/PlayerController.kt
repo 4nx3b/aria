@@ -81,6 +81,7 @@ class PlayerController @Inject constructor(
     val sleepTimerRemainingMs: StateFlow<Long?> = stateBus.sleepTimerRemainingMs
     val sleepAfterCurrentTrack: StateFlow<Boolean> = stateBus.sleepAfterCurrentTrack
     val lastError: StateFlow<String?> = stateBus.lastError
+    val infoMessage: StateFlow<String?> = stateBus.infoMessage
     val cachedTrackIds: StateFlow<Set<String>> = stateBus.cachedTrackIds
 
     init {
@@ -294,6 +295,10 @@ class PlayerController @Inject constructor(
 
     fun clearError() {
         stateBus.postError(null)
+    }
+
+    fun clearInfo() {
+        stateBus.postInfo(null)
     }
 
     fun setLoopPointA() {

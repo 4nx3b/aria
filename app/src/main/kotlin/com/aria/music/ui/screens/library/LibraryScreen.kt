@@ -1,7 +1,18 @@
 package com.aria.music.ui.screens.library
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,20 +31,25 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -43,12 +59,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -73,6 +91,7 @@ private enum class LibraryTab(val label: String) {
     PLAYLISTS("Playlists"),
     ALBUMS("Albums"),
     ARTISTS("Artists"),
+    LOCAL("Local"),
     HISTORY("History"),
 }
 
@@ -85,6 +104,8 @@ fun LibraryScreen(
     savedAlbums: List<SavedAlbumEntity>,
     followedArtists: List<FollowedArtistEntity>,
     history: List<PlayEventEntity>,
+    localTracks: List<MediaMetadata>,
+    localScanning: Boolean,
     currentTrackId: String?,
     isPlaying: Boolean,
     cachedIds: Set<String>,
@@ -95,15 +116,60 @@ fun LibraryScreen(
     onOpenAlbum: (String) -> Unit,
     onOpenArtist: (String) -> Unit,
     onCreatePlaylist: (String, String) -> Unit,
+    onScanLocalMusic: () -> Unit,
     onSwipePlayNext: (MediaMetadata) -> Unit,
     onSwipeToggleLike: (MediaMetadata) -> Unit,
     swipeEnabled: Boolean,
     likedIds: Set<String>,
     onTrackMore: (MediaMetadata) -> Unit,
 ) {
-    var activeTab by remember { mutableStateOf(LibraryTab.ALL) }
-    var sortMode by remember { mutableStateOf(LibrarySort.RECENT) }
+    val context = LocalContext.current
+    var activeTab by rememberSaveable { mutableStateOf(LibraryTab.ALL) }
+    var sortMode by rememberSaveable { mutableStateOf(LibrarySort.RECENT) }
     var showCreateDialog by remember { mutableStateOf(false) }
+    var showPermRationale by remember { mutableStateOf(false) }
+    var permPermanentlyDenied by remember { mutableStateOf(false) }
+
+    val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Manifest.permission.READ_MEDIA_AUDIO
+    } else {
+        Manifest.permission.READ_EXTERNAL_STORAGE
+    }
+
+    // 3-state runtime permission flow per android-permissions-security skill
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            permPermanentlyDenied = false
+            onScanLocalMusic()
+        } else {
+            val activity = context as? ComponentActivity
+            permPermanentlyDenied = activity != null &&
+                !ActivityCompat.shouldShowRequestPermissionRationale(activity, audioPermission)
+        }
+    }
+
+    fun requestOrScanLocal() {
+        val granted = ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED
+        val activity = context as? ComponentActivity
+        when {
+            granted -> {
+                permPermanentlyDenied = false
+                onScanLocalMusic()
+            }
+            activity != null && ActivityCompat.shouldShowRequestPermissionRationale(activity, audioPermission) -> {
+                showPermRationale = true
+            }
+            permPermanentlyDenied -> {
+                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.fromParts("package", context.packageName, null)
+                }
+                context.startActivity(intent)
+            }
+            else -> permissionLauncher.launch(audioPermission)
+        }
+    }
 
     val sortedLiked = remember(likedSongs, sortMode) {
         when (sortMode) {
@@ -271,10 +337,14 @@ fun LibraryScreen(
                     }
                 }
                 if (sortedLiked.isEmpty()) {
-                    item { EmptyLibraryHint("Songs you like appear here instantly.") }
+                    item(key = "liked_empty", contentType = "empty") { EmptyLibraryHint("Songs you like appear here instantly.") }
                 } else {
-                    items(sortedLiked, key = { "liked_${it.id}" }) { song ->
-                        val meta = song.toMediaMetadata()
+                    val likedMetas = sortedLiked.map { it.toMediaMetadata() }
+                    itemsIndexed(
+                        items = likedMetas,
+                        key = { _, meta -> "liked_${meta.id}" },
+                        contentType = { _, _ -> "track" },
+                    ) { index, meta ->
                         SwipeableTrackRow(
                             track = meta,
                             isCurrent = meta.id == currentTrackId,
@@ -282,11 +352,11 @@ fun LibraryScreen(
                             isLiked = meta.id in likedIds,
                             isCached = meta.id in cachedIds,
                             swipeEnabled = swipeEnabled,
-                            onClick = { onPlayTracks(sortedLiked.map { it.toMediaMetadata() }, sortedLiked.indexOf(song), false) },
+                            onClick = { onPlayTracks(likedMetas, index, false) },
                             onSwipePlayNext = { onSwipePlayNext(meta) },
                             onSwipeToggleLike = { onSwipeToggleLike(meta) },
                             onMoreClick = { onTrackMore(meta) },
-                            modifier = Modifier.padding(horizontal = 4.dp),
+                            modifier = Modifier.animateItem().padding(horizontal = 4.dp),
                         )
                     }
                 }
@@ -411,6 +481,68 @@ fun LibraryScreen(
                 }
             }
 
+            // Local device audio library (Mornye & Sora inspired)
+            if (activeTab == LibraryTab.LOCAL) {
+                item(key = "local_header", contentType = "header") {
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Device audio files", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    if (localTracks.isEmpty()) "Play local MP3, FLAC, M4A & OGG with Rust DSP"
+                                    else "${localTracks.size} tracks found on device",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (localScanning) {
+                                LoadingIndicator(modifier = Modifier.size(24.dp))
+                            } else {
+                                FilledTonalButton(onClick = { requestOrScanLocal() }, shape = CircleShape) {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(if (localTracks.isEmpty()) "Scan" else "Rescan")
+                                }
+                            }
+                        }
+                    }
+                }
+                if (localTracks.isNotEmpty()) {
+                    itemsIndexed(
+                        items = localTracks,
+                        key = { _, t -> "loc_${t.id}" },
+                        contentType = { _, _ -> "track" },
+                    ) { idx, meta ->
+                        SwipeableTrackRow(
+                            track = meta,
+                            isCurrent = meta.id == currentTrackId,
+                            isPlaying = isPlaying && meta.id == currentTrackId,
+                            isLiked = meta.id in likedIds,
+                            isCached = true,
+                            swipeEnabled = swipeEnabled,
+                            onClick = { onPlayTracks(localTracks, idx, false) },
+                            onSwipePlayNext = { onSwipePlayNext(meta) },
+                            onSwipeToggleLike = { onSwipeToggleLike(meta) },
+                            onMoreClick = { onTrackMore(meta) },
+                            modifier = Modifier.animateItem().padding(horizontal = 4.dp),
+                        )
+                    }
+                } else if (permPermanentlyDenied) {
+                    item(key = "local_denied", contentType = "empty") {
+                        EmptyLibraryHint("Audio permission was denied. Tap Scan above to open App Settings and enable it.")
+                    }
+                }
+            }
+
             // History
             if (activeTab == LibraryTab.HISTORY) {
                 if (history.isEmpty()) {
@@ -480,6 +612,24 @@ fun LibraryScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showCreateDialog = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    if (showPermRationale) {
+        AlertDialog(
+            onDismissRequest = { showPermRationale = false },
+            icon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
+            title = { Text("Access local music?") },
+            text = { Text("Aria needs audio library access to find and play music files stored on your device. No files leave your phone.") },
+            confirmButton = {
+                Button(onClick = {
+                    showPermRationale = false
+                    permissionLauncher.launch(audioPermission)
+                }) { Text("Continue") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPermRationale = false }) { Text("Not now") }
             },
         )
     }

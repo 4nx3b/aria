@@ -155,6 +155,10 @@ data class AriaSettings(
     val eqBandLevels: List<Int> = listOf(0, 0, 0, 0, 0),
     val bassBoostStrength: Int = 0,
     val virtualizerStrength: Int = 0,
+    val reverbStrength: Int = 0,
+    val crossfadeSeconds: Int = 0,
+    val sponsorBlockEnabled: Boolean = true,
+    val spectrumVisualizerEnabled: Boolean = true,
 )
 
 @Immutable

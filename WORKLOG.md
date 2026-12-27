@@ -128,3 +128,28 @@ Applied the newly installed `ui-android-studio` suite (`material-3-expressive-ui
   - Run `52094872239` ✅ **GREEN** — Released **`v1.0.10`** (`Aria-v1.0.10.apk`, 6,578,248 bytes, `versionCode=10`, `versionName=1.0.10`, V2 SHA-256 verified identical: `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`, both 16 KB aligned `libaria_core.so` libs bundled).
 - **CI Status**: Green. Update installs cleanly in-place over `v1.0.8`, `v1.0.6`, and `v1.0.4`.
 - **Release URL**: https://github.com/4nx3b/aria/releases/tag/v1.0.10
+
+---
+
+## Round 5 — Ported Features from Mornye, 4nx3b/ArchiveTune & Sora + Full Skill Audit (2026-12-27)
+
+### Goal
+Survey `mornyeapp/Mornye`, `4nx3b/sora-private`, and `4nx3b/ArchiveTune` (respecting `.NO_AI` on `rukamori/ArchiveTune` `dev` by not copying code from it), port concrete standout features cleanly into Aria, and apply audits from all installed `ui-android-studio` skills (`adaptive`, `edge-to-edge`, `jetpack-compose-performance`, `bitmap-memory-analyzer`, `android-permissions-security`, `android-jni-security`, `anr-audit-and-fix`, `r8-analyzer`, `material-3-expressive-ui`, `ui-ux-pro-max`).
+
+### Changes Implemented
+- **Rust DSP Schroeder Room Reverb** (`rust/aria_core/src/dsp.rs`, `lib.rs`, `RustCore.kt`, `AudioEffectsManager.kt`): 4 damped parallel comb + 2 all-pass filters per channel stored statically in `.bss` (~56 KB, zero heap allocs, denormal flushing, `nativeSetReverb` clamped `0..1000`).
+- **Live Rust FFT Spectrum Visualizer & RMS/Peak VU Meter** (`AudioEffectsSheet.kt`): 16-bar animated spectrum + live RMS/Peak meter with clipping dot using `RustCore.computeSpectrum()` / `getRms()` / `getPeak()`, gated on `isPlaying && motion && !powerSave && RESUMED` (~25 fps, zero GC).
+- **Smooth Crossfade (`0–12s`)** (`MusicService.kt`, `SettingsScreen.kt`): single-decoder click-free ramp near track boundaries with zero extra decoder RAM overhead.
+- **SponsorBlock Auto-Skip** (`SponsorBlockClient.kt`, `MusicService.kt`, `PlaybackStateBus.kt`): fail-silent LRU-cached skip of `music_offtopic`, `intro`, `outro`, `selfpromo`, and `interaction` segments with subtle snackbar notices.
+- **Local Device Audio Library** (`LocalMusicScanner.kt`, `EnumExt.kt`, `MusicService.kt`, `LibraryScreen.kt`, `AndroidManifest.xml`): `MediaStore.Audio.Media` scan on `Dispatchers.IO`, direct `content://` playback through ExoPlayer + Rust DSP, and exact 3-state runtime permission flow (`android-permissions-security` skill: check → rationale dialog → request → App Settings redirect on permanent denial).
+- **Home Screen Music Widget** (`widget/AriaMusicWidget.kt`, `res/layout/widget_aria_player.xml`, `res/drawable/widget_bg.xml`, `res/xml/aria_widget_info.xml`): rounded dark Material card with Prev / Play-Pause / Next wired to `MusicService` foreground intents.
+- **YouTube Music Deep Links** (`MainActivity.kt`): handles `music.youtube.com`, `youtube.com/watch?v=...`, `youtu.be/...`, `playlist?list=...`, and `/browse/...` in both `onCreate` and `onNewIntent`.
+- **Local Playlist Reordering & Descriptions** (`AriaDao.kt`, `DetailScreens.kt`): persisted `updatePlaylistOrder` transaction + Move Up/Down buttons in Original sort mode + playlist description display.
+- **Storage Usage Breakdown** (`AriaAppStateViewModel.kt`, `SettingsScreen.kt`): proportional tonal bar splitting Audio cache vs Artwork cache + total MB.
+- **Skill Audit Upgrades**:
+  - `bitmap-memory-analyzer`: added `ProcessLifecycleOwner` `ON_STOP` observer in `AriaApp.kt` (defeating foreground-service `TRIM_MEMORY_UI_HIDDEN` suppression).
+  - `edge-to-edge`: set `window.isNavigationBarContrastEnforced = false` on API 29+ in `MainActivity.kt`, plus `imePadding()` on `SearchScreen.kt` and `SettingsScreen.kt`.
+  - `jetpack-compose-performance`: replaced `O(N²)` `sortedLiked.indexOf(song)` with `itemsIndexed`, added `contentType` & `animateItem()` in `LibraryScreen.kt`, `rememberSaveable` for Library tab/sort.
+
+### Commits & CI History
+- Pending push and GitHub Actions verification.

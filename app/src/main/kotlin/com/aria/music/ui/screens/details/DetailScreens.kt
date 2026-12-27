@@ -35,6 +35,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Close
@@ -496,6 +498,7 @@ fun LocalPlaylistDetailScreen(
     onSwipePlayNext: (MediaMetadata) -> Unit,
     onSwipeToggleLike: (MediaMetadata) -> Unit,
     onRenamePlaylist: (name: String, description: String) -> Unit,
+    onReorderTracks: (List<String>) -> Unit,
     onRemoveTrack: (songId: String) -> Unit,
     onDeletePlaylist: () -> Unit,
     onTrackMore: (MediaMetadata) -> Unit,
@@ -514,7 +517,10 @@ fun LocalPlaylistDetailScreen(
     val visibleTracks = remember(allTracks, sort, query) {
         filterAndSortTracks(allTracks, query, sort)
     }
-    val summary = "${formatTrackSummary(allTracks)} · Local playlist"
+    val summary = buildString {
+        append("${formatTrackSummary(allTracks)} · Local playlist")
+        playlist?.description?.takeIf { it.isNotBlank() }?.let { append("\n$it") }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -563,6 +569,7 @@ fun LocalPlaylistDetailScreen(
                 )
             }
         } else {
+            val canReorder = sort == PlaylistSort.DEFAULT && query.isBlank() && visibleTracks.size > 1
             itemsIndexed(
                 items = visibleTracks,
                 key = { i, t -> "${t.id}_$i" },
@@ -585,7 +592,37 @@ fun LocalPlaylistDetailScreen(
                         onMoreClick = { onTrackMore(track) },
                         modifier = Modifier.weight(1f),
                     )
-                    IconButton(onClick = { onRemoveTrack(track.id) }, modifier = Modifier.size(36.dp)) {
+                    if (canReorder) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            IconButton(
+                                onClick = {
+                                    val ids = allTracks.map { it.id }.toMutableList()
+                                    if (idx > 0) {
+                                        val tmp = ids[idx - 1]; ids[idx - 1] = ids[idx]; ids[idx] = tmp
+                                        onReorderTracks(ids)
+                                    }
+                                },
+                                enabled = idx > 0,
+                                modifier = Modifier.size(28.dp),
+                            ) {
+                                Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move up", modifier = Modifier.size(14.dp))
+                            }
+                            IconButton(
+                                onClick = {
+                                    val ids = allTracks.map { it.id }.toMutableList()
+                                    if (idx < ids.lastIndex) {
+                                        val tmp = ids[idx + 1]; ids[idx + 1] = ids[idx]; ids[idx] = tmp
+                                        onReorderTracks(ids)
+                                    }
+                                },
+                                enabled = idx < allTracks.lastIndex,
+                                modifier = Modifier.size(28.dp),
+                            ) {
+                                Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move down", modifier = Modifier.size(14.dp))
+                            }
+                        }
+                    }
+                    IconButton(onClick = { onRemoveTrack(track.id) }, modifier = Modifier.size(34.dp)) {
                         Icon(Icons.Rounded.Close, contentDescription = "Remove from playlist", tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f), modifier = Modifier.size(16.dp))
                     }
                 }
@@ -717,7 +754,7 @@ private fun PlaylistHeroAndControls(
             overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.height(4.dp))
-        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
 
         AnimatedVisibility(visible = loadingMore, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
             Surface(
@@ -988,7 +1025,7 @@ private fun DetailHeroHeader(
             overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.height(4.dp))
-        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(onClick = onPlay, shape = CircleShape, modifier = Modifier.height(46.dp)) {

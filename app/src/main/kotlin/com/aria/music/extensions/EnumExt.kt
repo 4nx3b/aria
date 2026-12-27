@@ -50,10 +50,12 @@ fun MediaMetadata.toMediaItem(): MediaItem {
         putString("albumTitle", album?.title)
         putInt("durationSec", duration)
         putBoolean("explicit", explicit)
+        if (!localUri.isNullOrBlank()) putString("localUri", localUri)
     }
+    val targetUri = (localUri?.takeIf { it.isNotBlank() } ?: id).toUri()
     return MediaItem.Builder()
         .setMediaId(id)
-        .setUri(id.toUri()) // Resolved dynamically by ResolvingDataSource via YTPlayerUtils
+        .setUri(targetUri) // Local content:// plays directly; YouTube IDs resolve via YTPlayerUtils
         .setCustomCacheKey(id)
         .setMediaMetadata(
             Media3Metadata.Builder()
@@ -84,5 +86,6 @@ fun MediaItem.toAriaMetadata(): MediaMetadata {
             MediaMetadata.Album(id = id, title = extras.getString("albumTitle").orEmpty())
         },
         explicit = extras?.getBoolean("explicit") ?: false,
+        localUri = extras?.getString("localUri"),
     )
 }

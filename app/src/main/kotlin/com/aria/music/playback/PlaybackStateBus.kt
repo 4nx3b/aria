@@ -30,6 +30,9 @@ class PlaybackStateBus @Inject constructor() {
     private val _lastError = MutableStateFlow<String?>(null)
     val lastError: StateFlow<String?> = _lastError.asStateFlow()
 
+    private val _infoMessage = MutableStateFlow<String?>(null)
+    val infoMessage: StateFlow<String?> = _infoMessage.asStateFlow()
+
     private val _cachedTrackIds = MutableStateFlow<Set<String>>(emptySet())
     val cachedTrackIds: StateFlow<Set<String>> = _cachedTrackIds.asStateFlow()
 
@@ -54,6 +57,10 @@ class PlaybackStateBus @Inject constructor() {
 
     fun postError(message: String?) {
         _lastError.value = message
+    }
+
+    fun postInfo(message: String?) {
+        _infoMessage.value = message
     }
 
     fun updateCachedIds(ids: Set<String>) {

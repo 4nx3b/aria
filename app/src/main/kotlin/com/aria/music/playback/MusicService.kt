@@ -77,6 +77,7 @@ class MusicService : MediaLibraryService() {
     @Inject lateinit var dao: AriaDao
     @Inject lateinit var effectsManager: AudioEffectsManager
     @Inject lateinit var stateBus: PlaybackStateBus
+    @Inject lateinit var sponsorBlockClient: SponsorBlockClient
 
     private lateinit var player: ExoPlayer
     private var mediaSession: MediaLibrarySession? = null
@@ -95,6 +96,9 @@ class MusicService : MediaLibraryService() {
     private var activeListenStartElapsed = 0L
     private var activeListenMeta: MediaMetadata? = null
     private var sleepJob: Job? = null
+    private var automationJob: Job? = null
+    private var sponsorSegments: List<SponsorSegment> = emptyList()
+    private val skippedSegments = mutableSetOf<String>()
     private var radioLoading = false
 
     private data class CachedStream(
@@ -125,6 +129,11 @@ class MusicService : MediaLibraryService() {
 
         val resolvingFactory = ResolvingDataSource.Factory(cacheFactory) { dataSpec ->
             val mediaId = dataSpec.key ?: dataSpec.uri.toString()
+            val scheme = dataSpec.uri.scheme
+            if (scheme == "content" || scheme == "file" || mediaId.startsWith("local_media_")) {
+                // Local device audio plays straight through ExoPlayer + Rust DSP with zero network lookup
+                return@Factory dataSpec
+            }
             if (isResolvedUrlCacheKey(mediaId)) {
                 return@Factory dataSpec
             }
@@ -253,6 +262,69 @@ class MusicService : MediaLibraryService() {
                 restoreQueue()
             }
         }
+        startPlaybackAutomation()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_WIDGET_PLAY_PAUSE -> if (::player.isInitialized) {
+                if (player.isPlaying) player.pause() else {
+                    if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) player.prepare()
+                    player.play()
+                }
+            }
+            ACTION_WIDGET_NEXT -> if (::player.isInitialized && player.hasNextMediaItem()) {
+                player.seekToNextMediaItem(); player.play()
+            }
+            ACTION_WIDGET_PREV -> if (::player.isInitialized) {
+                if (player.currentPosition > 3_500L) player.seekTo(0L)
+                else if (player.hasPreviousMediaItem()) player.seekToPreviousMediaItem()
+                player.play()
+            }
+        }
+        return super.onStartCommand(intent, flags, startId)
+    }
+
+    private fun startPlaybackAutomation() {
+        automationJob?.cancel()
+        automationJob = serviceScope.launch {
+            while (true) {
+                if (::player.isInitialized && player.isPlaying) {
+                    val pos = player.currentPosition.coerceAtLeast(0L)
+                    val dur = player.duration
+                    // SponsorBlock auto-skip (ArchiveTune feature)
+                    if (currentSettings.sponsorBlockEnabled && sponsorSegments.isNotEmpty()) {
+                        val hit = sponsorSegments.firstOrNull { seg ->
+                            val key = "${player.currentMediaItem?.mediaId}_${seg.startMs}"
+                            key !in skippedSegments && pos >= seg.startMs && pos < seg.endMs - 400L
+                        }
+                        if (hit != null) {
+                            skippedSegments.add("${player.currentMediaItem?.mediaId}_${hit.startMs}")
+                            player.seekTo(hit.endMs)
+                            stateBus.postInfo("Skipped ${hit.label}")
+                        }
+                    }
+                    // Smooth single-decoder crossfade ramp (Mornye/Sora inspired)
+                    val cfSec = currentSettings.crossfadeSeconds
+                    if (cfSec > 0 && dur > (cfSec * 2_000L) && player.hasNextMediaItem()) {
+                        val cfMs = cfSec * 1_000L
+                        val remaining = dur - pos
+                        val fadeInMs = cfMs.coerceAtMost(3_500L)
+                        val vol = when {
+                            remaining in 0L..cfMs -> (remaining.toFloat() / cfMs.toFloat()).coerceIn(0.05f, 1f)
+                            pos < fadeInMs -> (0.20f + 0.80f * (pos.toFloat() / fadeInMs.toFloat())).coerceIn(0.20f, 1f)
+                            else -> 1f
+                        }
+                        if (kotlin.math.abs(player.volume - vol) > 0.02f) player.volume = vol
+                    } else if (player.volume < 0.99f) {
+                        player.volume = 1f
+                    }
+                    delay(200L)
+                } else {
+                    delay(600L)
+                }
+            }
+        }
     }
 
     private fun buildStreamStats(videoId: String, data: YTPlayerUtils.PlaybackData): StreamStats {
@@ -304,10 +376,33 @@ class MusicService : MediaLibraryService() {
             // Persist queue
             persistQueue()
 
-            // Autoplay radio when near end of queue
+            // Refresh SponsorBlock segments for YouTube tracks
+            sponsorSegments = emptyList()
+            skippedSegments.clear()
+            if (currentSettings.sponsorBlockEnabled && mediaItem != null && !mediaItem.mediaId.startsWith("local_media_")) {
+                val vid = mediaItem.mediaId
+                serviceScope.launch(Dispatchers.IO) {
+                    val segs = sponsorBlockClient.getSegments(vid)
+                    withContext(Dispatchers.Main.immediate) {
+                        if (::player.isInitialized && player.currentMediaItem?.mediaId == vid) {
+                            sponsorSegments = segs
+                        }
+                    }
+                }
+            }
+
+            // Update Android Home Screen Widget
+            com.aria.music.widget.AriaMusicWidget.updateAll(
+                context = this@MusicService,
+                title = meta?.title ?: "Aria",
+                artist = meta?.artistText ?: "Tap to play",
+                isPlaying = player.isPlaying,
+            )
+
+            // Autoplay radio when near end of queue (skip for local device tracks)
             if (currentSettings.autoPlayRadio && player.mediaItemCount > 0 &&
                 player.currentMediaItemIndex >= player.mediaItemCount - 2 &&
-                mediaItem != null
+                mediaItem != null && !mediaItem.mediaId.startsWith("local_media_")
             ) {
                 loadRadioRecommendations(mediaItem.mediaId)
             }
@@ -315,9 +410,16 @@ class MusicService : MediaLibraryService() {
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             val now = SystemClock.elapsedRealtime()
+            val curMeta = player.currentMediaItem?.toAriaMetadata()
+            com.aria.music.widget.AriaMusicWidget.updateAll(
+                context = this@MusicService,
+                title = curMeta?.title ?: "Aria",
+                artist = curMeta?.artistText ?: "Tap to play",
+                isPlaying = isPlaying,
+            )
             if (isPlaying) {
                 if (activeListenMeta == null) {
-                    activeListenMeta = player.currentMediaItem?.toAriaMetadata()
+                    activeListenMeta = curMeta
                 }
                 if (activeListenStartElapsed == 0L) activeListenStartElapsed = now
             } else {
@@ -325,7 +427,7 @@ class MusicService : MediaLibraryService() {
             }
             playReporter.onPlayingChanged(
                 isPlaying = isPlaying,
-                metadata = player.currentMediaItem?.toAriaMetadata(),
+                metadata = curMeta,
                 durationMs = player.duration.coerceAtLeast(0L),
             )
             persistQueue()
@@ -526,6 +628,7 @@ class MusicService : MediaLibraryService() {
         playReporter.onSongStop()
         persistQueue()
         cancelSleepTimer()
+        automationJob?.cancel()
         effectsManager.release()
         serviceScope.cancel()
         mediaSession?.run {
@@ -541,6 +644,9 @@ class MusicService : MediaLibraryService() {
         const val CMD_SET_SLEEP_TIMER = "com.aria.music.SET_SLEEP_TIMER"
         const val CMD_CANCEL_SLEEP_TIMER = "com.aria.music.CANCEL_SLEEP_TIMER"
         const val CMD_SLEEP_END_OF_TRACK = "com.aria.music.SLEEP_END_OF_TRACK"
+        const val ACTION_WIDGET_PLAY_PAUSE = "com.aria.music.WIDGET_PLAY_PAUSE"
+        const val ACTION_WIDGET_NEXT = "com.aria.music.WIDGET_NEXT"
+        const val ACTION_WIDGET_PREV = "com.aria.music.WIDGET_PREV"
     }
 }
 

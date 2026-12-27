@@ -9,6 +9,9 @@ import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
 import android.os.Build
 import androidx.core.content.getSystemService
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -68,6 +71,21 @@ class AriaApp : Application(), SingletonImageLoader.Factory {
                     DataSaver.enabled = dataSaver
                 }
         }
+        // Per Android bitmap-memory-analyzer guidance: because MusicService is a foreground
+        // service, Android suppresses TRIM_MEMORY_UI_HIDDEN while music plays in background.
+        // Observing ProcessLifecycleOwner ON_STOP guarantees timely memory eviction.
+        ProcessLifecycleOwner.get().lifecycle.addObserver(
+            object : DefaultLifecycleObserver {
+                override fun onStop(owner: LifecycleOwner) {
+                    YTPlayerUtils.trimMemory()
+                    PlaybackLogManager.trimMemory()
+                    appScope.launch { YTPlayerUtils.releaseWebViews() }
+                    runCatching {
+                        SingletonImageLoader.get(this@AriaApp).memoryCache?.trimToSize(0L)
+                    }
+                }
+            },
+        )
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -75,6 +76,7 @@ import com.aria.music.constants.AudioNormalizationKey
 import com.aria.music.constants.AudioQuality
 import com.aria.music.constants.AudioQualityKey
 import com.aria.music.constants.AutoPlayRadioKey
+import com.aria.music.constants.CrossfadeSecondsKey
 import com.aria.music.constants.DataSaverKey
 import com.aria.music.constants.DynamicColorKey
 import com.aria.music.constants.ExpressiveMotionKey
@@ -89,6 +91,8 @@ import com.aria.music.constants.ReportPlaysToYouTubeKey
 import com.aria.music.constants.SeedColorKey
 import com.aria.music.constants.SkipSilenceKey
 import com.aria.music.constants.SofterLightKey
+import com.aria.music.constants.SpectrumVisualizerKey
+import com.aria.music.constants.SponsorBlockEnabledKey
 import com.aria.music.constants.StreamBackend
 import com.aria.music.constants.StreamBackendKey
 import com.aria.music.constants.SwipeActionsEnabledKey
@@ -107,6 +111,8 @@ fun SettingsScreen(
     settings: AriaSettings,
     account: AccountProfile,
     cacheUsageBytes: Long,
+    audioCacheBytes: Long,
+    imageCacheBytes: Long,
     playbackLogs: List<PlaybackLogEntry>,
     bottomPadding: PaddingValues,
     onBack: () -> Unit,
@@ -139,7 +145,8 @@ fun SettingsScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.statusBars),
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .imePadding(),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
@@ -379,11 +386,11 @@ fun SettingsScreen(
         }
 
         // PLAYBACK
-        if (matches("playback", "audio", "quality", "stream", "backend", "innertubex", "data saver", "normalization", "silence", "radio", "report")) {
-            item { GroupHeader("Playback & Streaming (Mochy Engine)") }
+        if (matches("playback", "audio", "quality", "stream", "backend", "innertubex", "data saver", "normalization", "silence", "radio", "report", "crossfade", "sponsorblock", "skip", "visualizer", "fft", "spectrum", "reverb")) {
+            item { GroupHeader("Playback & Streaming (Mochy + Rust DSP)") }
             item {
                 Surface(
-                    shape = groupedItemShape(0, 7),
+                    shape = groupedItemShape(0, 10),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -406,7 +413,7 @@ fun SettingsScreen(
             }
             item {
                 Surface(
-                    shape = groupedItemShape(1, 7),
+                    shape = groupedItemShape(1, 10),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -430,11 +437,33 @@ fun SettingsScreen(
                     }
                 }
             }
-            item { SettingsSwitchRow("Data saver on metered networks", "Prefer lower-bitrate Opus streams on cellular", settings.dataSaver, 2, 7) { setPref(DataSaverKey, it) } }
-            item { SettingsSwitchRow("Audio normalization", "Balance loudness across songs using loudnessDb", settings.audioNormalization, 3, 7) { setPref(AudioNormalizationKey, it) } }
-            item { SettingsSwitchRow("Skip silence", "Automatically trim quiet gaps", settings.skipSilence, 4, 7) { setPref(SkipSilenceKey, it) } }
-            item { SettingsSwitchRow("Autoplay radio", "Keep playing similar songs when queue ends", settings.autoPlayRadio, 5, 7) { setPref(AutoPlayRadioKey, it) } }
-            item { SettingsSwitchRow("Report plays to YouTube", "Sync watch history when signed in", settings.reportPlaysToYouTube, 6, 7) { setPref(ReportPlaysToYouTubeKey, it) } }
+            item {
+                Surface(
+                    shape = groupedItemShape(2, 10),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Text(
+                            if (settings.crossfadeSeconds == 0) "Crossfade: Off" else "Crossfade: ${settings.crossfadeSeconds}s",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Slider(
+                            value = settings.crossfadeSeconds.toFloat(),
+                            onValueChange = { setPref(CrossfadeSecondsKey, it.toInt()) },
+                            valueRange = 0f..12f,
+                            steps = 11,
+                        )
+                    }
+                }
+            }
+            item { SettingsSwitchRow("SponsorBlock auto-skip", "Skip non-music intros, outros & breaks in videos", settings.sponsorBlockEnabled, 3, 10) { setPref(SponsorBlockEnabledKey, it) } }
+            item { SettingsSwitchRow("Rust FFT spectrum visualizer", "Show live audio bars inside Equalizer & FX", settings.spectrumVisualizerEnabled, 4, 10) { setPref(SpectrumVisualizerKey, it) } }
+            item { SettingsSwitchRow("Data saver on metered networks", "Prefer lower-bitrate Opus streams on cellular", settings.dataSaver, 5, 10) { setPref(DataSaverKey, it) } }
+            item { SettingsSwitchRow("Audio normalization", "Balance loudness across songs using loudnessDb", settings.audioNormalization, 6, 10) { setPref(AudioNormalizationKey, it) } }
+            item { SettingsSwitchRow("Skip silence", "Automatically trim quiet gaps", settings.skipSilence, 7, 10) { setPref(SkipSilenceKey, it) } }
+            item { SettingsSwitchRow("Autoplay radio", "Keep playing similar songs when queue ends", settings.autoPlayRadio, 8, 10) { setPref(AutoPlayRadioKey, it) } }
+            item { SettingsSwitchRow("Report plays to YouTube", "Sync watch history when signed in", settings.reportPlaysToYouTube, 9, 10) { setPref(ReportPlaysToYouTubeKey, it) } }
         }
 
         // LYRICS
@@ -488,15 +517,41 @@ fun SettingsScreen(
         // BACKUP, STORAGE & DIAGNOSTICS
         if (matches("backup", "restore", "export", "import", "json", "storage", "cache", "history", "log", "diagnostics")) {
             item { GroupHeader("Backup, Storage & Diagnostics") }
-            item { SettingsActionRow("Export library backup", "Save likes, playlists, albums & pins as JSON", 0, 6, Icons.Rounded.Upload, onExportBackup) }
-            item { SettingsActionRow("Restore library backup", "Import an Aria JSON backup file", 1, 6, Icons.Rounded.Download, onImportBackup) }
             item {
-                val mb = String.format("%.1f MB", cacheUsageBytes / (1024.0 * 1024.0))
-                SettingsActionRow("Clear audio cache", "Currently using $mb total (audio + art)", 2, 6, Icons.Rounded.Storage, onClearMediaCache)
+                val total = cacheUsageBytes.coerceAtLeast(1L)
+                val audioFrac = (audioCacheBytes.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                val imgFrac = (imageCacheBytes.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                Surface(
+                    shape = groupedItemShape(0, 7),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Storage usage", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(String.format("%.1f MB", cacheUsageBytes / (1024.0 * 1024.0)), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                        ) {
+                            if (audioFrac > 0.01f) Box(Modifier.weight(audioFrac).fillMaxSize().background(MaterialTheme.colorScheme.primary))
+                            if (imgFrac > 0.01f) Box(Modifier.weight(imgFrac).fillMaxSize().background(MaterialTheme.colorScheme.tertiary))
+                            val rem = (1f - audioFrac - imgFrac).coerceAtLeast(0.01f)
+                            if (rem > 0.02f) Box(Modifier.weight(rem).fillMaxSize())
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(String.format("Audio %.1f MB", audioCacheBytes / (1024.0 * 1024.0)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(String.format("Artwork %.1f MB", imageCacheBytes / (1024.0 * 1024.0)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
             }
-            item { SettingsActionRow("Clear artwork cache", "Remove cached album covers", 3, 6, Icons.Rounded.DeleteSweep, onClearImageCache) }
-            item { SettingsActionRow("Clear listening history", "Reset Room stats & Rewind data", 4, 6, Icons.Rounded.DeleteSweep, onClearHistory) }
-            item { SettingsActionRow("Playback diagnostics log", "${playbackLogs.size} events captured", 5, 6, Icons.Rounded.BugReport) { showLogsDialog = true } }
+            item { SettingsActionRow("Export library backup", "Save likes, playlists, albums & pins as JSON", 1, 7, Icons.Rounded.Upload, onExportBackup) }
+            item { SettingsActionRow("Restore library backup", "Import an Aria JSON backup file", 2, 7, Icons.Rounded.Download, onImportBackup) }
+            item { SettingsActionRow("Clear audio cache", "Remove cached offline streams", 3, 7, Icons.Rounded.Storage, onClearMediaCache) }
+            item { SettingsActionRow("Clear artwork cache", "Remove cached album covers", 4, 7, Icons.Rounded.DeleteSweep, onClearImageCache) }
+            item { SettingsActionRow("Clear listening history", "Reset Room stats & Rewind data", 5, 7, Icons.Rounded.DeleteSweep, onClearHistory) }
+            item { SettingsActionRow("Playback diagnostics log", "${playbackLogs.size} events captured", 6, 7, Icons.Rounded.BugReport) { showLogsDialog = true } }
         }
 
         // ABOUT

@@ -63,7 +63,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import com.aria.music.appicon.AppIconManager
+import com.aria.music.appicon.AriaAppIcon
+import com.aria.music.diagnostics.AriaCrashHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,6 +85,7 @@ import com.aria.music.constants.AutoMixMode
 import com.aria.music.constants.AutoMixModeKey
 import com.aria.music.constants.AutoPlayRadioKey
 import com.aria.music.constants.BitPerfectModeKey
+import com.aria.music.constants.CanvasMotionEnabledKey
 import com.aria.music.constants.CrossfadeSecondsKey
 import com.aria.music.constants.CrossfeedPreset
 import com.aria.music.constants.CrossfeedPresetKey
@@ -90,6 +95,7 @@ import com.aria.music.constants.DeezerArlKey
 import com.aria.music.constants.DynamicColorKey
 import com.aria.music.constants.ExpressiveMotionKey
 import com.aria.music.constants.FloatingBlurKey
+import com.aria.music.constants.ForceTabletLayoutKey
 import com.aria.music.constants.LyricsFontScaleKey
 import com.aria.music.constants.LyricsKeepScreenOnKey
 import com.aria.music.constants.LyricsProviderId
@@ -104,6 +110,10 @@ import com.aria.music.constants.PaxSenixApiKeyKey
 import com.aria.music.constants.PaxSenixEndpointKey
 import com.aria.music.constants.PlayerBackdropStyle
 import com.aria.music.constants.PlayerBackdropStyleKey
+import com.aria.music.constants.PlayerDoubleTapActionKey
+import com.aria.music.constants.PlayerGestureAction
+import com.aria.music.constants.PlayerStyle
+import com.aria.music.constants.PlayerStyleKey
 import com.aria.music.constants.ReportPlaysToYouTubeKey
 import com.aria.music.constants.SeedColorKey
 import com.aria.music.constants.SkipSilenceKey
@@ -115,6 +125,7 @@ import com.aria.music.constants.StreamBackendKey
 import com.aria.music.constants.SwipeActionsEnabledKey
 import com.aria.music.constants.ThemeMode
 import com.aria.music.constants.ThemeModeKey
+import com.aria.music.constants.UiScaleKey
 import com.aria.music.models.AccountProfile
 import com.aria.music.models.AriaSettings
 import com.aria.music.models.CuratedSeedPalette
@@ -149,8 +160,11 @@ fun SettingsScreen(
     onClearImageCache: () -> Unit,
     onClearHistory: () -> Unit,
     onClearLogs: () -> Unit,
+    onExportDiagnostics: (String) -> Unit = {},
     onReplayOnboarding: () -> Unit = {},
 ) {
+    val context = LocalContext.current
+    var activeIcon by remember { mutableStateOf(AppIconManager.getCurrentIcon(context)) }
     @Suppress("UNCHECKED_CAST")
     fun <T : Any> setPref(key: androidx.datastore.preferences.core.Preferences.Key<T>, value: T) {
         onUpdatePref(key as androidx.datastore.preferences.core.Preferences.Key<Any>, value)
@@ -406,7 +420,100 @@ fun SettingsScreen(
             item { SettingsSwitchRow("Artwork player theme", "Tint Now Playing to match album cover", settings.artworkPlayerTheme, 7, 11) { setPref(ArtworkPlayerThemeKey, it) } }
             item { SettingsSwitchRow("Frosted floating chrome", "Translucent floating bar & mini player", settings.floatingBlur, 8, 11) { setPref(FloatingBlurKey, it) } }
             item { SettingsSwitchRow("Expressive motion & springs", "Wavy seek bar, button squish, morphing shapes", settings.expressiveMotion, 9, 11) { setPref(ExpressiveMotionKey, it) } }
-            item { SettingsSwitchRow("Swipe track actions", "Swipe right for Play Next, left to Like", settings.swipeActionsEnabled, 10, 11) { setPref(SwipeActionsEnabledKey, it) } }
+            item { SettingsSwitchRow("Swipe track actions", "Swipe right for Play Next, left to Like", settings.swipeActionsEnabled, 10, 16) { setPref(SwipeActionsEnabledKey, it) } }
+            item {
+                Surface(
+                    shape = groupedItemShape(11, 16),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Now Playing artwork style", style = MaterialTheme.typography.titleSmall)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(PlayerStyle.entries) { style ->
+                                val selected = settings.playerStyle == style
+                                Surface(
+                                    shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
+                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    onClick = { setPref(PlayerStyleKey, style.name) },
+                                ) {
+                                    Text(style.label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            item { SettingsSwitchRow("Canvas motion artwork", "Gentle looping GPU Ken Burns drift while playing", settings.canvasMotionEnabled, 12, 16) { setPref(CanvasMotionEnabledKey, it) } }
+            item {
+                Surface(
+                    shape = groupedItemShape(13, 16),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Double-tap artwork gesture", style = MaterialTheme.typography.titleSmall)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(PlayerGestureAction.entries) { act ->
+                                val selected = settings.playerDoubleTapAction == act
+                                Surface(
+                                    shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
+                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    onClick = { setPref(PlayerDoubleTapActionKey, act.name) },
+                                ) {
+                                    Text(act.label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                Surface(
+                    shape = groupedItemShape(14, 16),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Interface scale (${String.format("%.2fx", settings.uiScale)})", style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"))
+                        Slider(
+                            value = settings.uiScale,
+                            onValueChange = { setPref(UiScaleKey, it) },
+                            valueRange = 0.85f..1.25f,
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                            Text("Force two-pane player layout", style = MaterialTheme.typography.bodyMedium)
+                            Switch(checked = settings.forceTabletLayout, onCheckedChange = { setPref(ForceTabletLayoutKey, it) })
+                        }
+                    }
+                }
+            }
+            item {
+                Surface(
+                    shape = groupedItemShape(15, 16),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("App icon style", style = MaterialTheme.typography.titleSmall)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(AriaAppIcon.entries) { icon ->
+                                val selected = activeIcon == icon
+                                Surface(
+                                    shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
+                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    onClick = {
+                                        activeIcon = icon
+                                        AppIconManager.applyIcon(context, icon)
+                                    },
+                                ) {
+                                    Text(icon.label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // PLAYBACK
@@ -664,8 +771,19 @@ fun SettingsScreen(
             item { SettingsActionRow("Restore library backup", "Import an Aria JSON backup file", 2, 7, Icons.Rounded.Download, onImportBackup) }
             item { SettingsActionRow("Clear audio cache", "Remove cached offline streams", 3, 7, Icons.Rounded.Storage, onClearMediaCache) }
             item { SettingsActionRow("Clear artwork cache", "Remove cached album covers", 4, 7, Icons.Rounded.DeleteSweep, onClearImageCache) }
-            item { SettingsActionRow("Clear listening history", "Reset Room stats & Rewind data", 5, 7, Icons.Rounded.DeleteSweep, onClearHistory) }
-            item { SettingsActionRow("Playback diagnostics log", "${playbackLogs.size} events captured", 6, 7, Icons.Rounded.BugReport) { showLogsDialog = true } }
+            item { SettingsActionRow("Clear listening history", "Reset Room stats & Rewind data", 5, 8, Icons.Rounded.DeleteSweep, onClearHistory) }
+            item { SettingsActionRow("Playback diagnostics log", "${playbackLogs.size} events captured", 6, 8, Icons.Rounded.BugReport) { showLogsDialog = true } }
+            item {
+                SettingsActionRow(
+                    title = "Export crash & diagnostics bundle",
+                    subtitle = if (AriaCrashHandler.readLatestCrash(context) != null) "Crash report available · Tap to export" else "System info + recent playback logs",
+                    index = 7,
+                    count = 8,
+                    icon = Icons.Rounded.Upload,
+                ) {
+                    onExportDiagnostics(AriaCrashHandler.buildDiagnosticsBundle(context))
+                }
+            }
         }
 
         // ABOUT

@@ -487,8 +487,14 @@ class MusicService : MediaLibraryService() {
                 }
             }
 
-            // Update Android Home Screen Widget
+            // Update Android Home Screen Widgets
             com.aria.music.widget.AriaMusicWidget.updateAll(
+                context = this@MusicService,
+                title = meta?.title ?: "Aria",
+                artist = meta?.artistText ?: "Tap to play",
+                isPlaying = player.isPlaying,
+            )
+            com.aria.music.widget.AriaWideWidget.updateAll(
                 context = this@MusicService,
                 title = meta?.title ?: "Aria",
                 artist = meta?.artistText ?: "Tap to play",
@@ -508,6 +514,12 @@ class MusicService : MediaLibraryService() {
             val now = SystemClock.elapsedRealtime()
             val curMeta = player.currentMediaItem?.toAriaMetadata()
             com.aria.music.widget.AriaMusicWidget.updateAll(
+                context = this@MusicService,
+                title = curMeta?.title ?: "Aria",
+                artist = curMeta?.artistText ?: "Tap to play",
+                isPlaying = isPlaying,
+            )
+            com.aria.music.widget.AriaWideWidget.updateAll(
                 context = this@MusicService,
                 title = curMeta?.title ?: "Aria",
                 artist = curMeta?.artistText ?: "Tap to play",

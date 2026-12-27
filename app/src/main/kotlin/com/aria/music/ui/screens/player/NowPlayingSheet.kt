@@ -140,6 +140,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.media3.common.Player
 import com.aria.music.constants.PlayerBackdropStyle
+import com.aria.music.constants.PlayerGestureAction
+import com.aria.music.constants.PlayerStyle
 import com.aria.music.extensions.formatDuration
 import com.aria.music.lyrics.LyricsTransliterator
 import com.aria.music.lyrics.LyricsTranslator
@@ -249,6 +251,7 @@ fun NowPlayingScreen(
     var showSpeedSheet by remember { mutableStateOf(false) }
     var showOffsetDialog by remember { mutableStateOf(false) }
     var showManualLyricsDialog by remember { mutableStateOf(false) }
+    var showAod by remember { mutableStateOf(false) }
     var selectingLyricsForShare by remember { mutableStateOf(false) }
     val selectedLyricLines = remember { mutableStateListOf<String>() }
     var showShareLyricCard by remember { mutableStateOf(false) }
@@ -271,20 +274,12 @@ fun NowPlayingScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        when (settings.playerBackdropStyle) {
-            PlayerBackdropStyle.DYNAMIC_MESH -> DynamicMeshBackdrop(colors = artworkColors, playing = playing)
-            PlayerBackdropStyle.BLURRED_COVER -> BlurredCoverBackdrop(thumbnailUrl = track.thumbnailUrl, fallback = artworkColors)
-            PlayerBackdropStyle.OLED_BLACK -> Box(Modifier.fillMaxSize().background(Color.Black))
-            PlayerBackdropStyle.AMBIENT_GRADIENT -> Box(
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(
-                        0.0f to artworkColors.midBackground,
-                        0.46f to artworkColors.deepBackground,
-                        1.0f to Color(0xFF07070A),
-                    ),
-                ),
-            )
-        }
+        PlayerBackdropLayer(
+            style = settings.playerBackdropStyle,
+            artworkColors = artworkColors,
+            thumbnailUrl = track.thumbnailUrl,
+            playing = playing,
+        )
 
         Column(
             modifier = Modifier
@@ -362,7 +357,19 @@ fun NowPlayingScreen(
                     .weight(1f)
                     .fillMaxWidth(),
             ) {
-                val isWide = maxWidth >= 600.dp
+                val isWide = settings.forceTabletLayout || maxWidth >= 600.dp
+                val handleDoubleTap: () -> Unit = {
+                    when (settings.playerDoubleTapAction) {
+                        PlayerGestureAction.LIKE -> {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onToggleLike()
+                        }
+                        PlayerGestureAction.LYRICS -> activePane = if (activePane == PlayerPane.LYRICS) PlayerPane.ARTWORK else PlayerPane.LYRICS
+                        PlayerGestureAction.AOD -> showAod = true
+                        PlayerGestureAction.SKIP_NEXT -> onNext()
+                        PlayerGestureAction.NONE -> {}
+                    }
+                }
                 if (isWide) {
                     Row(
                         modifier = Modifier
@@ -376,13 +383,13 @@ fun NowPlayingScreen(
                                 track = track,
                                 playing = playing,
                                 isLiked = isLiked,
+                                playerStyle = settings.playerStyle,
+                                canvasMotionEnabled = settings.canvasMotionEnabled,
+                                showHeartBurst = settings.playerDoubleTapAction == PlayerGestureAction.LIKE,
                                 artworkColors = artworkColors,
                                 onSwipeNext = onNext,
                                 onSwipePrev = onPrevious,
-                                onDoubleTapLike = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onToggleLike()
-                                },
+                                onDoubleTapLike = handleDoubleTap,
                             )
                         }
                         Column(
@@ -518,13 +525,13 @@ fun NowPlayingScreen(
                                         track = track,
                                         playing = playing,
                                         isLiked = isLiked,
+                                        playerStyle = settings.playerStyle,
+                                        canvasMotionEnabled = settings.canvasMotionEnabled,
+                                        showHeartBurst = settings.playerDoubleTapAction == PlayerGestureAction.LIKE,
                                         artworkColors = artworkColors,
                                         onSwipeNext = onNext,
                                         onSwipePrev = onPrevious,
-                                        onDoubleTapLike = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            onToggleLike()
-                                        },
+                                        onDoubleTapLike = handleDoubleTap,
                                     )
                                     PlayerPane.LYRICS -> LyricsStage(
                                         track = track,
@@ -775,6 +782,10 @@ fun NowPlayingScreen(
                         Icons.Rounded.Speed,
                         "Playback speed & pitch",
                     ) { showMoreSheet = false; showSpeedSheet = true },
+                    Triple(
+                        Icons.Rounded.Bedtime,
+                        "Always-On Display (AOD)",
+                    ) { showMoreSheet = false; showAod = true },
                 )
                 val group2Subtitles = listOf(
                     when {
@@ -791,6 +802,7 @@ fun NowPlayingScreen(
                         else -> "Off"
                     },
                     if (playbackSpeed != 1f || playbackPitch != 1f) "${formatRate(playbackSpeed)} · pitch ${formatRate(playbackPitch)}" else "1.0x",
+                    "OLED burn-in safe",
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     group2.forEachIndexed { idx, (icon, label, action) ->
@@ -1023,6 +1035,18 @@ fun NowPlayingScreen(
             lines = selectedLyricLines.toList(),
             artworkColors = artworkColors,
             onDismiss = { showShareLyricCard = false },
+        )
+    }
+
+    if (showAod) {
+        AodPlayerOverlay(
+            track = track,
+            playing = playing,
+            accentColor = artworkColors.primary,
+            onTogglePlay = onTogglePlay,
+            onPrevious = onPrevious,
+            onNext = onNext,
+            onExit = { showAod = false },
         )
     }
 }
@@ -1275,6 +1299,9 @@ private fun ArtworkStage(
     track: MediaMetadata,
     playing: Boolean,
     isLiked: Boolean,
+    playerStyle: PlayerStyle,
+    canvasMotionEnabled: Boolean,
+    showHeartBurst: Boolean,
     artworkColors: ArtworkColors,
     onSwipeNext: () -> Unit,
     onSwipePrev: () -> Unit,
@@ -1302,24 +1329,14 @@ private fun ArtworkStage(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
-        // Zero dynamic shadowElevation re-rasterization: single crisp ambient border + graphicsLayer!
         Box(
             modifier = Modifier
-                .widthIn(max = 380.dp)
-                .fillMaxWidth(0.92f)
-                .aspectRatio(1f)
                 .graphicsLayer {
                     translationX = animDragX
                     scaleX = artScale
                     scaleY = artScale
                     rotationZ = animDragX * 0.018f
                 }
-                .clip(RoundedCornerShape(artCorner))
-                .border(
-                    width = 1.dp,
-                    color = Color.White.copy(alpha = 0.09f),
-                    shape = RoundedCornerShape(artCorner),
-                )
                 .pointerInput(track.id) {
                     detectHorizontalDragGestures(
                         onDragEnd = {
@@ -1335,36 +1352,32 @@ private fun ArtworkStage(
                         },
                     )
                 }
-                .pointerInput(track.id, isLiked) {
+                .pointerInput(track.id, isLiked, showHeartBurst) {
                     detectTapGestures(
                         onDoubleTap = {
                             onDoubleTapLike()
-                            scope.launch {
-                                burstScale.snapTo(0.4f)
-                                burstAlpha.snapTo(0.95f)
-                                launch { burstScale.animateTo(1.25f, AriaMotion.spatialFast()) }
-                                delay(280L)
-                                burstAlpha.animateTo(0f, tween(260))
+                            if (showHeartBurst) {
+                                scope.launch {
+                                    burstScale.snapTo(0.4f)
+                                    burstAlpha.snapTo(0.95f)
+                                    launch { burstScale.animateTo(1.25f, AriaMotion.spatialFast()) }
+                                    delay(280L)
+                                    burstAlpha.animateTo(0f, tween(260))
+                                }
                             }
                         },
                     )
                 },
+            contentAlignment = Alignment.Center,
         ) {
-            AnimatedContent(
-                targetState = track.id to track.thumbnailUrl,
-                transitionSpec = {
-                    (fadeIn(tween(260)) + scaleIn(initialScale = 0.94f, animationSpec = AriaMotion.spatialDefault())) togetherWith
-                        (fadeOut(tween(180)) + scaleOut(targetScale = 1.04f))
-                },
-                label = "coverCrossfade",
-            ) { (_, url) ->
-                ArtImage(
-                    url = url,
-                    contentDescription = track.title,
-                    shape = RoundedCornerShape(artCorner),
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+            StyledArtworkFrame(
+                track = track,
+                playerStyle = playerStyle,
+                canvasMotionEnabled = canvasMotionEnabled,
+                playing = playing,
+                artCorner = artCorner,
+                artworkColors = artworkColors,
+            )
             // Double-tap heart burst feedback
             Icon(
                 imageVector = Icons.Rounded.Favorite,

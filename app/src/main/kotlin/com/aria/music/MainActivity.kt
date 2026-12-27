@@ -170,13 +170,24 @@ class MainActivity : ComponentActivity() {
             val settings by appVm.settings.collectAsState()
 
             AriaTheme(settings = settings) {
-                AriaRoot(
-                    appVm = appVm,
-                    dao = dao,
-                    initialOpenPlayer = initialOpenPlayer,
-                    deepLinkUri = pendingDeepLink,
-                    onDeepLinkConsumed = { pendingDeepLink = null },
-                )
+                val baseDensity = androidx.compose.ui.platform.LocalDensity.current
+                val scaledDensity = remember(baseDensity, settings.uiScale) {
+                    androidx.compose.ui.unit.Density(
+                        density = baseDensity.density * settings.uiScale.coerceIn(0.85f, 1.25f),
+                        fontScale = baseDensity.fontScale,
+                    )
+                }
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalDensity provides scaledDensity,
+                ) {
+                    AriaRoot(
+                        appVm = appVm,
+                        dao = dao,
+                        initialOpenPlayer = initialOpenPlayer,
+                        deepLinkUri = pendingDeepLink,
+                        onDeepLinkConsumed = { pendingDeepLink = null },
+                    )
+                }
             }
         }
     }
@@ -604,6 +615,12 @@ private fun AriaRoot(
                         onClearImageCache = { appVm.clearImageCache() },
                         onClearHistory = { appVm.clearHistory() },
                         onClearLogs = { appVm.clearPlaybackLogs() },
+                        onExportDiagnostics = { bundle ->
+                            val fileName = "aria-diagnostics-${System.currentTimeMillis()}.txt"
+                            pendingExportText = bundle
+                            pendingExportLabel = fileName
+                            exportTextLauncher.launch(fileName)
+                        },
                         onReplayOnboarding = { navController.navigate("onboarding") },
                     )
                 }

@@ -7,6 +7,8 @@ import com.aria.music.constants.AutoMixMode
 import com.aria.music.constants.CrossfeedPreset
 import com.aria.music.constants.LyricsProviderId
 import com.aria.music.constants.PlayerBackdropStyle
+import com.aria.music.constants.PlayerGestureAction
+import com.aria.music.constants.PlayerStyle
 import com.aria.music.constants.StreamBackend
 import com.aria.music.constants.ThemeMode
 import kotlinx.serialization.Serializable
@@ -166,6 +168,11 @@ data class AriaSettings(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val appFont: AppFont = AppFont.GOOGLE_SANS_FLEX,
     val playerBackdropStyle: PlayerBackdropStyle = PlayerBackdropStyle.DYNAMIC_MESH,
+    val playerStyle: PlayerStyle = PlayerStyle.ARIA_MINIMAL,
+    val canvasMotionEnabled: Boolean = true,
+    val playerDoubleTapAction: PlayerGestureAction = PlayerGestureAction.LIKE,
+    val forceTabletLayout: Boolean = false,
+    val uiScale: Float = 1.0f,
     val swipeActionsEnabled: Boolean = true,
     val dynamicColor: Boolean = true,
     val seedColorArgb: Int = 0xFFFF5C8A.toInt(),

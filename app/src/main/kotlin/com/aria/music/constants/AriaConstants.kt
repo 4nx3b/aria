@@ -39,6 +39,28 @@ enum class PlayerBackdropStyle(val label: String) {
     DYNAMIC_MESH("Mesh"),
     BLURRED_COVER("Blurred"),
     OLED_BLACK("OLED"),
+    ALBUM_AURORA("Aurora"),
+    MONOCHROME("Mono"),
+    STATIC_TINT("Tint"),
+    APPLE_GRADIENT("Apple"),
+}
+
+enum class PlayerStyle(val label: String) {
+    ARIA_MINIMAL("Aria Minimal"),
+    FLAMINGO_GLASS("Flamingo"),
+    BITCHORD("BitChord"),
+    VINYL_TURNTABLE("Vinyl"),
+    SIMP_MUSIC("SimpMusic"),
+    SPATIAL_FLOW("Spatial"),
+    VERTICAL_CARD("Vertical"),
+}
+
+enum class PlayerGestureAction(val label: String) {
+    LIKE("Toggle like"),
+    LYRICS("Toggle lyrics"),
+    AOD("Always-On Display"),
+    SKIP_NEXT("Skip next"),
+    NONE("Off"),
 }
 
 enum class LibrarySort(val label: String) {
@@ -128,6 +150,11 @@ val SwipeActionsEnabledKey = booleanPreferencesKey("swipe_actions_enabled")
 val ThemeModeKey = stringPreferencesKey("theme_mode")
 val AppFontKey = stringPreferencesKey("app_font")
 val PlayerBackdropStyleKey = stringPreferencesKey("player_backdrop_style")
+val PlayerStyleKey = stringPreferencesKey("player_style")
+val CanvasMotionEnabledKey = booleanPreferencesKey("canvas_motion_enabled")
+val PlayerDoubleTapActionKey = stringPreferencesKey("player_double_tap_action")
+val ForceTabletLayoutKey = booleanPreferencesKey("force_tablet_layout")
+val UiScaleKey = floatPreferencesKey("ui_scale")
 val DynamicColorKey = booleanPreferencesKey("dynamic_color")
 val SeedColorKey = intPreferencesKey("seed_color")
 val AmoledDarkKey = booleanPreferencesKey("amoled_dark")

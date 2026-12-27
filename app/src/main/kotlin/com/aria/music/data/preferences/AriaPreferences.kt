@@ -40,6 +40,8 @@ import com.aria.music.constants.EqPresetKey
 import com.aria.music.constants.EqTenBandKey
 import com.aria.music.constants.ExpressiveMotionKey
 import com.aria.music.constants.FloatingBlurKey
+import com.aria.music.constants.ForceTabletLayoutKey
+import com.aria.music.constants.CanvasMotionEnabledKey
 import com.aria.music.constants.InnerTubeCookieKey
 import com.aria.music.constants.LyricsFontScaleKey
 import com.aria.music.constants.LyricsKeepScreenOnKey
@@ -60,6 +62,10 @@ import com.aria.music.constants.PaxSenixEndpointKey
 import com.aria.music.constants.PersistentQueueKey
 import com.aria.music.constants.PlayerBackdropStyle
 import com.aria.music.constants.PlayerBackdropStyleKey
+import com.aria.music.constants.PlayerDoubleTapActionKey
+import com.aria.music.constants.PlayerGestureAction
+import com.aria.music.constants.PlayerStyle
+import com.aria.music.constants.PlayerStyleKey
 import com.aria.music.constants.ReportPlaysToYouTubeKey
 import com.aria.music.constants.ReverbStrengthKey
 import com.aria.music.constants.SeedColorKey
@@ -72,6 +78,7 @@ import com.aria.music.constants.StreamBackendKey
 import com.aria.music.constants.SwipeActionsEnabledKey
 import com.aria.music.constants.ThemeMode
 import com.aria.music.constants.ThemeModeKey
+import com.aria.music.constants.UiScaleKey
 import com.aria.music.constants.VirtualizerKey
 import com.aria.music.constants.VisitorDataKey
 import com.aria.music.extensions.toEnum
@@ -134,6 +141,11 @@ class AriaPreferencesRepository @Inject constructor(
             themeMode = prefs[ThemeModeKey].toEnum(ThemeMode.DARK),
             appFont = prefs[AppFontKey].toEnum(AppFont.GOOGLE_SANS_FLEX),
             playerBackdropStyle = prefs[PlayerBackdropStyleKey].toEnum(PlayerBackdropStyle.DYNAMIC_MESH),
+            playerStyle = prefs[PlayerStyleKey].toEnum(PlayerStyle.ARIA_MINIMAL),
+            canvasMotionEnabled = prefs[CanvasMotionEnabledKey] ?: true,
+            playerDoubleTapAction = prefs[PlayerDoubleTapActionKey].toEnum(PlayerGestureAction.LIKE),
+            forceTabletLayout = prefs[ForceTabletLayoutKey] ?: false,
+            uiScale = (prefs[UiScaleKey] ?: 1.0f).coerceIn(0.85f, 1.25f),
             swipeActionsEnabled = prefs[SwipeActionsEnabledKey] ?: true,
             dynamicColor = prefs[DynamicColorKey] ?: true,
             seedColorArgb = prefs[SeedColorKey] ?: 0xFFFF5C8A.toInt(),

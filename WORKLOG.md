@@ -213,3 +213,26 @@ Execute Wave 2 (Items #8–#16) of the `4nx3b/ArchiveTune` porting roadmap: expa
   - Run `52104124340` ✅ **GREEN** (first shot!) — Released **`v1.0.13`** (`Aria-v1.0.13.apk`, 6,777,184 bytes, `versionCode=13`, `versionName=1.0.13`, V2 SHA-256 verified identical: `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`, both `.so` libs bundled).
 - **CI Status**: Green. Update installs cleanly in-place over `v1.0.12`..`v1.0.4`.
 - **Release URL**: https://github.com/4nx3b/aria/releases/tag/v1.0.13
+
+---
+
+## Round 8 — ArchiveTune Port Wave 3: Library, Discovery, Playlists, Voice & Onboarding (2026-12-27)
+
+### Goal
+Execute Wave 3 (Items #17–#25) of the `4nx3b/ArchiveTune` porting roadmap: playlist export (`.m3u8`/`.json`/`.csv`), cross-service URL import, Room v2 playlist tags & filtering, on-device recommendation mixes, voice search, podcasts browse, AI/low-effort content filter, first-run onboarding flow, and dedicated offline downloads manager screen.
+
+### Changes Implemented
+- **Playlist Export (`data/backup/PlaylistExportManager.kt`)**: `.m3u8`, `.json`, and RFC-escaped `.csv` exports via SAF for both local and remote playlists.
+- **Cross-Service Playlist Importer (`data/importer/PlaylistImporter.kt`)**: parses YouTube Music, Deezer API, Spotify public embed (`__NEXT_DATA__`), Apple Music, Tidal, and Qobuz metadata, matching tracks onto YouTube Music into a new local playlist with live progress updates.
+- **Playlist Tags & Room v2 Migration (`AriaEntities.kt`, `AriaDatabase.kt`, `AriaDao.kt`, `AppModule.kt`)**: added `tag` column with explicit non-destructive `MIGRATION_1_2` (`ALTER TABLE playlists ADD COLUMN tag TEXT NOT NULL DEFAULT ''`), tag chip filtering in `LibraryScreen.kt`, and preset/custom tag editor in `DetailScreens.kt`.
+- **On-Device Recommendations & AI Filter (`data/recommendation/RecommendationEngine.kt`, `HomeScreen.kt`, `SearchScreen.kt`)**: recency-weighted Heavy Rotation, Forgotten Favorites, and Top Artist Essentials mixes generated strictly on-device from Room history/likes, plus toggleable low-effort filter (`sped up`, `slowed + reverb`, `nightcore`, `karaoke`, `8D`, `AI cover`, etc.).
+- **Voice Search & Podcasts (`SearchScreen.kt`)**: `RecognizerIntent` mic button inside the search pill (with graceful fallback when unavailable) and `FEmusic_podcasts` browse shortcut card.
+- **Onboarding & Downloads (`OnboardingScreen.kt`, `DownloadsScreen.kt`, `MainActivity.kt`)**: 3-step M3E onboarding (replayable from Settings → About) and searchable offline Downloads Manager with live progress bars, Play All, remove single, and clear all.
+
+### Commits & CI History
+- `a4e4a8d` — Wave 3 implementation (also staged standalone Wave 4 helpers `AriaCrashHandler.kt`, `CanvasMotionArtwork.kt`, `AodPlayerOverlay.kt`).
+  - Run `52105077716` ❌ Failed in 49s (`remember(...)` inside `LazyListScope` in `LibraryScreen.kt`).
+- `cd93e35` — Hoisted `distinctTags` and `visiblePlaylists` `remember(...)` calls out of `LazyListScope` in `LibraryScreen.kt`.
+  - Run `52105561067` ✅ **GREEN** — Released **`v1.0.15`** (`Aria-v1.0.15.apk`, 6,809,952 bytes, `versionCode=15`, `versionName=1.0.15`, V2 SHA-256 verified identical: `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`, both `.so` libs bundled).
+- **CI Status**: Green. Update installs cleanly in-place over `v1.0.13`..`v1.0.4`.
+- **Release URL**: https://github.com/4nx3b/aria/releases/tag/v1.0.15

@@ -122,6 +122,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -426,6 +427,9 @@ fun NowPlayingScreen(
                                         positionMsFlow = positionMsFlow,
                                         syncOffsetMs = settings.lyricsSyncOffsetMs,
                                         fontScale = settings.lyricsFontScale,
+                                        centered = settings.lyricsCentered,
+                                        inactiveBlur = settings.lyricsInactiveBlur,
+                                        lineSpacingScale = settings.lyricsLineSpacing,
                                         wordSweepEnabled = settings.lyricsWordSweep,
                                         accentColor = artworkColors.primary,
                                         selectingForShare = selectingLyricsForShare,
@@ -573,6 +577,9 @@ fun NowPlayingScreen(
                                         positionMsFlow = positionMsFlow,
                                         syncOffsetMs = settings.lyricsSyncOffsetMs,
                                         fontScale = settings.lyricsFontScale,
+                                        centered = settings.lyricsCentered,
+                                        inactiveBlur = settings.lyricsInactiveBlur,
+                                        lineSpacingScale = settings.lyricsLineSpacing,
                                         wordSweepEnabled = settings.lyricsWordSweep,
                                         accentColor = artworkColors.primary,
                                         selectingForShare = selectingLyricsForShare,
@@ -1080,8 +1087,12 @@ fun NowPlayingScreen(
     }
 
     if (showOffsetDialog) {
+        val nextCue = lyrics?.takeIf { it.synced }?.lines?.firstOrNull { it.text.isNotBlank() && it.startMs >= 0L }
         LyricsSyncOffsetDialog(
             currentOffsetMs = settings.lyricsSyncOffsetMs,
+            currentPositionMs = positionMsFlow.value,
+            firstLyricLineMs = nextCue?.startMs,
+            firstLyricLineText = nextCue?.text,
             onApply = onSetLyricsOffset,
             onDismiss = { showOffsetDialog = false },
         )
@@ -1541,6 +1552,9 @@ private fun LyricsStage(
     onOpenManualSearch: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onRefresh: () -> Unit,
+    centered: Boolean = false,
+    inactiveBlur: Boolean = false,
+    lineSpacingScale: Float = 1.25f,
 ) {
     val context = LocalContext.current
     val rawPosMs by positionMsFlow.collectAsState()
@@ -1689,7 +1703,7 @@ private fun LyricsStage(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(vertical = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+                verticalArrangement = Arrangement.spacedBy((18f * (lineSpacingScale / 1.25f)).dp),
             ) {
                 itemsIndexed(
                     items = lyrics.lines,
@@ -1741,11 +1755,23 @@ private fun LyricsStage(
                             }
                             val translated = translatedLines?.getOrNull(idx)?.takeIf { it.isNotBlank() && it != line.text }
                             Column(
-                                modifier = Modifier.graphicsLayer {
-                                    scaleX = scale
-                                    scaleY = scale
-                                    transformOrigin = TransformOrigin(0f, 0.5f)
-                                },
+                                horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer {
+                                        scaleX = scale
+                                        scaleY = scale
+                                        transformOrigin = TransformOrigin(if (centered) 0.5f else 0f, 0.5f)
+                                        if (inactiveBlur && lyrics.synced && !isActive && !selectingForShare &&
+                                            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+                                        ) {
+                                            renderEffect = android.graphics.RenderEffect.createBlurEffect(
+                                                3.5f, 3.5f, android.graphics.Shader.TileMode.CLAMP,
+                                            ).asComposeRenderEffect()
+                                        } else {
+                                            renderEffect = null
+                                        }
+                                    },
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 if (isActive && wordSweepEnabled && line.isWordSynced) {

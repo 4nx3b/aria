@@ -313,6 +313,67 @@ object ExtraLyricsProviders {
         return tok
     }
 
+    /** Sora Wave 3 #13a: NetEase Cloud Music public search + lyric API. */
+    suspend fun fetchNetEase(meta: MediaMetadata): LyricsData? = withContext(Dispatchers.IO) {
+        val keyword = "${cleanTitle(meta.title)} ${meta.artists.firstOrNull()?.name ?: meta.artistText}".trim()
+        val searchUrl = "https://music.163.com/api/search/get/web?s=${encode(keyword)}&type=1&limit=5"
+        val searchBody = getBody(searchUrl, mapOf("Referer" to "https://music.163.com/")) ?: return@withContext null
+        val songs = runCatching {
+            json.parseToJsonElement(searchBody).jsonObject["result"]?.jsonObject?.get("songs")?.jsonArray
+        }.getOrNull() ?: return@withContext null
+        val durationMs = meta.duration * 1000L
+        val best = songs.mapNotNull { it as? JsonObject }.minByOrNull { s ->
+            val d = s["duration"]?.jsonPrimitive?.longOrNull ?: 0L
+            if (durationMs > 0L) abs(d - durationMs) else 0L
+        } ?: return@withContext null
+        val songId = best["id"]?.jsonPrimitive?.contentOrNull ?: return@withContext null
+        val lyricUrl = "https://music.163.com/api/song/lyric?os=pc&id=$songId&lv=-1&kv=-1&tv=-1"
+        val lyricBody = getBody(lyricUrl, mapOf("Referer" to "https://music.163.com/")) ?: return@withContext null
+        val lrc = runCatching {
+            json.parseToJsonElement(lyricBody).jsonObject["lrc"]?.jsonObject?.get("lyric")?.jsonPrimitive?.contentOrNull
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: return@withContext null
+        val lines = AriaLyricsParsers.parseLrc(lrc)
+        if (lines.isEmpty()) return@withContext null
+        LyricsData(
+            lines = lines,
+            synced = lines.any { it.startMs > 0L },
+            wordSynced = lines.any { it.isWordSynced },
+            provider = LyricsProviderId.NETEASE,
+            plainFallback = lines.joinToString("\n") { it.text },
+        )
+    }
+
+    /** Sora Wave 3 #13b: LrcRed public lyrics endpoint (graceful fallback if unavailable). */
+    suspend fun fetchLrcRed(meta: MediaMetadata): LyricsData? = withContext(Dispatchers.IO) {
+        val artist = encode(meta.artists.firstOrNull()?.name ?: meta.artistText)
+        val title = encode(cleanTitle(meta.title))
+        val url = "https://lrc.red/api/lyrics?title=$title&artist=$artist"
+        val body = getBody(url) ?: return@withContext null
+        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return@withContext null
+        val synced = root["syncedLyrics"]?.jsonPrimitive?.contentOrNull
+            ?: root["lrc"]?.jsonPrimitive?.contentOrNull
+        if (!synced.isNullOrBlank()) {
+            val lines = AriaLyricsParsers.parseLrc(synced)
+            if (lines.isNotEmpty()) {
+                return@withContext LyricsData(
+                    lines = lines,
+                    synced = true,
+                    wordSynced = lines.any { it.isWordSynced },
+                    provider = LyricsProviderId.LRCRED,
+                    plainFallback = lines.joinToString("\n") { it.text },
+                )
+            }
+        }
+        val plain = root["plainLyrics"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@withContext null
+        LyricsData(
+            lines = plain.lines().map { LyricLine(0L, text = it.trim()) },
+            synced = false,
+            wordSynced = false,
+            provider = LyricsProviderId.LRCRED,
+            plainFallback = plain,
+        )
+    }
+
     private suspend fun getBody(url: String, extraHeaders: Map<String, String> = emptyMap()): String? = runCatching {
         val builder = Request.Builder()
             .url(url)

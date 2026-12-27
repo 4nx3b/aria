@@ -239,6 +239,7 @@ class AriaAppStateViewModel @Inject constructor(
                     lastLine = line
                     lastPlaying = playing
                     com.aria.music.widget.AriaLyricWidget.updateAll(context, header, line, playing)
+                    com.aria.music.floating.FloatingLyricsService.pushUpdate(line, playing)
                 }
             }
         }
@@ -259,7 +260,10 @@ class AriaAppStateViewModel @Inject constructor(
         viewModelScope.launch {
             _lyricsLoading.value = true
             val s = settings.value
-            val data = lyricsRepository.getLyrics(
+            val local = if (!force && track.localUri != null) {
+                com.aria.music.lyrics.LocalLyricsLoader.loadForLocalTrack(context, track)
+            } else null
+            val data = local ?: lyricsRepository.getLyrics(
                 metadata = track,
                 providerOrder = s.lyricsProviderOrder,
                 disabledProviders = s.disabledLyricsProviders,

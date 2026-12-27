@@ -67,8 +67,11 @@ import com.aria.music.constants.WebDavPasswordKey
 import com.aria.music.constants.WebDavUrlKey
 import com.aria.music.constants.WebDavUserKey
 import com.aria.music.sources.AudioSourceId
+import com.aria.music.constants.LyricsCenteredKey
 import com.aria.music.constants.LyricsFontScaleKey
+import com.aria.music.constants.LyricsInactiveBlurKey
 import com.aria.music.constants.LyricsKeepScreenOnKey
+import com.aria.music.constants.LyricsLineSpacingKey
 import com.aria.music.constants.LyricsProviderId
 import com.aria.music.constants.LyricsProviderOrderKey
 import com.aria.music.constants.LyricsRomanizeKey
@@ -204,6 +207,9 @@ class AriaPreferencesRepository @Inject constructor(
             lyricsWordSweep = prefs[LyricsWordSweepKey] ?: true,
             lyricsKeepScreenOn = prefs[LyricsKeepScreenOnKey] ?: true,
             lyricsFontScale = prefs[LyricsFontScaleKey] ?: 1.0f,
+            lyricsCentered = prefs[LyricsCenteredKey] ?: false,
+            lyricsInactiveBlur = prefs[LyricsInactiveBlurKey] ?: false,
+            lyricsLineSpacing = (prefs[LyricsLineSpacingKey] ?: 1.25f).coerceIn(1.0f, 1.8f),
             lyricsSyncOffsetMs = prefs[LyricsSyncOffsetMsKey] ?: 0L,
             lyricsRomanize = prefs[LyricsRomanizeKey] ?: false,
             lyricsTranslateLang = prefs[LyricsTranslateLangKey]?.ifBlank { "en" } ?: "en",

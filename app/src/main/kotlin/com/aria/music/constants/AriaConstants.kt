@@ -109,6 +109,8 @@ enum class LyricsProviderId(val displayName: String) {
     SIMP_MUSIC("SimpMusic"),
     YOULY_PLUS("YouLyPlus / LyricsPlus"),
     LRCLIB("LRCLib"),
+    LRCRED("LrcRed"),
+    NETEASE("NetEase Cloud Music"),
     KUGOU("KuGou"),
     UNISON_PAXSENIX("Unison / PaxSenix"),
     DEEZER("Deezer (ARL token)"),
@@ -249,3 +251,8 @@ val PeqEnabledKey = booleanPreferencesKey("peq_enabled")
 val PeqProfileJsonKey = stringPreferencesKey("peq_profile_json")
 val DeviceAudioProfilesJsonKey = stringPreferencesKey("device_audio_profiles_json")
 val AutoSwitchDeviceProfileKey = booleanPreferencesKey("auto_switch_device_profile")
+
+// Sora Wave 3: Lyrics Customizer & Floating Pill
+val LyricsCenteredKey = booleanPreferencesKey("lyrics_centered")
+val LyricsInactiveBlurKey = booleanPreferencesKey("lyrics_inactive_blur")
+val LyricsLineSpacingKey = floatPreferencesKey("lyrics_line_spacing")

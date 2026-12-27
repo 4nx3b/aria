@@ -98,8 +98,11 @@ import com.aria.music.constants.DynamicColorKey
 import com.aria.music.constants.ExpressiveMotionKey
 import com.aria.music.constants.FloatingBlurKey
 import com.aria.music.constants.ForceTabletLayoutKey
+import com.aria.music.constants.LyricsCenteredKey
 import com.aria.music.constants.LyricsFontScaleKey
+import com.aria.music.constants.LyricsInactiveBlurKey
 import com.aria.music.constants.LyricsKeepScreenOnKey
+import com.aria.music.constants.LyricsLineSpacingKey
 import com.aria.music.constants.LyricsProviderId
 import com.aria.music.constants.LyricsRomanizeKey
 import com.aria.music.constants.LyricsTranslateApiKeyKey
@@ -742,14 +745,17 @@ fun SettingsScreen(
         }
 
         // LYRICS
-        if (matches("lyrics", "word", "lrclib", "betterlyrics", "kugou", "youly", "unison", "paxsenix", "deezer", "musixmatch", "simpmusic", "romanize", "translate", "captions", "awake", "provider", "size", "test", "probe")) {
+        if (matches("lyrics", "word", "lrclib", "lrcred", "netease", "betterlyrics", "kugou", "youly", "unison", "paxsenix", "deezer", "musixmatch", "simpmusic", "romanize", "translate", "captions", "awake", "provider", "size", "test", "probe", "floating", "overlay", "blur", "center", "spacing")) {
+            val floatingActive = remember { mutableStateOf(com.aria.music.floating.FloatingLyricsService.isRunning) }
             item { GroupHeader("Lyrics, Romanization & Translation") }
-            item { SettingsSwitchRow("Word-by-word highlight sweep", "Smooth word timing when provider supports it", settings.lyricsWordSweep, 0, 6) { setPref(LyricsWordSweepKey, it) } }
-            item { SettingsSwitchRow("Offline romanization", "Transliterate Japanese, Korean, Cyrillic, Greek & Hindi", settings.lyricsRomanize, 1, 6) { setPref(LyricsRomanizeKey, it) } }
-            item { SettingsSwitchRow("Keep screen awake on lyrics", "Prevent dimming while reading synced lyrics", settings.lyricsKeepScreenOn, 2, 6) { setPref(LyricsKeepScreenOnKey, it) } }
+            item { SettingsSwitchRow("Word-by-word highlight sweep", "Smooth word timing when provider supports it", settings.lyricsWordSweep, 0, 10) { setPref(LyricsWordSweepKey, it) } }
+            item { SettingsSwitchRow("Offline romanization", "Transliterate Japanese, Korean, Cyrillic, Greek & Hindi", settings.lyricsRomanize, 1, 10) { setPref(LyricsRomanizeKey, it) } }
+            item { SettingsSwitchRow("Keep screen awake on lyrics", "Prevent dimming while reading synced lyrics", settings.lyricsKeepScreenOn, 2, 10) { setPref(LyricsKeepScreenOnKey, it) } }
+            item { SettingsSwitchRow("Center-align lyrics", "Center lines horizontally instead of left-aligned", settings.lyricsCentered, 3, 10) { setPref(LyricsCenteredKey, it) } }
+            item { SettingsSwitchRow("Soft blur inactive lines", "GPU blur on non-active lines (Android 12+)", settings.lyricsInactiveBlur, 4, 10) { setPref(LyricsInactiveBlurKey, it) } }
             item {
                 Surface(
-                    shape = groupedItemShape(3, 6),
+                    shape = groupedItemShape(5, 10),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -760,15 +766,48 @@ fun SettingsScreen(
                             onValueChange = { setPref(LyricsFontScaleKey, it) },
                             valueRange = 0.8f..1.4f,
                         )
+                        Text("Line spacing (${String.format("%.2fx", settings.lyricsLineSpacing)})", style = MaterialTheme.typography.titleSmall)
+                        Slider(
+                            value = settings.lyricsLineSpacing,
+                            onValueChange = { setPref(LyricsLineSpacingKey, it) },
+                            valueRange = 1.0f..1.8f,
+                        )
+                    }
+                }
+            }
+            item {
+                SettingsSwitchRow(
+                    title = "Floating lyrics pill overlay",
+                    subtitle = if (com.aria.music.floating.FloatingLyricsService.canDrawOverlays(context)) {
+                        "Draggable mini lyric capsule over other apps"
+                    } else {
+                        "Tap to grant 'Display over other apps' permission"
+                    },
+                    checked = floatingActive.value,
+                    index = 6,
+                    count = 10,
+                ) { enable ->
+                    if (!enable) {
+                        com.aria.music.floating.FloatingLyricsService.stop(context)
+                        floatingActive.value = false
+                    } else if (com.aria.music.floating.FloatingLyricsService.canDrawOverlays(context)) {
+                        com.aria.music.floating.FloatingLyricsService.start(context)
+                        floatingActive.value = true
+                    } else {
+                        val intent = android.content.Intent(
+                            android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            android.net.Uri.parse("package:${context.packageName}"),
+                        )
+                        runCatching { context.startActivity(intent) }
                     }
                 }
             }
             item {
                 SettingsActionRow(
-                    title = "Test all lyrics providers",
-                    subtitle = "Probe BetterLyrics, SimpMusic, YouLyPlus, LRCLib, KuGou & more",
-                    index = 4,
-                    count = 6,
+                    title = "Test all lyrics providers (12)",
+                    subtitle = "Probe BetterLyrics, SimpMusic, YouLyPlus, LRCLib, LrcRed, NetEase, KuGou & more",
+                    index = 7,
+                    count = 10,
                     icon = Icons.Rounded.Search,
                     onClick = { showLyricsTestDialog = true },
                 )
@@ -777,8 +816,8 @@ fun SettingsScreen(
                 SettingsActionRow(
                     title = "Translation & provider tokens",
                     subtitle = "Language (${settings.lyricsTranslateLang}), AI endpoint, PaxSenix, Deezer ARL & Musixmatch",
-                    index = 5,
-                    count = 6,
+                    index = 8,
+                    count = 10,
                     icon = Icons.Rounded.Info,
                     onClick = { showLyricsTokensDialog = true },
                 )

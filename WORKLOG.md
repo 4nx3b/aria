@@ -300,3 +300,14 @@ Complete the final items (#34–#49) of the 49-item `4nx3b/ArchiveTune` porting 
   - **Inline Music Video Mode** (`VideoModePane.kt`): muted video stream frame-synced to Aria's Rust-processed audio pipeline.
   - **Player Layout Studio** (`PlayerStudioSheet.kt`, `ExpressiveComponents.kt`): `SeekBarStyle` (`WAVY`/`FLAT`/`PILL`/`THICK`), artwork radius slider (`8..40dp`), bottom route pill toggle.
 - **Commits / CI / Release**: `0da6864` (nested `/*` KDoc error in CI `52113200488`) → `fc84934` (`screenMode` capture order in CI `52113817984`) → `27c33ab` → Run `52114598484` ✅ **GREEN** → **`v1.0.22`** (`Aria-v1.0.22.apk`, V2 SHA-256 verified below).
+
+---
+
+## Round 13 — Sora Port Wave 2: Pro Audio Lab & Rust DSP (`v1.0.23`, 2026-12-27)
+
+- **Items Shipped (#7–#12)**:
+  - **Rust Parametric EQ / AutoEQ** (`rust/aria_core/src/dsp.rs`, `lib.rs`, `ParametricEqParser.kt`): parses AutoEQ/SquigLink/APO `Preamp` + up to 10 `PK`/`LSC`/`HSC` bands; executes zero-alloc RBJ biquads in series.
+  - **Rust Pro FX Rack**: lock-free 8D Orbit LFO binaural panner, Mid/Side Stereo Stage Width (`0–200%`), DC-blocked Tube Warmth saturation, gentle feed-forward RMS Bus Compressor, and stereo L/R RMS/Peak atomic meters (`nativeGetStereoMeters`).
+  - **Per-Device Audio Profiles** (`DeviceAudioProfiles.kt`, `MusicService.kt`): saves/applies DSP profiles per output class (`Speaker`, `Wired`, `Bluetooth`, `USB DAC`) with optional auto-switch on track transitions.
+  - **Audio Lab Hub** (`AudioLabScreen.kt`): live L/R meters + approx LUFS + 16-bar FFT spectrum, Pro FX sliders, AutoEQ importer + 3 built-in presets, Per-Device Profiles, linked from Settings → Playback.
+- **Commit / CI / Release**: `6d1930c` → Run `52115496663` ✅ **GREEN** (first shot!) → **`v1.0.23`** (`Aria-v1.0.23.apk`, `7,289,370+` B, 16 KB `align 2**14`, V2 SHA-256 `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`).

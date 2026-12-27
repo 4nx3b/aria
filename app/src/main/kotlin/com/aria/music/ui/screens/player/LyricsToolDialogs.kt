@@ -52,6 +52,9 @@ fun LyricsSyncOffsetDialog(
     currentOffsetMs: Long,
     onApply: (Long) -> Unit,
     onDismiss: () -> Unit,
+    currentPositionMs: Long = 0L,
+    firstLyricLineMs: Long? = null,
+    firstLyricLineText: String? = null,
 ) {
     var offsetMs by remember { mutableLongStateOf(currentOffsetMs.coerceIn(-5000L, 5000L)) }
 
@@ -71,6 +74,21 @@ fun LyricsSyncOffsetDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (firstLyricLineMs != null && !firstLyricLineText.isNullOrBlank()) {
+                    FilledTonalButton(
+                        onClick = {
+                            val delta = (firstLyricLineMs - currentPositionMs).coerceIn(-5000L, 5000L)
+                            offsetMs = ((delta / 100L) * 100L)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            "Tap-sync to \"${firstLyricLineText.take(24)}\"",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
                 Slider(
                     value = offsetMs.toFloat(),
                     onValueChange = { offsetMs = ((it / 100f).toInt() * 100L).coerceIn(-5000L, 5000L) },

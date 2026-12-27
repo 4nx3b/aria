@@ -277,6 +277,8 @@ class AriaLyricsRepository @Inject constructor() {
         LyricsProviderId.SIMP_MUSIC -> ExtraLyricsProviders.fetchSimpMusic(metadata)
         LyricsProviderId.YOULY_PLUS -> ExtraLyricsProviders.fetchYouLyPlus(metadata)
         LyricsProviderId.LRCLIB -> fetchLrcLib(metadata)
+        LyricsProviderId.LRCRED -> ExtraLyricsProviders.fetchLrcRed(metadata)
+        LyricsProviderId.NETEASE -> ExtraLyricsProviders.fetchNetEase(metadata)
         LyricsProviderId.KUGOU -> ExtraLyricsProviders.fetchKuGou(metadata)
         LyricsProviderId.UNISON_PAXSENIX -> ExtraLyricsProviders.fetchUnisonPaxSenix(metadata, extraConfig)
         LyricsProviderId.DEEZER -> ExtraLyricsProviders.fetchDeezer(metadata, extraConfig)

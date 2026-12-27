@@ -51,4 +51,9 @@ Add features and UI/UX polish inspired by **Mochy-Music**, **Mornye**, **rukamor
   - **Versioned JSON Backup & Restore** via Android SAF (`BackupRestoreManager` for likes, local playlists, albums, artists, pinned shortcuts, search history, and settings).
   - **Searchable Settings** inline search filter (inspired by `4nx3b/ArchiveTune`).
   - **Attribution** in `AriaApp.kt`, `app/build.gradle.kts`, `res/values/strings.xml`, `README.md`, `NOTICE`, and `AGENTS.md`.
-- **CI Status**: Pending commit & push.
+### Commits & CI History
+- `4291330` — Bundled OFL variable fonts, 4 player backdrops, Live Audio Chain Pill & route detector, offline cache downloader, A–B section loop, lyrics sync offset & manual LRCLib search, copy lyrics, swipe track actions, shimmer loading, rolling track transitions, Smart Taste Mixes, Library sorting, SAF JSON backup/restore, searchable Settings, credits, `AGENTS.md`, `RULES.md`, `WORKLOG.md`.
+  - Run `52087680869` ❌ Failed in `:app:compileReleaseKotlin` (`OfflineCacheManager.kt:74` passed `null` instead of `FileDataSource()` to `CacheDataSource`).
+- `6e7c556` — Passed `androidx.media3.datasource.FileDataSource()` as the cache read source in `OfflineCacheManager.kt`.
+  - Run `52088008243` ✅ **GREEN** (3m 53s) — Released **`v1.0.6`** (`Aria-v1.0.6.apk`, 6.01 MB, `versionCode=6`, `versionName=1.0.6`, V2 SHA-256 verified identical to `v1.0.4`: `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`).
+- **CI Status**: Green. Update installs cleanly in-place over `v1.0.4`.

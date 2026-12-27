@@ -15,6 +15,7 @@ import com.music.innertube.pages.PlaylistPage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -90,6 +91,11 @@ class DetailViewModel @Inject constructor() : ViewModel() {
     private val _playlist = MutableStateFlow<DetailLoadState<PlaylistPage>>(DetailLoadState.Loading)
     val playlist: StateFlow<DetailLoadState<PlaylistPage>> = _playlist.asStateFlow()
 
+    private val _playlistLoadingMore = MutableStateFlow(false)
+    val playlistLoadingMore: StateFlow<Boolean> = _playlistLoadingMore.asStateFlow()
+
+    private var playlistLoadJob: Job? = null
+
     private val _browse = MutableStateFlow<DetailLoadState<BrowseResult>>(DetailLoadState.Loading)
     val browse: StateFlow<DetailLoadState<BrowseResult>> = _browse.asStateFlow()
 
@@ -112,11 +118,57 @@ class DetailViewModel @Inject constructor() : ViewModel() {
     }
 
     fun loadPlaylist(playlistId: String) {
+        playlistLoadJob?.cancel()
         _playlist.value = DetailLoadState.Loading
-        viewModelScope.launch(Dispatchers.IO) {
-            YouTube.playlist(playlistId)
-                .onSuccess { _playlist.value = DetailLoadState.Success(it) }
-                .onFailure { _playlist.value = DetailLoadState.Error(it.message ?: "Failed to load playlist") }
+        _playlistLoadingMore.value = false
+        playlistLoadJob = viewModelScope.launch(Dispatchers.IO) {
+            val firstResult = YouTube.playlist(playlistId)
+            val firstPage = firstResult.getOrElse { err ->
+                _playlist.value = DetailLoadState.Error(err.message ?: "Failed to load playlist")
+                return@launch
+            }
+
+            // Show the initial page immediately, then paginate every remaining continuation (>100 songs)
+            val accumulated = firstPage.songs.toMutableList()
+            val seenKeys = HashSet<String>(accumulated.size * 2)
+            accumulated.forEach { song -> seenKeys.add(song.setVideoId ?: song.id) }
+            _playlist.value = DetailLoadState.Success(firstPage.copy(songs = accumulated.toList()))
+
+            var continuation = firstPage.songsContinuation
+            val seenTokens = HashSet<String>()
+            var pageCount = 0
+            val maxPages = 50
+            val maxSongs = 5_000
+
+            if (continuation != null) {
+                _playlistLoadingMore.value = true
+                try {
+                    while (continuation != null && pageCount < maxPages && accumulated.size < maxSongs) {
+                        if (!seenTokens.add(continuation)) break
+                        pageCount++
+                        val nextPage = YouTube.playlistContinuation(continuation).getOrNull() ?: break
+                        var added = 0
+                        for (song in nextPage.songs) {
+                            val dedupKey = song.setVideoId ?: song.id
+                            if (seenKeys.add(dedupKey)) {
+                                accumulated.add(song)
+                                added++
+                            }
+                        }
+                        if (added > 0) {
+                            _playlist.value = DetailLoadState.Success(
+                                firstPage.copy(
+                                    songs = accumulated.toList(),
+                                    songsContinuation = nextPage.continuation,
+                                ),
+                            )
+                        }
+                        continuation = if (added == 0 && nextPage.songs.isEmpty()) null else nextPage.continuation
+                    }
+                } finally {
+                    _playlistLoadingMore.value = false
+                }
+            }
         }
     }
 

@@ -48,6 +48,15 @@ enum class LibrarySort(val label: String) {
     MOST_PLAYED("Most played"),
 }
 
+enum class PlaylistSort(val label: String) {
+    DEFAULT("Original"),
+    TITLE("Title"),
+    ARTIST("Artist"),
+    DURATION_ASC("Shortest"),
+    DURATION_DESC("Longest"),
+    REVERSE("Reversed"),
+}
+
 enum class LyricsProviderId(val displayName: String) {
     BETTER_LYRICS("BetterLyrics (Word-synced)"),
     LRCLIB("LRCLib"),

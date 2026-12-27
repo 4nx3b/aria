@@ -1,6 +1,16 @@
 package com.aria.music.ui.screens.details
 
+import android.content.Intent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,36 +30,59 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.QueuePlayNext
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.aria.music.constants.PlaylistSort
 import com.aria.music.data.db.PlaylistEntity
 import com.aria.music.data.db.SongEntity
 import com.aria.music.extensions.highResThumbnail
@@ -57,8 +90,11 @@ import com.aria.music.extensions.toAriaMetadata
 import com.aria.music.models.MediaMetadata
 import com.aria.music.ui.components.ArtImage
 import com.aria.music.ui.components.ExpressiveSectionHeader
+import com.aria.music.ui.components.SwipeableTrackRow
 import com.aria.music.ui.components.TrackRow
+import com.aria.music.ui.components.groupedItemShape
 import com.aria.music.ui.screens.home.MediaCard
+import com.aria.music.ui.theme.AriaMotion
 import com.aria.music.ui.theme.rememberAnimatedArtworkColors
 import com.aria.music.ui.viewmodel.DetailLoadState
 import com.aria.music.ui.viewmodel.DetailViewModel
@@ -95,7 +131,7 @@ fun AlbumDetailScreen(
             val album = page.album
             val thumb = album.thumbnail.highResThumbnail(1080)
             val artColors = rememberAnimatedArtworkColors(thumb, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.surface)
-            val tracks = page.songs.map { it.toAriaMetadata() }
+            val tracks = remember(page) { page.songs.map { it.toAriaMetadata() } }
             val artistName = album.artists?.joinToString(", ") { it.name }.orEmpty()
 
             LazyColumn(
@@ -110,10 +146,10 @@ fun AlbumDetailScreen(
                     ),
                 contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 24.dp),
             ) {
-                item {
+                item(key = "album_header", contentType = "header") {
                     DetailHeroHeader(
                         title = album.title,
-                        subtitle = listOfNotNull(artistName.ifBlank { null }, album.year?.toString(), "${tracks.size} songs").joinToString(" · "),
+                        subtitle = listOfNotNull(artistName.ifBlank { null }, album.year?.toString(), formatTrackSummary(tracks)).joinToString(" · "),
                         thumbnailUrl = thumb,
                         isSaved = isSaved,
                         isPinned = isPinned,
@@ -124,7 +160,11 @@ fun AlbumDetailScreen(
                         onTogglePin = { onTogglePin(album.title, artistName, thumb) },
                     )
                 }
-                itemsIndexed(tracks, key = { i, t -> "${i}_${t.id}" }) { idx, track ->
+                itemsIndexed(
+                    items = tracks,
+                    key = { i, t -> "${i}_${t.id}" },
+                    contentType = { _, _ -> "track" },
+                ) { idx, track ->
                     TrackRow(
                         track = track,
                         isCurrent = track.id == currentTrackId,
@@ -134,7 +174,7 @@ fun AlbumDetailScreen(
                         showArtwork = false,
                         onClick = { onPlayTracks(tracks, idx, false) },
                         onMoreClick = { onTrackMore(track) },
-                        modifier = Modifier.padding(horizontal = 6.dp),
+                        modifier = Modifier.animateItem().padding(horizontal = 6.dp),
                     )
                 }
             }
@@ -177,7 +217,7 @@ fun ArtistDetailScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 24.dp),
             ) {
-                item {
+                item(key = "artist_header", contentType = "header") {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -229,13 +269,17 @@ fun ArtistDetailScreen(
                 }
 
                 page.sections.forEach { section ->
-                    item(key = "asec_${section.title}") {
+                    item(key = "asec_${section.title}", contentType = "section_header") {
                         ExpressiveSectionHeader(title = section.title)
                     }
                     val songs = section.items.filterIsInstance<SongItem>()
                     if (songs.size == section.items.size && songs.isNotEmpty()) {
                         val metas = songs.map { it.toAriaMetadata() }
-                        itemsIndexed(metas, key = { i, t -> "${section.title}_${i}_${t.id}" }) { idx, track ->
+                        itemsIndexed(
+                            items = metas,
+                            key = { i, t -> "${section.title}_${i}_${t.id}" },
+                            contentType = { _, _ -> "track" },
+                        ) { idx, track ->
                             TrackRow(
                                 track = track,
                                 isCurrent = track.id == currentTrackId,
@@ -247,12 +291,12 @@ fun ArtistDetailScreen(
                             )
                         }
                     } else {
-                        item(key = "arow_${section.title}") {
+                        item(key = "arow_${section.title}", contentType = "carousel") {
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                items(section.items, key = { "${section.title}_${it.id}" }) { item ->
+                                items(section.items, key = { "${section.title}_${it.id}" }, contentType = { "card" }) { item ->
                                     when (item) {
                                         is AlbumItem -> MediaCard(item.title, item.year?.toString() ?: "Album", item.thumbnail.highResThumbnail(544), false, { onOpenAlbum(item.browseId) })
                                         is ArtistItem -> MediaCard(item.title, "Artist", item.thumbnail.highResThumbnail(544), true, { onOpenArtist(item.id) })
@@ -269,6 +313,7 @@ fun ArtistDetailScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RemotePlaylistDetailScreen(
     playlistId: String,
@@ -276,15 +321,29 @@ fun RemotePlaylistDetailScreen(
     isPinned: Boolean,
     currentTrackId: String?,
     isPlaying: Boolean,
+    likedIds: Set<String>,
     cachedIds: Set<String>,
+    swipeEnabled: Boolean,
     bottomPadding: PaddingValues,
     onBack: () -> Unit,
     onPlayTracks: (List<MediaMetadata>, Int, Boolean) -> Unit,
+    onPlayNextTracks: (List<MediaMetadata>) -> Unit,
+    onAddTracksToQueue: (List<MediaMetadata>) -> Unit,
+    onDownloadOffline: (List<MediaMetadata>) -> Unit,
+    onSwipePlayNext: (MediaMetadata) -> Unit,
+    onSwipeToggleLike: (MediaMetadata) -> Unit,
     onTogglePin: (title: String, subtitle: String, thumb: String?) -> Unit,
     onTrackMore: (MediaMetadata) -> Unit,
 ) {
+    val context = LocalContext.current
     LaunchedEffect(playlistId) { viewModel.loadPlaylist(playlistId) }
     val state by viewModel.playlist.collectAsState()
+    val loadingMore by viewModel.playlistLoadingMore.collectAsState()
+
+    var sort by rememberSaveable(playlistId) { mutableStateOf(PlaylistSort.DEFAULT) }
+    var searchOpen by rememberSaveable(playlistId) { mutableStateOf(false) }
+    var query by rememberSaveable(playlistId) { mutableStateOf("") }
+    var showOptionsSheet by remember { mutableStateOf(false) }
 
     when (val s = state) {
         is DetailLoadState.Loading -> DetailLoading(onBack)
@@ -293,36 +352,464 @@ fun RemotePlaylistDetailScreen(
             val page = s.data
             val pl = page.playlist
             val thumb = pl.thumbnail.highResThumbnail(1080)
-            val tracks = page.songs.map { it.toAriaMetadata() }
-            val subtitle = listOfNotNull(pl.author?.name, "${tracks.size} tracks").joinToString(" · ")
+            val artColors = rememberAnimatedArtworkColors(thumb, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.surface)
+            val allTracks = remember(page.songs) { page.songs.map { it.toAriaMetadata() } }
+            val visibleTracks = remember(allTracks, sort, query) {
+                filterAndSortTracks(allTracks, query, sort)
+            }
+            val summary = listOfNotNull(pl.author?.name, formatTrackSummary(allTracks)).joinToString(" · ")
 
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 24.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to artColors.midBackground.copy(alpha = 0.55f),
+                            0.32f to MaterialTheme.colorScheme.surface,
+                            1.0f to MaterialTheme.colorScheme.surface,
+                        ),
+                    ),
+                contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 28.dp),
             ) {
-                item {
-                    DetailHeroHeader(
+                item(key = "pl_hero", contentType = "header") {
+                    PlaylistHeroAndControls(
                         title = pl.title,
-                        subtitle = subtitle,
+                        subtitle = summary,
                         thumbnailUrl = thumb,
-                        isSaved = null,
                         isPinned = isPinned,
+                        loadingMore = loadingMore,
+                        loadedCount = allTracks.size,
+                        sort = sort,
+                        searchOpen = searchOpen,
+                        query = query,
                         onBack = onBack,
-                        onPlay = { onPlayTracks(tracks, 0, false) },
-                        onShuffle = { onPlayTracks(tracks, 0, true) },
-                        onToggleSave = {},
-                        onTogglePin = { onTogglePin(pl.title, subtitle, thumb) },
+                        onPlay = { onPlayTracks(visibleTracks, 0, false) },
+                        onShuffle = { onPlayTracks(visibleTracks, 0, true) },
+                        onToggleSearch = {
+                            searchOpen = !searchOpen
+                            if (!searchOpen) query = ""
+                        },
+                        onQueryChange = { query = it },
+                        onSelectSort = { sort = it },
+                        onTogglePin = { onTogglePin(pl.title, summary, thumb) },
+                        onOpenOptions = { showOptionsSheet = true },
                     )
                 }
-                itemsIndexed(tracks, key = { i, t -> "${i}_${t.id}" }) { idx, track ->
-                    TrackRow(
+                if (visibleTracks.isEmpty()) {
+                    item(key = "pl_empty", contentType = "empty") {
+                        Text(
+                            if (query.isNotBlank()) "No tracks match \"$query\"" else "This playlist is empty",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(32.dp),
+                        )
+                    }
+                } else {
+                    itemsIndexed(
+                        items = visibleTracks,
+                        key = { i, t -> "${t.id}_$i" },
+                        contentType = { _, _ -> "track" },
+                    ) { idx, track ->
+                        SwipeableTrackRow(
+                            track = track,
+                            isCurrent = track.id == currentTrackId,
+                            isPlaying = isPlaying && track.id == currentTrackId,
+                            isLiked = track.id in likedIds,
+                            isCached = track.id in cachedIds,
+                            swipeEnabled = swipeEnabled,
+                            onClick = { onPlayTracks(visibleTracks, idx, false) },
+                            onSwipePlayNext = { onSwipePlayNext(track) },
+                            onSwipeToggleLike = { onSwipeToggleLike(track) },
+                            onMoreClick = { onTrackMore(track) },
+                            modifier = Modifier.animateItem().padding(horizontal = 6.dp),
+                        )
+                    }
+                }
+                if (loadingMore) {
+                    item(key = "pl_loading_footer", contentType = "loading") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            LoadingIndicator(modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                "Loading more tracks (${allTracks.size} loaded)…",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (showOptionsSheet) {
+                ModalBottomSheet(onDismissRequest = { showOptionsSheet = false }) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(pl.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 10.dp))
+                        val opts = listOf(
+                            Triple(Icons.Rounded.QueuePlayNext, "Play next (${visibleTracks.size})") { showOptionsSheet = false; onPlayNextTracks(visibleTracks) },
+                            Triple(Icons.Rounded.QueueMusic, "Add all to queue") { showOptionsSheet = false; onAddTracksToQueue(visibleTracks) },
+                            Triple(Icons.Rounded.OfflinePin, "Save all offline") { showOptionsSheet = false; onDownloadOffline(visibleTracks) },
+                            Triple(Icons.Rounded.PushPin, if (isPinned) "Unpin from Home" else "Pin to Home") { showOptionsSheet = false; onTogglePin(pl.title, summary, thumb) },
+                            Triple(Icons.Rounded.Share, "Share playlist link") {
+                                showOptionsSheet = false
+                                val cleanId = playlistId.removePrefix("VL")
+                                val share = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, "${pl.title}\nhttps://music.youtube.com/playlist?list=$cleanId")
+                                }
+                                context.startActivity(Intent.createChooser(share, "Share playlist"))
+                            },
+                        )
+                        opts.forEachIndexed { idx, (icon, label, action) ->
+                            PlaylistOptionRow(icon, label, groupedItemShape(idx, opts.size), false, action)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LocalPlaylistDetailScreen(
+    playlist: PlaylistEntity?,
+    songs: List<SongEntity>,
+    currentTrackId: String?,
+    isPlaying: Boolean,
+    likedIds: Set<String>,
+    cachedIds: Set<String>,
+    swipeEnabled: Boolean,
+    bottomPadding: PaddingValues,
+    onBack: () -> Unit,
+    onPlayTracks: (List<MediaMetadata>, Int, Boolean) -> Unit,
+    onPlayNextTracks: (List<MediaMetadata>) -> Unit,
+    onAddTracksToQueue: (List<MediaMetadata>) -> Unit,
+    onDownloadOffline: (List<MediaMetadata>) -> Unit,
+    onSwipePlayNext: (MediaMetadata) -> Unit,
+    onSwipeToggleLike: (MediaMetadata) -> Unit,
+    onRenamePlaylist: (name: String, description: String) -> Unit,
+    onRemoveTrack: (songId: String) -> Unit,
+    onDeletePlaylist: () -> Unit,
+    onTrackMore: (MediaMetadata) -> Unit,
+) {
+    val allTracks = remember(songs) { songs.map { it.toMediaMetadata() } }
+    val thumb = playlist?.thumbnailUrl ?: allTracks.firstOrNull()?.thumbnailUrl
+    val artColors = rememberAnimatedArtworkColors(thumb, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.surface)
+
+    var sort by rememberSaveable(playlist?.id) { mutableStateOf(PlaylistSort.DEFAULT) }
+    var searchOpen by rememberSaveable(playlist?.id) { mutableStateOf(false) }
+    var query by rememberSaveable(playlist?.id) { mutableStateOf("") }
+    var showOptionsSheet by remember { mutableStateOf(false) }
+    var showRenameDialog by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    val visibleTracks = remember(allTracks, sort, query) {
+        filterAndSortTracks(allTracks, query, sort)
+    }
+    val summary = "${formatTrackSummary(allTracks)} · Local playlist"
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    0.0f to artColors.midBackground.copy(alpha = 0.50f),
+                    0.32f to MaterialTheme.colorScheme.surface,
+                    1.0f to MaterialTheme.colorScheme.surface,
+                ),
+            ),
+        contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 28.dp),
+    ) {
+        item(key = "lpl_hero", contentType = "header") {
+            PlaylistHeroAndControls(
+                title = playlist?.name ?: "Playlist",
+                subtitle = summary,
+                thumbnailUrl = thumb,
+                isPinned = false,
+                loadingMore = false,
+                loadedCount = allTracks.size,
+                sort = sort,
+                searchOpen = searchOpen,
+                query = query,
+                onBack = onBack,
+                onPlay = { onPlayTracks(visibleTracks, 0, false) },
+                onShuffle = { onPlayTracks(visibleTracks, 0, true) },
+                onToggleSearch = {
+                    searchOpen = !searchOpen
+                    if (!searchOpen) query = ""
+                },
+                onQueryChange = { query = it },
+                onSelectSort = { sort = it },
+                onTogglePin = null,
+                onOpenOptions = { showOptionsSheet = true },
+            )
+        }
+        if (visibleTracks.isEmpty()) {
+            item(key = "lpl_empty", contentType = "empty") {
+                Text(
+                    if (query.isNotBlank()) "No tracks match \"$query\"" else "Add songs from Search or any track menu",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(32.dp),
+                )
+            }
+        } else {
+            itemsIndexed(
+                items = visibleTracks,
+                key = { i, t -> "${t.id}_$i" },
+                contentType = { _, _ -> "track" },
+            ) { idx, track ->
+                Row(
+                    modifier = Modifier.animateItem().fillMaxWidth().padding(start = 6.dp, end = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SwipeableTrackRow(
                         track = track,
                         isCurrent = track.id == currentTrackId,
                         isPlaying = isPlaying && track.id == currentTrackId,
+                        isLiked = track.id in likedIds,
                         isCached = track.id in cachedIds,
-                        onClick = { onPlayTracks(tracks, idx, false) },
+                        swipeEnabled = swipeEnabled,
+                        onClick = { onPlayTracks(visibleTracks, idx, false) },
+                        onSwipePlayNext = { onSwipePlayNext(track) },
+                        onSwipeToggleLike = { onSwipeToggleLike(track) },
                         onMoreClick = { onTrackMore(track) },
-                        modifier = Modifier.padding(horizontal = 6.dp),
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = { onRemoveTrack(track.id) }, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Remove from playlist", tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f), modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+        }
+    }
+
+    if (showOptionsSheet) {
+        ModalBottomSheet(onDismissRequest = { showOptionsSheet = false }) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(playlist?.name ?: "Playlist", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 10.dp))
+                val opts = listOf(
+                    Triple(Icons.Rounded.QueuePlayNext, "Play next (${visibleTracks.size})") { showOptionsSheet = false; onPlayNextTracks(visibleTracks) },
+                    Triple(Icons.Rounded.QueueMusic, "Add all to queue") { showOptionsSheet = false; onAddTracksToQueue(visibleTracks) },
+                    Triple(Icons.Rounded.OfflinePin, "Save all offline") { showOptionsSheet = false; onDownloadOffline(visibleTracks) },
+                    Triple(Icons.Rounded.Edit, "Rename playlist") { showOptionsSheet = false; showRenameDialog = true },
+                    Triple(Icons.Rounded.DeleteOutline, "Delete playlist") { showOptionsSheet = false; showDeleteConfirm = true },
+                )
+                opts.forEachIndexed { idx, (icon, label, action) ->
+                    PlaylistOptionRow(icon, label, groupedItemShape(idx, opts.size), idx == opts.lastIndex, action)
+                }
+            }
+        }
+    }
+
+    if (showRenameDialog) {
+        var name by remember(playlist) { mutableStateOf(playlist?.name.orEmpty()) }
+        var desc by remember(playlist) { mutableStateOf(playlist?.description.orEmpty()) }
+        AlertDialog(
+            onDismissRequest = { showRenameDialog = false },
+            title = { Text("Edit playlist") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true)
+                    OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Description") }, maxLines = 2)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    if (name.isNotBlank()) {
+                        onRenamePlaylist(name, desc)
+                        showRenameDialog = false
+                    }
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { showRenameDialog = false }) { Text("Cancel") } },
+        )
+    }
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("Delete playlist?") },
+            text = { Text("\"${playlist?.name ?: "This playlist"}\" will be removed from your local library.") },
+            confirmButton = {
+                Button(onClick = {
+                    showDeleteConfirm = false
+                    onDeletePlaylist()
+                    onBack()
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun PlaylistHeroAndControls(
+    title: String,
+    subtitle: String,
+    thumbnailUrl: String?,
+    isPinned: Boolean,
+    loadingMore: Boolean,
+    loadedCount: Int,
+    sort: PlaylistSort,
+    searchOpen: Boolean,
+    query: String,
+    onBack: () -> Unit,
+    onPlay: () -> Unit,
+    onShuffle: () -> Unit,
+    onToggleSearch: () -> Unit,
+    onQueryChange: (String) -> Unit,
+    onSelectSort: (PlaylistSort) -> Unit,
+    onTogglePin: (() -> Unit)?,
+    onOpenOptions: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+            }
+            Row {
+                if (onTogglePin != null) {
+                    IconButton(onClick = onTogglePin, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            Icons.Rounded.PushPin,
+                            contentDescription = "Pin",
+                            tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                IconButton(onClick = onOpenOptions, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Rounded.MoreVert, contentDescription = "Playlist options")
+                }
+            }
+        }
+        ArtImage(
+            url = thumbnailUrl,
+            contentDescription = title,
+            shape = RoundedCornerShape(26.dp),
+            modifier = Modifier.size(204.dp),
+        )
+        Spacer(Modifier.height(14.dp))
+        Text(
+            title,
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+        AnimatedVisibility(visible = loadingMore, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                modifier = Modifier.padding(top = 8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    LoadingIndicator(modifier = Modifier.size(16.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text(
+                        "Loading full playlist ($loadedCount)…",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Button(onClick = onPlay, shape = CircleShape, modifier = Modifier.height(46.dp)) {
+                Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("Play")
+            }
+            FilledTonalButton(onClick = onShuffle, shape = CircleShape, modifier = Modifier.height(46.dp)) {
+                Icon(Icons.Rounded.Shuffle, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("Shuffle")
+            }
+            FilledTonalIconButton(onClick = onToggleSearch, modifier = Modifier.size(46.dp)) {
+                Icon(if (searchOpen) Icons.Rounded.Close else Icons.Rounded.Search, contentDescription = "Filter tracks")
+            }
+        }
+
+        AnimatedVisibility(
+            visible = searchOpen,
+            enter = expandVertically(AriaMotion.spatialFast()) + fadeIn(),
+            exit = shrinkVertically(AriaMotion.spatialFast()) + fadeOut(),
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                placeholder = { Text("Filter in playlist…") },
+                singleLine = true,
+                shape = CircleShape,
+                leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                trailingIcon = if (query.isNotEmpty()) {
+                    { IconButton(onClick = { onQueryChange("") }) { Icon(Icons.Rounded.Close, "Clear") } }
+                } else null,
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            )
+        }
+
+        // Sort Chips Row (spring corner & color morph)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(top = 12.dp, bottom = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PlaylistSort.entries.forEach { option ->
+                val selected = sort == option
+                val corner by animateDpAsState(if (selected) 10.dp else 20.dp, AriaMotion.spatialFast(), label = "plSortCorner")
+                val bg by animateColorAsState(
+                    if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    AriaMotion.effects(),
+                    label = "plSortBg",
+                )
+                val fg by animateColorAsState(
+                    if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    AriaMotion.effects(),
+                    label = "plSortFg",
+                )
+                Surface(
+                    shape = RoundedCornerShape(corner),
+                    color = bg,
+                    onClick = { onSelectSort(option) },
+                ) {
+                    Text(
+                        option.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = fg,
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
                     )
                 }
             }
@@ -331,57 +818,63 @@ fun RemotePlaylistDetailScreen(
 }
 
 @Composable
-fun LocalPlaylistDetailScreen(
-    playlist: PlaylistEntity?,
-    songs: List<SongEntity>,
-    currentTrackId: String?,
-    isPlaying: Boolean,
-    cachedIds: Set<String>,
-    bottomPadding: PaddingValues,
-    onBack: () -> Unit,
-    onPlayTracks: (List<MediaMetadata>, Int, Boolean) -> Unit,
-    onDeletePlaylist: () -> Unit,
-    onTrackMore: (MediaMetadata) -> Unit,
+private fun PlaylistOptionRow(
+    icon: ImageVector,
+    label: String,
+    shape: RoundedCornerShape,
+    destructive: Boolean,
+    onClick: () -> Unit,
 ) {
-    val tracks = songs.map { it.toMediaMetadata() }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 24.dp),
+    val tint = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    val textColor = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        item {
-            DetailHeroHeader(
-                title = playlist?.name ?: "Playlist",
-                subtitle = "${tracks.size} tracks · Local playlist",
-                thumbnailUrl = playlist?.thumbnailUrl ?: tracks.firstOrNull()?.thumbnailUrl,
-                isSaved = null,
-                isPinned = false,
-                onBack = onBack,
-                onPlay = { onPlayTracks(tracks, 0, false) },
-                onShuffle = { onPlayTracks(tracks, 0, true) },
-                onToggleSave = {},
-                onTogglePin = {},
-                extraAction = {
-                    IconButton(onClick = {
-                        onDeletePlaylist()
-                        onBack()
-                    }) {
-                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete playlist", tint = MaterialTheme.colorScheme.error)
-                    }
-                },
-            )
-        }
-        itemsIndexed(tracks, key = { i, t -> "${i}_${t.id}" }) { idx, track ->
-            TrackRow(
-                track = track,
-                isCurrent = track.id == currentTrackId,
-                isPlaying = isPlaying && track.id == currentTrackId,
-                isCached = track.id in cachedIds,
-                onClick = { onPlayTracks(tracks, idx, false) },
-                onMoreClick = { onTrackMore(track) },
-                modifier = Modifier.padding(horizontal = 6.dp),
-            )
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(21.dp))
+            Text(label, style = MaterialTheme.typography.bodyLarge, color = textColor)
         }
     }
+}
+
+private fun filterAndSortTracks(
+    tracks: List<MediaMetadata>,
+    query: String,
+    sort: PlaylistSort,
+): List<MediaMetadata> {
+    val filtered = if (query.isBlank()) tracks else {
+        val q = query.trim().lowercase()
+        tracks.filter {
+            it.title.lowercase().contains(q) ||
+                it.artistText.lowercase().contains(q) ||
+                (it.album?.name?.lowercase()?.contains(q) == true)
+        }
+    }
+    return when (sort) {
+        PlaylistSort.DEFAULT -> filtered
+        PlaylistSort.TITLE -> filtered.sortedBy { it.title.lowercase() }
+        PlaylistSort.ARTIST -> filtered.sortedBy { it.artistText.lowercase() }
+        PlaylistSort.DURATION_ASC -> filtered.sortedBy { if (it.duration > 0) it.duration else Int.MAX_VALUE }
+        PlaylistSort.DURATION_DESC -> filtered.sortedByDescending { it.duration }
+        PlaylistSort.REVERSE -> filtered.reversed()
+    }
+}
+
+private fun formatTrackSummary(tracks: List<MediaMetadata>): String {
+    val totalSec = tracks.sumOf { it.duration.coerceAtLeast(0).toLong() }
+    val countText = "${tracks.size} ${if (tracks.size == 1) "track" else "tracks"}"
+    if (totalSec <= 0L) return countText
+    val hrs = totalSec / 3600L
+    val mins = (totalSec % 3600L) / 60L
+    val durText = if (hrs > 0) "${hrs}h ${mins}m" else "${mins} min"
+    return "$countText · $durText"
 }
 
 @Composable
@@ -422,14 +915,14 @@ fun BrowseMoodScreen(
                 ) {
                     s.data.items.forEach { group ->
                         group.title?.let { title ->
-                            item(key = "bhdr_$title") { ExpressiveSectionHeader(title = title) }
+                            item(key = "bhdr_$title", contentType = "section_header") { ExpressiveSectionHeader(title = title) }
                         }
-                        item(key = "brow_${group.title}_${group.items.size}") {
+                        item(key = "brow_${group.title}_${group.items.size}", contentType = "carousel") {
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                items(group.items, key = { it.id }) { item ->
+                                items(group.items, key = { it.id }, contentType = { "card" }) { item ->
                                     when (item) {
                                         is SongItem -> MediaCard(item.title, item.artists.joinToString(", ") { it.name }, item.thumbnail.highResThumbnail(544), false, { onPlayTrack(item.toAriaMetadata()) })
                                         is AlbumItem -> MediaCard(item.title, item.artists?.joinToString(", ") { it.name }.orEmpty(), item.thumbnail.highResThumbnail(544), false, { onOpenAlbum(item.browseId) })
@@ -458,7 +951,6 @@ private fun DetailHeroHeader(
     onShuffle: () -> Unit,
     onToggleSave: () -> Unit,
     onTogglePin: () -> Unit,
-    extraAction: (@Composable () -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -468,23 +960,22 @@ private fun DetailHeroHeader(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
+            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
             Row {
                 if (isSaved != null) {
-                    IconButton(onClick = onToggleSave) {
+                    IconButton(onClick = onToggleSave, modifier = Modifier.size(48.dp)) {
                         Icon(if (isSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, contentDescription = "Save")
                     }
                 }
-                IconButton(onClick = onTogglePin) {
+                IconButton(onClick = onTogglePin, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Rounded.PushPin, contentDescription = "Pin", tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                extraAction?.invoke()
             }
         }
         ArtImage(
             url = thumbnailUrl,
             contentDescription = title,
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(26.dp),
             modifier = Modifier.size(210.dp),
         )
         Spacer(Modifier.height(14.dp))
@@ -500,12 +991,12 @@ private fun DetailHeroHeader(
         Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = onPlay, shape = CircleShape) {
+            Button(onClick = onPlay, shape = CircleShape, modifier = Modifier.height(46.dp)) {
                 Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
                 Text("Play")
             }
-            FilledTonalButton(onClick = onShuffle, shape = CircleShape) {
+            FilledTonalButton(onClick = onShuffle, shape = CircleShape, modifier = Modifier.height(46.dp)) {
                 Icon(Icons.Rounded.Shuffle, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
                 Text("Shuffle")

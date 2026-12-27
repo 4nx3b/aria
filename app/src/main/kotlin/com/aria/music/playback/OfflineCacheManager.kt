@@ -51,53 +51,56 @@ class OfflineCacheManager @Inject constructor(
 
     fun cacheTrack(track: MediaMetadata, audioQuality: AudioQuality = AudioQuality.HIGH) {
         if (track.id in _activeDownloads.value) return
-        val cm = connectivityManager ?: return
-        scope.launch {
-            _activeDownloads.update { it + (track.id to 0f) }
-            try {
-                dao.insertSongIgnore(SongEntity.fromMetadata(track))
-                val playbackData = YTPlayerUtils.playerResponseForPlayback(
-                    videoId = track.id,
-                    audioQuality = audioQuality,
-                    connectivityManager = cm,
-                ).getOrThrow()
+        scope.launch { cacheTrackSync(track, audioQuality) }
+    }
 
-                val okHttp = OkHttpDataSource.Factory(AppProxy.sharedClient)
-                    .setDefaultRequestProperties(playbackData.streamHeaders)
-                val upstream = DefaultDataSource.Factory(context, okHttp).createDataSource()
-                val sinkFactory = CacheDataSink.Factory()
-                    .setCache(playerCache)
-                    .setFragmentSize(5L * 1024L * 1024L)
-                val cacheDs = CacheDataSource(
-                    playerCache,
-                    upstream,
-                    androidx.media3.datasource.FileDataSource(),
-                    sinkFactory.createDataSink(),
-                    CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR,
-                    null,
-                )
-                val dataSpec = DataSpec.Builder()
-                    .setUri(Uri.parse(playbackData.streamUrl))
-                    .setKey(track.id)
-                    .build()
-                val writer = CacheWriter(
-                    cacheDs,
-                    dataSpec,
-                    null,
-                ) { requestLength, bytesCached, _ ->
-                    if (requestLength > 0L) {
-                        val frac = (bytesCached.toFloat() / requestLength.toFloat()).coerceIn(0f, 1f)
-                        _activeDownloads.update { it + (track.id to frac) }
-                    }
+    suspend fun cacheTrackSync(track: MediaMetadata, audioQuality: AudioQuality = AudioQuality.HIGH) {
+        if (track.id in _activeDownloads.value) return
+        val cm = connectivityManager ?: return
+        _activeDownloads.update { it + (track.id to 0f) }
+        try {
+            dao.insertSongIgnore(SongEntity.fromMetadata(track))
+            val playbackData = YTPlayerUtils.playerResponseForPlayback(
+                videoId = track.id,
+                audioQuality = audioQuality,
+                connectivityManager = cm,
+            ).getOrThrow()
+
+            val okHttp = OkHttpDataSource.Factory(AppProxy.sharedClient)
+                .setDefaultRequestProperties(playbackData.streamHeaders)
+            val upstream = DefaultDataSource.Factory(context, okHttp).createDataSource()
+            val sinkFactory = CacheDataSink.Factory()
+                .setCache(playerCache)
+                .setFragmentSize(5L * 1024L * 1024L)
+            val cacheDs = CacheDataSource(
+                playerCache,
+                upstream,
+                androidx.media3.datasource.FileDataSource(),
+                sinkFactory.createDataSink(),
+                CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR,
+                null,
+            )
+            val dataSpec = DataSpec.Builder()
+                .setUri(Uri.parse(playbackData.streamUrl))
+                .setKey(track.id)
+                .build()
+            val writer = CacheWriter(
+                cacheDs,
+                dataSpec,
+                null,
+            ) { requestLength, bytesCached, _ ->
+                if (requestLength > 0L) {
+                    val frac = (bytesCached.toFloat() / requestLength.toFloat()).coerceIn(0f, 1f)
+                    _activeDownloads.update { it + (track.id to frac) }
                 }
-                writer.cache()
-                stateBus.markCached(track.id)
-            } catch (e: Exception) {
-                Timber.w(e, "Offline cache failed for ${track.id}")
-                stateBus.postError("Offline save failed: ${e.message ?: "error"}")
-            } finally {
-                _activeDownloads.update { it - track.id }
             }
+            writer.cache()
+            stateBus.markCached(track.id)
+        } catch (e: Exception) {
+            Timber.w(e, "Offline cache failed for ${track.id}")
+            stateBus.postError("Offline save failed: ${e.message ?: "error"}")
+        } finally {
+            _activeDownloads.update { it - track.id }
         }
     }
 

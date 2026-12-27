@@ -4,7 +4,10 @@ import android.content.Context
 import android.os.Build
 import android.os.PowerManager
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -63,6 +66,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +85,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -104,6 +109,7 @@ import com.aria.music.models.MediaMetadata
 import com.aria.music.ui.theme.AriaMotion
 import com.aria.music.ui.theme.LocalAriaTokens
 import com.aria.music.ui.theme.LocalExpressiveMotionEnabled
+import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -254,22 +260,22 @@ fun ExpressiveWavySeekBar(
         animationSpec = AriaMotion.spatialFast(),
         label = "thumbH",
     )
-    // Reusable Path eliminates per-frame GC allocations while the wave animates
+    // Reusable Path retains internal buffers across animation frames via rewind()
     val wavePath = remember { Path() }
-    val phase = if (animateWave) {
+    val phaseState = if (animateWave) {
         val phaseTransition = rememberInfiniteTransition(label = "wavePhase")
         phaseTransition.animateFloat(
             initialValue = 0f,
             targetValue = (2.0 * PI).toFloat(),
             animationSpec = infiniteRepeatable(tween(1500, easing = LinearEasing)),
             label = "phase",
-        ).value
-    } else 0f
+        )
+    } else null
 
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(40.dp)
+            .height(48.dp)
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
                     val frac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
@@ -327,7 +333,8 @@ fun ExpressiveWavySeekBar(
         val activeLimit = (activeEndX - gapPx).coerceAtLeast(0f)
         if (activeLimit > 2f) {
             if (waveAmp > 0.02f) {
-                wavePath.reset()
+                val phase = phaseState?.value ?: 0f
+                wavePath.rewind()
                 val wavelength = 34.dp.toPx()
                 val maxAmp = 4.2.dp.toPx() * waveAmp
                 var x = 0f
@@ -497,13 +504,18 @@ fun ExpressivePlaybackTransport(
     }
 }
 
-/** Floating expressive mini player docked directly above the floating nav pill. */
+/**
+ * Floating expressive mini player docked directly above the floating nav pill.
+ * Progress ticks are isolated inside [MiniPlayerProgressBar] so playback never
+ * recomposes the track row, artwork, or root scaffold.
+ */
 @Composable
 fun ExpressiveMiniPlayer(
     track: MediaMetadata,
     playing: Boolean,
     buffering: Boolean,
-    progress: Float,
+    positionMsFlow: StateFlow<Long>,
+    durationMsFlow: StateFlow<Long>,
     blurEnabled: Boolean,
     onOpenPlayer: () -> Unit,
     onTogglePlay: () -> Unit,
@@ -512,6 +524,7 @@ fun ExpressiveMiniPlayer(
     modifier: Modifier = Modifier,
 ) {
     val tokens = LocalAriaTokens.current
+    val haptic = LocalHapticFeedback.current
     var dragX by remember { mutableFloatStateOf(0f) }
     val animatedDragX by animateFloatAsState(
         targetValue = dragX,
@@ -526,6 +539,7 @@ fun ExpressiveMiniPlayer(
         animationSpec = AriaMotion.spatialDefault(),
         label = "miniPlayCorner",
     )
+    val tapSrc = remember { MutableInteractionSource() }
 
     Surface(
         shape = RoundedCornerShape(24.dp),
@@ -535,13 +549,23 @@ fun ExpressiveMiniPlayer(
         modifier = modifier
             .fillMaxWidth()
             .height(tokens.miniPlayerHeight)
-            .graphicsLayer { translationX = animatedDragX }
+            .expressivePressScale(0.98f, tapSrc)
+            .graphicsLayer {
+                translationX = animatedDragX
+                rotationZ = animatedDragX * 0.012f
+            }
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
                     onDragEnd = {
                         when {
-                            dragX < -120f -> onNext()
-                            dragX > 120f -> onPrevious()
+                            dragX < -115f -> {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onNext()
+                            }
+                            dragX > 115f -> {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onPrevious()
+                            }
                         }
                         dragX = 0f
                     },
@@ -551,7 +575,7 @@ fun ExpressiveMiniPlayer(
                     },
                 )
             }
-            .clickable(onClick = onOpenPlayer),
+            .clickable(interactionSource = tapSrc, indication = null, onClick = onOpenPlayer),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Row(
@@ -560,12 +584,21 @@ fun ExpressiveMiniPlayer(
                     .padding(start = 9.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ArtImage(
-                    url = track.thumbnailUrl,
-                    contentDescription = track.title,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.size(tokens.coverMini),
-                )
+                AnimatedContent(
+                    targetState = track.id to track.thumbnailUrl,
+                    transitionSpec = {
+                        (fadeIn(tween(220)) + scaleIn(initialScale = 0.86f, animationSpec = AriaMotion.spatialFast())) togetherWith
+                            (fadeOut(tween(150)) + scaleOut(targetScale = 0.86f))
+                    },
+                    label = "miniArtSwap",
+                ) { (_, url) ->
+                    ArtImage(
+                        url = url,
+                        contentDescription = track.title,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.size(tokens.coverMini),
+                    )
+                }
                 Spacer(Modifier.width(12.dp))
                 AnimatedContent(
                     targetState = track.id to (track.title to track.artistText),
@@ -594,12 +627,16 @@ fun ExpressiveMiniPlayer(
                     }
                 }
                 Spacer(Modifier.width(8.dp))
+                val playBtnSrc = remember { MutableInteractionSource() }
                 Surface(
                     shape = RoundedCornerShape(playCorner),
                     color = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     onClick = onTogglePlay,
-                    modifier = Modifier.size(width = 48.dp, height = 42.dp),
+                    interactionSource = playBtnSrc,
+                    modifier = Modifier
+                        .size(width = 48.dp, height = 42.dp)
+                        .expressivePressScale(0.90f, playBtnSrc),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         if (buffering) {
@@ -608,15 +645,24 @@ fun ExpressiveMiniPlayer(
                                 modifier = Modifier.size(22.dp),
                             )
                         } else {
-                            Icon(
-                                imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = if (playing) "Pause" else "Play",
-                                modifier = Modifier.size(24.dp),
-                            )
+                            AnimatedContent(
+                                targetState = playing,
+                                transitionSpec = {
+                                    (fadeIn(tween(140)) + scaleIn(initialScale = 0.72f)) togetherWith
+                                        (fadeOut(tween(100)) + scaleOut(targetScale = 0.72f))
+                                },
+                                label = "miniPlayIcon",
+                            ) { isPlaying ->
+                                Icon(
+                                    imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = if (isPlaying) "Pause" else "Play",
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
                         }
                     }
                 }
-                IconButton(onClick = onNext, modifier = Modifier.size(40.dp)) {
+                IconButton(onClick = onNext, modifier = Modifier.size(44.dp)) {
                     Icon(
                         Icons.Rounded.SkipNext,
                         contentDescription = "Next",
@@ -624,22 +670,40 @@ fun ExpressiveMiniPlayer(
                     )
                 }
             }
-            // Live slim progress bar integrated flush along bottom edge
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .height(2.5.dp)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(progress.coerceIn(0f, 1f))
-                        .background(MaterialTheme.colorScheme.primary),
-                )
-            }
+            // Isolated draw-phase progress bar (never recomposes parent on ticks!)
+            MiniPlayerProgressBar(
+                positionMsFlow = positionMsFlow,
+                durationMsFlow = durationMsFlow,
+                modifier = Modifier.align(Alignment.BottomStart),
+            )
         }
+    }
+}
+
+@Composable
+private fun MiniPlayerProgressBar(
+    positionMsFlow: StateFlow<Long>,
+    durationMsFlow: StateFlow<Long>,
+    modifier: Modifier = Modifier,
+) {
+    val pos by positionMsFlow.collectAsState()
+    val dur by durationMsFlow.collectAsState()
+    val progress = (pos.toFloat() / dur.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(2.5.dp)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = progress
+                    transformOrigin = TransformOrigin(0f, 0.5f)
+                }
+                .background(MaterialTheme.colorScheme.primary),
+        )
     }
 }
 
@@ -699,6 +763,12 @@ fun ExpressiveFloatingNavBar(
                     animationSpec = AriaMotion.spatialFast(),
                     label = "navWeight",
                 )
+                val tabSrc = remember { MutableInteractionSource() }
+                val iconScale by animateFloatAsState(
+                    targetValue = if (selected) 1.08f else 0.96f,
+                    animationSpec = AriaMotion.spatialFast(),
+                    label = "navIconScale",
+                )
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -706,8 +776,9 @@ fun ExpressiveFloatingNavBar(
                         .fillMaxHeight()
                         .clip(CircleShape)
                         .background(pillColor)
+                        .expressivePressScale(0.92f, tabSrc)
                         .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
+                            interactionSource = tabSrc,
                             indication = null,
                             onClick = { onSelect(item.route) },
                         ),
@@ -721,9 +792,18 @@ fun ExpressiveFloatingNavBar(
                             imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
                             contentDescription = item.label,
                             tint = contentColor,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier
+                                .size(22.dp)
+                                .graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                },
                         )
-                        if (selected) {
+                        AnimatedVisibility(
+                            visible = selected,
+                            enter = expandHorizontally(AriaMotion.spatialFast()) + fadeIn(AriaMotion.effects()),
+                            exit = shrinkHorizontally(AriaMotion.spatialFast()) + fadeOut(tween(110)),
+                        ) {
                             Text(
                                 text = item.label,
                                 style = MaterialTheme.typography.labelLarge,

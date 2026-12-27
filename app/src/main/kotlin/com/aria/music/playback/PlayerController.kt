@@ -176,6 +176,27 @@ class PlayerController @Inject constructor(
         c.addMediaItem(track.toMediaItem())
     }
 
+    fun playNextTracks(tracks: List<MediaMetadata>) {
+        if (tracks.isEmpty()) return
+        val c = controller ?: return
+        if (c.mediaItemCount == 0) {
+            playTracks(tracks, 0)
+            return
+        }
+        val insertAt = (c.currentMediaItemIndex + 1).coerceAtMost(c.mediaItemCount)
+        c.addMediaItems(insertAt, tracks.map { it.toMediaItem() })
+    }
+
+    fun addTracksToQueue(tracks: List<MediaMetadata>) {
+        if (tracks.isEmpty()) return
+        val c = controller ?: return
+        if (c.mediaItemCount == 0) {
+            playTracks(tracks, 0)
+            return
+        }
+        c.addMediaItems(tracks.map { it.toMediaItem() })
+    }
+
     fun moveQueueItem(from: Int, to: Int) {
         val c = controller ?: return
         if (from in 0 until c.mediaItemCount && to in 0 until c.mediaItemCount) {

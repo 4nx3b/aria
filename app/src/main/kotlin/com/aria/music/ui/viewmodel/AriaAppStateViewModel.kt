@@ -210,9 +210,41 @@ class AriaAppStateViewModel @Inject constructor(
         }
     }
 
+    fun renamePlaylist(playlistId: String, name: String, description: String = "") {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.updatePlaylistMeta(playlistId, trimmed, description.trim(), System.currentTimeMillis())
+        }
+    }
+
+    fun removeTrackFromPlaylist(playlistId: String, songId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.removeSongFromPlaylist(playlistId, songId)
+            dao.touchPlaylist(playlistId, System.currentTimeMillis())
+        }
+    }
+
     fun addTrackToPlaylist(playlistId: String, track: MediaMetadata) {
         viewModelScope.launch(Dispatchers.IO) {
             dao.addSongToPlaylist(playlistId, SongEntity.fromMetadata(track))
+        }
+    }
+
+    fun downloadPlaylistOffline(tracks: List<MediaMetadata>) {
+        val cached = playerController.cachedTrackIds.value
+        val pending = tracks.filter { it.id !in cached }
+        if (pending.isEmpty()) {
+            _backupNotice.value = "All tracks are already saved offline"
+            return
+        }
+        val quality = settings.value.audioQuality
+        _backupNotice.value = "Saving ${pending.size} track${if (pending.size == 1) "" else "s"} offline…"
+        viewModelScope.launch(Dispatchers.IO) {
+            pending.forEach { track ->
+                offlineCacheManager.cacheTrackSync(track, quality)
+            }
+            _backupNotice.value = "Finished saving ${pending.size} track${if (pending.size == 1) "" else "s"} offline"
         }
     }
 

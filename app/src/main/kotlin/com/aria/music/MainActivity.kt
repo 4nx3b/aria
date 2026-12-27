@@ -12,9 +12,14 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -90,6 +95,7 @@ import com.aria.music.ui.components.ExpressiveFloatingNavBar
 import com.aria.music.ui.components.ExpressiveMiniPlayer
 import com.aria.music.ui.components.FloatingBottomScrim
 import com.aria.music.ui.components.NavDestinationItem
+import com.aria.music.ui.components.expressivePressScale
 import com.aria.music.ui.screens.auth.YouTubeLoginScreen
 import com.aria.music.ui.screens.details.AlbumDetailScreen
 import com.aria.music.ui.screens.details.ArtistDetailScreen
@@ -200,8 +206,6 @@ private fun AriaRoot(
     val currentIndex by controller.currentIndex.collectAsState()
     val isPlaying by controller.isPlaying.collectAsState()
     val isBuffering by controller.isBuffering.collectAsState()
-    val positionMs by controller.positionMs.collectAsState()
-    val durationMs by controller.durationMs.collectAsState()
     val shuffle by controller.shuffleEnabled.collectAsState()
     val repeat by controller.repeatMode.collectAsState()
     val speed by controller.playbackSpeed.collectAsState()
@@ -258,6 +262,26 @@ private fun AriaRoot(
                 navController = navController,
                 startDestination = "home",
                 modifier = Modifier.fillMaxSize(),
+                enterTransition = {
+                    if (settings.expressiveMotion) {
+                        slideInHorizontally(tween(240)) { (it * 0.08f).toInt() } + fadeIn(tween(200))
+                    } else fadeIn(tween(120))
+                },
+                exitTransition = {
+                    if (settings.expressiveMotion) {
+                        slideOutHorizontally(tween(200)) { -(it * 0.04f).toInt() } + fadeOut(tween(160))
+                    } else fadeOut(tween(100))
+                },
+                popEnterTransition = {
+                    if (settings.expressiveMotion) {
+                        slideInHorizontally(tween(240)) { -(it * 0.06f).toInt() } + fadeIn(tween(200))
+                    } else fadeIn(tween(120))
+                },
+                popExitTransition = {
+                    if (settings.expressiveMotion) {
+                        slideOutHorizontally(tween(220)) { (it * 0.08f).toInt() } + fadeOut(tween(160))
+                    } else fadeOut(tween(100))
+                },
             ) {
                 composable("home") {
                     val homeVm: HomeViewModel = hiltViewModel()
@@ -375,10 +399,17 @@ private fun AriaRoot(
                         isPinned = pinnedItems.any { it.id == id },
                         currentTrackId = currentTrack?.id,
                         isPlaying = isPlaying,
+                        likedIds = likedIds,
                         cachedIds = cachedIds,
+                        swipeEnabled = settings.swipeActionsEnabled,
                         bottomPadding = floatingPadding,
                         onBack = { navController.popBackStack() },
                         onPlayTracks = { tracks, idx, shuf -> controller.playTracks(tracks, idx, shuf) },
+                        onPlayNextTracks = { controller.playNextTracks(it) },
+                        onAddTracksToQueue = { controller.addTracksToQueue(it) },
+                        onDownloadOffline = { appVm.downloadPlaylistOffline(it) },
+                        onSwipePlayNext = { controller.playNext(it) },
+                        onSwipeToggleLike = { appVm.toggleLike(it) },
                         onTogglePin = { title, sub, thumb -> appVm.togglePin(id, "playlist", title, sub, thumb) },
                         onTrackMore = { actionTrack = it },
                     )
@@ -393,10 +424,19 @@ private fun AriaRoot(
                         songs = songs,
                         currentTrackId = currentTrack?.id,
                         isPlaying = isPlaying,
+                        likedIds = likedIds,
                         cachedIds = cachedIds,
+                        swipeEnabled = settings.swipeActionsEnabled,
                         bottomPadding = floatingPadding,
                         onBack = { navController.popBackStack() },
                         onPlayTracks = { tracks, idx, shuf -> controller.playTracks(tracks, idx, shuf) },
+                        onPlayNextTracks = { controller.playNextTracks(it) },
+                        onAddTracksToQueue = { controller.addTracksToQueue(it) },
+                        onDownloadOffline = { appVm.downloadPlaylistOffline(it) },
+                        onSwipePlayNext = { controller.playNext(it) },
+                        onSwipeToggleLike = { appVm.toggleLike(it) },
+                        onRenamePlaylist = { name, desc -> appVm.renamePlaylist(id, name, desc) },
+                        onRemoveTrack = { songId -> appVm.removeTrackFromPlaylist(id, songId) },
                         onDeletePlaylist = { appVm.deletePlaylist(id) },
                         onTrackMore = { actionTrack = it },
                     )
@@ -475,12 +515,12 @@ private fun AriaRoot(
             FloatingBottomScrim(modifier = Modifier.align(Alignment.BottomCenter)) {
                 val track = currentTrack
                 if (track != null) {
-                    val progress = (positionMs.toFloat() / durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
                     ExpressiveMiniPlayer(
                         track = track,
                         playing = isPlaying,
                         buffering = isBuffering,
-                        progress = progress,
+                        positionMsFlow = controller.positionMs,
+                        durationMsFlow = controller.durationMs,
                         blurEnabled = settings.floatingBlur,
                         onOpenPlayer = { playerExpanded = true },
                         onTogglePlay = { controller.togglePlayPause() },
@@ -510,8 +550,8 @@ private fun AriaRoot(
         // Full-screen Spring-Animated Now Playing Sheet
         AnimatedVisibility(
             visible = playerExpanded && currentTrack != null,
-            enter = slideInVertically(animationSpec = AriaMotion.spatialSlow()) { it } + fadeIn(),
-            exit = slideOutVertically(animationSpec = AriaMotion.spatialDefault()) { it } + fadeOut(),
+            enter = slideInVertically(animationSpec = AriaMotion.spatialSlow()) { it } + scaleIn(initialScale = 0.96f, animationSpec = AriaMotion.spatialDefault()) + fadeIn(tween(180)),
+            exit = slideOutVertically(animationSpec = AriaMotion.spatialDefault()) { it } + scaleOut(targetScale = 0.96f) + fadeOut(tween(150)),
         ) {
             currentTrack?.let { track ->
                 NowPlayingScreen(
@@ -520,13 +560,14 @@ private fun AriaRoot(
                     currentIndex = currentIndex,
                     playing = isPlaying,
                     buffering = isBuffering,
-                    positionMs = positionMs,
-                    durationMs = durationMs,
+                    positionMsFlow = controller.positionMs,
+                    durationMsFlow = controller.durationMs,
                     shuffleEnabled = shuffle,
                     repeatMode = repeat,
                     playbackSpeed = speed,
                     playbackPitch = pitch,
                     isLiked = track.id in likedIds,
+                    isCached = track.id in cachedIds,
                     streamStats = streamStats,
                     sleepTimerRemainingMs = sleepMs,
                     sleepAfterTrack = sleepEndOfTrack,
@@ -547,6 +588,10 @@ private fun AriaRoot(
                     onToggleLike = { appVm.toggleLike(track) },
                     onStartRadio = { appVm.startRadioFrom(track) },
                     onAddToPlaylist = { playlistPickerTrack = track },
+                    onToggleOffline = {
+                        if (track.id in cachedIds) appVm.removeOfflineTrack(track.id)
+                        else appVm.downloadTrackForOffline(track)
+                    },
                     onOpenArtist = {
                         playerExpanded = false
                         navController.navigate("artist/${enc(it)}")
@@ -691,10 +736,12 @@ private fun ActionSheetRow(
     label: String,
     onClick: () -> Unit,
 ) {
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .expressivePressScale(0.97f, src)
+            .clickable(interactionSource = src, indication = null, onClick = onClick)
             .padding(vertical = 13.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

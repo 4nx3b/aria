@@ -58,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -70,6 +71,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.aria.music.models.MediaMetadata
 import com.aria.music.models.StreamStats
 import com.aria.music.playback.detectAudioOutputRoute
@@ -197,15 +200,15 @@ fun DynamicMeshBackdrop(
     }
     val animate = motion && playing && !powerSave && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
 
-    val angle = if (animate) {
+    val angleState = if (animate) {
         val transition = rememberInfiniteTransition(label = "mesh")
         transition.animateFloat(
             initialValue = 0f,
             targetValue = (2 * PI).toFloat(),
-            animationSpec = infiniteRepeatable(tween(20_000, easing = LinearEasing), RepeatMode.Restart),
+            animationSpec = infiniteRepeatable(tween(24_000, easing = LinearEasing), RepeatMode.Restart),
             label = "meshAngle",
-        ).value
-    } else 0.7f
+        )
+    } else remember { androidx.compose.runtime.mutableFloatStateOf(0.7f) }
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         val shader = remember { RuntimeShader(MESH_AGSL) }
@@ -214,17 +217,25 @@ fun DynamicMeshBackdrop(
         val c2 = colors.secondary.toArgb()
         val c3 = colors.tertiary.toArgb()
         val base = colors.deepBackground.toArgb()
-        Canvas(modifier = modifier.fillMaxSize()) {
-            shader.setFloatUniform("uResolution", size.width, size.height)
-            shader.setFloatUniform("uTime", angle)
-            shader.setColorUniform("uColor1", c1)
-            shader.setColorUniform("uColor2", c2)
-            shader.setColorUniform("uColor3", c3)
-            shader.setColorUniform("uBase", base)
-            drawRect(brush = brush)
-        }
+        // Scope size & color uniforms in drawWithCache; only uTime updates per frame!
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    shader.setFloatUniform("uResolution", size.width, size.height)
+                    shader.setColorUniform("uColor1", c1)
+                    shader.setColorUniform("uColor2", c2)
+                    shader.setColorUniform("uColor3", c3)
+                    shader.setColorUniform("uBase", base)
+                    onDrawBehind {
+                        shader.setFloatUniform("uTime", angleState.value)
+                        drawRect(brush = brush)
+                    }
+                },
+        )
     } else {
         Canvas(modifier = modifier.fillMaxSize()) {
+            val angle = angleState.value
             drawRect(Brush.verticalGradient(listOf(colors.deepBackground, Color(0xFF07070B))))
             val c1 = Offset(size.width * (0.3f + 0.18f * cos(angle)), size.height * (0.24f + 0.12f * sin(angle)))
             val c2 = Offset(size.width * (0.72f + 0.16f * sin(angle * 0.8f)), size.height * (0.42f + 0.14f * cos(angle * 0.9f)))
@@ -236,22 +247,44 @@ fun DynamicMeshBackdrop(
     }
 }
 
-/** Blurred album artwork backdrop for Now Playing (Android 12+ RenderEffect, graceful fallback below). */
+/**
+ * Downsampled blurred album artwork backdrop for Now Playing.
+ * Decoding at 96×96 before RenderEffect blur cuts GPU fill cost dramatically
+ * while yielding an even smoother, silkier wash with zero stutter.
+ */
 @Composable
 fun BlurredCoverBackdrop(
     thumbnailUrl: String?,
     fallback: ArtworkColors,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val request = remember(thumbnailUrl, context) {
+        thumbnailUrl?.takeIf { it.isNotBlank() }?.let { url ->
+            ImageRequest.Builder(context)
+                .data(url)
+                .size(96, 96)
+                .crossfade(true)
+                .build()
+        }
+    }
     Box(modifier = modifier.fillMaxSize().background(fallback.deepBackground)) {
-        if (!thumbnailUrl.isNullOrBlank() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (request != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             AsyncImage(
-                model = thumbnailUrl,
+                model = request,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .blur(64.dp),
+                    .blur(26.dp),
+            )
+        } else if (request != null) {
+            AsyncImage(
+                model = request,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alpha = 0.42f,
+                modifier = Modifier.fillMaxSize(),
             )
         }
         Box(
@@ -259,9 +292,9 @@ fun BlurredCoverBackdrop(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to Color.Black.copy(alpha = 0.34f),
-                        0.55f to Color.Black.copy(alpha = 0.62f),
-                        1.0f to Color(0xFF07070A).copy(alpha = 0.92f),
+                        0.0f to Color.Black.copy(alpha = 0.30f),
+                        0.50f to Color.Black.copy(alpha = 0.56f),
+                        1.0f to Color(0xFF07070A).copy(alpha = 0.90f),
                     ),
                 ),
         )

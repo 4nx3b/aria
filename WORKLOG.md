@@ -94,3 +94,32 @@ Offload heavy background audio/DSP/effects and artwork palette processing into a
     - `lib/armeabi-v7a/libaria_core.so` — 218,488 bytes (214 KB)
 - **CI Status**: Green. Update installs cleanly in-place over `v1.0.6` and `v1.0.4`.
 - **Release URL**: https://github.com/4nx3b/aria/releases/tag/v1.0.8
+
+---
+
+## Round 4 — Minimal Butter-Smooth Player Redesign, Full Playlist Pagination & Controls, Micro-Transitions (2026-12-27)
+
+### Goal
+Applied the newly installed `ui-android-studio` suite (`material-3-expressive-ui`, `jetpack-compose-performance`, `ui-ux-pro-max`) to:
+1. Fix remote playlists > 100 songs by paginating every `songsContinuation` token cleanly.
+2. Add full sorting, inline search/filter, batch queue/offline actions, share, rename, remove track, and delete confirmation to playlist pages.
+3. Redesign Now Playing into a calm, minimal, spacious Material 3 Expressive player and eliminate playback-tick/GPU stuttering.
+4. Add crisp spring/fade/morph micro-transitions across navigation, mini player, nav pill, chips, buttons, and lists.
+
+### Changes Implemented
+- **Full Playlist Pagination (`DetailAndStatsViewModels.kt`)**:
+  - `loadPlaylist()` cancels previous jobs, immediately displays the first ~100 tracks, then loops `YouTube.playlistContinuation(token)` with cycle detection, deduplication (`setVideoId ?: id`), safety caps (50 pages / 5,000 tracks), and `playlistLoadingMore` indicator.
+- **Playlist Controls & Options (`AriaConstants.kt`, `DetailScreens.kt`, `PlayerController.kt`, `OfflineCacheManager.kt`, `AriaAppStateViewModel.kt`)**:
+  - Added `PlaylistSort` (`Original`, `Title`, `Artist`, `Shortest`, `Longest`, `Reversed`) with spring-morphing sort chips.
+  - Added collapsible inline playlist search filter, total duration summary, `Loading full playlist` pill, swipe track actions, `contentType` + `animateItem()` list animations.
+  - Added grouped options bottom sheet: Play next, Add all to queue, Save all offline (sequential `cacheTrackSync` so large playlists don't flood connections), Pin/Unpin, Share link (remote), Rename/edit description dialog + remove track button + delete confirmation dialog (local).
+- **Minimal Player Redesign & Stutter Elimination (`NowPlayingSheet.kt`, `AriaEnhancedComponents.kt`, `ExpressiveComponents.kt`, `MainActivity.kt`)**:
+  - **Zero root tick recomposition**: removed `positionMs` / `durationMs` collection from `AriaRoot` and root `NowPlayingScreen`; isolated them inside `MiniPlayerProgressBar` (using `graphicsLayer { scaleX }`), `PlayerSeekSection`, and `LyricsStage`.
+  - **GPU & Compose performance**: `DynamicMeshBackdrop` moved size & color uniforms into `drawWithCache` (only `uTime` updates per frame); `BlurredCoverBackdrop` downsamples cover art to `96×96` before `blur(26.dp)`; `ExpressiveWavySeekBar` switched to `Path.rewind()` with 48dp touch height; `ArtworkStage` uses single `graphicsLayer` (no dynamic shadow re-rasterization during spring animations!); `LyricsStage` and `QueueStage` add `key`, `contentType`, `graphicsLayer`, and `animateItem()`.
+  - **Calm minimal hierarchy**: collapse chevron | quiet album/quality label | single `⋯` More button (grouped M3E sheet holding Playlist, Radio, Offline, Share, EQ/Rust DSP, Signal Path, Sleep timer, Speed/Pitch, A–B loop) → generous rounded artwork (swipe next/prev with tilt + double-tap heart burst!) → title/artist + morphing Like heart → isolated wavy seek bar + `tnum` timestamps → airy Shuffle / morphing Transport / Repeat → quiet 3-slot bottom bar (`Lyrics` | Output/Timer/DSP pill | `Queue`).
+  - **Adaptive two-pane** layout for wide/landscape screens (`maxWidth >= 600dp`).
+- **Micro-Transitions Everywhere**:
+  - `NavHost` directional slide+fade transitions honoring `expressiveMotion`, spring+scale Now Playing sheet transition, `ExpressiveFloatingNavBar` expanding label & icon bounce, `ExpressiveMiniPlayer` artwork crossfade / morphing play-pause / drag tilt, spring press-scale on buttons/rows/chips, and active Shuffle/Repeat indicator dots.
+
+### Commits & CI History
+- Pending push and GitHub Actions verification.

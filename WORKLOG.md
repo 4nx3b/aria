@@ -258,3 +258,24 @@ Execute Wave 4 (Items #26–#33): 7 selectable artwork styles, 8 backdrops, Canv
   - Run `52108903270` ✅ **GREEN** — Released **`v1.0.17`** (`Aria-v1.0.17.apk`, 6,828,556 bytes, `versionCode=17`, `versionName=1.0.17`, V2 SHA-256 verified identical: `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`).
 - **CI Status**: Green. Update installs cleanly in-place over `v1.0.15`..`v1.0.4`.
 - **Release URL**: https://github.com/4nx3b/aria/releases/tag/v1.0.17
+
+---
+
+## Round 10 — ArchiveTune Port Waves 5 & 6: Social, Cloud Sync, Listen Together, Recognition, Multi-Source Router & Platform Integrations (2026-12-27)
+
+### Goal
+Complete the final items (#34–#49) of the 49-item `4nx3b/ArchiveTune` porting roadmap: Last.fm, ListenBrainz, Discord RPC, Cloud SAF/WebDAV Sync, Listen Together WebSocket rooms, Music Recognition, Multi-Source Router & connectors, Android Auto browse tree, Cast helper, and Multi-Account Quick Switcher.
+
+### Changes Implemented
+- **Scrobbling & Discord (`integrations/LastFmClient.kt`, `ListenBrainzClient.kt`, `DiscordRpcClient.kt`, `MusicService.kt`, `IntegrationsDialog.kt`)**: MD5 `api_sig` Last.fm auth/scrobble/stats dashboard, ListenBrainz `playing_now`/`single` submission, Discord Gateway `wss://gateway.discord.gg` presence updater (user-configured tokens, zero hardcoded secrets).
+- **Cloud Backup Sync (`data/backup/CloudBackupManager.kt`, `BackupRestoreManager.kt`)**: zero-dependency Android SDK `DocumentsContract` SAF folder auto-sync (Drive/Dropbox/OneDrive/Nextcloud) + authenticated WebDAV PUT/GET upload & restore.
+- **Listen Together (`listentogether/ListenTogetherManager.kt`, `ui/screens/listentogether/ListenTogetherScreen.kt`)**: WebSocket room join/create, live playback sync broadcast/receive, chat edit/delete/pin, and kick moderation compatible with `4nx3b/ArchiveTune/listentogether-server`.
+- **Music Recognition (`recognition/MusicRecognizer.kt`, `ui/screens/recognition/MusicRecognitionDialog.kt`, `AndroidManifest.xml`)**: 5s PCM16 mic capture behind exact 3-state `RECORD_AUDIO` flow (`android-permissions-security` skill) + configurable AudD/ACRCloud endpoint lookup.
+- **Multi-Source Router (`sources/AudioSourceRouter.kt`, `ui/screens/settings/SourcesDialog.kt`)**: reorderable priority list, per-track pinning, JioSaavn, Deezer anonymous catalog, SoundCloud v2, Qobuz/Tidal live instance health tester (`ONLINE` / `DEPRECATED` / `FAILED`), Spotify Web API metadata connector (no DRM spoofing), and Telegram Bot API audio updates helper (TDLib `.so` documented as external optional).
+- **Android Auto, Cast & Multi-Account (`MusicService.kt`, `CastHelper.kt`, `AriaPreferences.kt`, `SettingsScreen.kt`)**: `MediaLibraryService.onGetLibraryRoot`/`onGetChildren` browse tree (`Liked Songs`, `Recently Played`, `Playlists`), native Cast settings launcher, and DataStore multi-session quick switcher (`SavedYouTubeSlot`, up to 6 slots).
+
+### Commits & CI History
+- `72f4769` — Completed ArchiveTune Waves 5 & 6 (22 files, +2,196 lines).
+  - Run `52109804436` ✅ **GREEN** (first shot!) — Released **`v1.0.18`** (`Aria-v1.0.18.apk`, 6,877,724 bytes, `versionCode=18`, `versionName=1.0.18`, V2 SHA-256 verified identical: `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`).
+- **Roadmap Status**: **49 / 49** portable features shipped across `v1.0.12` → `v1.0.18`. External hardware/binary extensions (`decent-usb-audio-driver`, `media3-decoder-ffmpeg`, TDLib `.so`, `yt-dlp`, Widevine L1) remain cleanly documented as optional.
+- **Release URL**: https://github.com/4nx3b/aria/releases/tag/v1.0.18

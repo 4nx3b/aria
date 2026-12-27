@@ -117,10 +117,10 @@ fun IpodPlayerOverlay(
     val latestPositionMs by rememberUpdatedState(positionMs)
     val latestDurationMs by rememberUpdatedState(durationMs)
     val latestQueueSize by rememberUpdatedState(queue.size)
-    val latestScreenMode by rememberUpdatedState(screenMode)
     val latestOnSeek by rememberUpdatedState(onSeek)
     var shell by remember { mutableStateOf(IpodShellTheme.OBSIDIAN) }
     var screenMode by remember { mutableStateOf(IpodScreenMode.NOW_PLAYING) }
+    val latestScreenMode by rememberUpdatedState(screenMode)
     var focusedIndex by remember(currentIndex, queue.size) {
         mutableIntStateOf(currentIndex.coerceIn(0, (queue.size - 1).coerceAtLeast(0)))
     }

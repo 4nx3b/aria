@@ -521,6 +521,7 @@ fun LocalPlaylistDetailScreen(
     onSwipeToggleLike: (MediaMetadata) -> Unit,
     onRenamePlaylist: (name: String, description: String) -> Unit,
     onUpdateTag: (String) -> Unit = {},
+    onGenerateCover: (thumbUrls: List<String>, name: String) -> Unit = { _, _ -> },
     onExportPlaylist: (fileName: String, body: String) -> Unit = { _, _ -> },
     onReorderTracks: (List<String>) -> Unit,
     onRemoveTrack: (songId: String) -> Unit,
@@ -687,6 +688,10 @@ fun LocalPlaylistDetailScreen(
                             com.aria.music.data.backup.PlaylistExportManager.sanitizeFileName(plTitle, "csv"),
                             com.aria.music.data.backup.PlaylistExportManager.toCsv(visibleTracks),
                         )
+                    },
+                    Triple(Icons.Rounded.Share, "Generate custom cover") {
+                        showOptionsSheet = false
+                        onGenerateCover(visibleTracks.mapNotNull { it.thumbnailUrl }, plTitle)
                     },
                     Triple(Icons.Rounded.DeleteOutline, "Delete playlist") { showOptionsSheet = false; showDeleteConfirm = true },
                 )

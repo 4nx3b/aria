@@ -260,10 +260,25 @@ class AriaAppStateViewModel @Inject constructor(
         viewModelScope.launch {
             _lyricsLoading.value = true
             val s = settings.value
-            val local = if (!force && track.localUri != null) {
+            val customLyricsRaw = com.aria.music.songedit.SongOverrideStore.get(context, track.id)?.customLyrics
+            val overrideLyrics = if (!force && !customLyricsRaw.isNullOrBlank()) {
+                val parsed = com.aria.music.lyrics.AriaLyricsParsers.parseLrc(customLyricsRaw)
+                if (parsed.size >= 2) {
+                    com.aria.music.models.LyricsData(parsed, synced = true, wordSynced = false, provider = LyricsProviderId.LRCLIB)
+                } else {
+                    com.aria.music.models.LyricsData(
+                        customLyricsRaw.lines().map { com.aria.music.models.LyricLine(0L, text = it.trim()) },
+                        synced = false,
+                        wordSynced = false,
+                        provider = LyricsProviderId.YOUTUBE_MUSIC,
+                        plainFallback = customLyricsRaw,
+                    )
+                }
+            } else null
+            val local = if (overrideLyrics == null && !force && track.localUri != null) {
                 com.aria.music.lyrics.LocalLyricsLoader.loadForLocalTrack(context, track)
             } else null
-            val data = local ?: lyricsRepository.getLyrics(
+            val data = overrideLyrics ?: local ?: lyricsRepository.getLyrics(
                 metadata = track,
                 providerOrder = s.lyricsProviderOrder,
                 disabledProviders = s.disabledLyricsProviders,
@@ -402,7 +417,12 @@ class AriaAppStateViewModel @Inject constructor(
         url: String,
         onProgress: (String) -> Unit,
     ): Result<ImportedPlaylistResult> {
-        val res = PlaylistImporter.importFromUrl(url, onProgress)
+        val trimmed = url.trim()
+        val res = if (trimmed.contains("soundcloud.com", ignoreCase = true)) {
+            com.aria.music.data.importer.CsvAndSoundCloudImporter.importFromSoundCloudUrl(trimmed, onProgress)
+        } else {
+            PlaylistImporter.importFromUrl(trimmed, onProgress)
+        }
         res.onSuccess { imported ->
             if (imported.matchedTracks.isNotEmpty()) {
                 val id = "local_${UUID.randomUUID()}"
@@ -426,6 +446,124 @@ class AriaAppStateViewModel @Inject constructor(
             }
         }
         return res
+    }
+
+    fun importPlaylistFromCsv(uri: android.net.Uri) {
+        viewModelScope.launch {
+            _backupNotice.value = "Reading CSV playlist…"
+            com.aria.music.data.importer.CsvAndSoundCloudImporter.importFromCsvUri(context, uri) { msg ->
+                _backupNotice.value = msg
+            }.onSuccess { imported ->
+                if (imported.matchedTracks.isNotEmpty()) {
+                    val id = "local_${UUID.randomUUID()}"
+                    kotlinx.coroutines.withContext(Dispatchers.IO) {
+                        dao.upsertPlaylist(
+                            PlaylistEntity(
+                                id = id,
+                                name = imported.title,
+                                description = "Imported from CSV (${imported.unmatchedCount} unmatched)",
+                                thumbnailUrl = imported.matchedTracks.firstOrNull()?.thumbnailUrl,
+                                tag = "CSV",
+                            ),
+                        )
+                        imported.matchedTracks.forEach { t -> dao.addSongToPlaylist(id, SongEntity.fromMetadata(t)) }
+                    }
+                    _backupNotice.value = "Imported CSV playlist (${imported.matchedTracks.size} tracks)"
+                }
+            }.onFailure { err ->
+                _backupNotice.value = "CSV import failed: ${err.message}"
+            }
+        }
+    }
+
+    fun buildAndPlayMixIt(
+        seed: com.aria.music.mixit.MixItSeed,
+        vibe: com.aria.music.mixit.MixItVibe,
+        count: Int,
+        aiFilter: Boolean,
+    ) {
+        val queue = com.aria.music.mixit.MixItEngine.buildQueue(
+            seed = seed,
+            vibe = vibe,
+            targetCount = count,
+            filterAiAndSpam = aiFilter,
+            likedSongs = likedSongs.value,
+            recentSongs = recentlyPlayed.value,
+            localTracks = localTracks.value,
+            history = history.value,
+        )
+        if (queue.isEmpty()) {
+            _backupNotice.value = "No songs available in ${seed.label} yet"
+        } else {
+            playerController.playTracks(queue, 0)
+            _backupNotice.value = "Playing MixIt ${vibe.label} (${queue.size} tracks)"
+        }
+    }
+
+    fun saveSongOverride(override: com.aria.music.songedit.SongMetadataOverride) {
+        viewModelScope.launch(Dispatchers.IO) {
+            com.aria.music.songedit.SongOverrideStore.save(context, override)
+            if (lastLyricsVideoId == override.songId && !override.customLyrics.isNullOrBlank()) {
+                val track = playerController.currentTrack.value
+                if (track != null && track.id == override.songId) fetchLyrics(track, force = false)
+            }
+            _backupNotice.value = "Saved metadata override"
+        }
+    }
+
+    fun clearSongOverride(songId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            com.aria.music.songedit.SongOverrideStore.clear(context, songId)
+            _backupNotice.value = "Reset metadata override"
+        }
+    }
+
+    fun generatePlaylistMosaicCover(playlistId: String, thumbUrls: List<String>) {
+        viewModelScope.launch {
+            val uri = com.aria.music.playlistcover.PlaylistCoverGenerator.generateMosaicCover(context, playlistId, thumbUrls)
+            if (uri != null) {
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    dao.touchPlaylist(playlistId, System.currentTimeMillis(), uri)
+                }
+                _backupNotice.value = "Updated playlist cover"
+            } else {
+                _backupNotice.value = "Need track artwork to build mosaic"
+            }
+        }
+    }
+
+    fun generatePlaylistGradientCover(playlistId: String, name: String, top: Int, bottom: Int, monogram: String) {
+        viewModelScope.launch {
+            val uri = com.aria.music.playlistcover.PlaylistCoverGenerator.generateGradientCover(context, playlistId, name, top, bottom, monogram)
+            if (uri != null) {
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    dao.touchPlaylist(playlistId, System.currentTimeMillis(), uri)
+                }
+                _backupNotice.value = "Updated playlist cover"
+            }
+        }
+    }
+
+    fun listCachedItems(): List<com.aria.music.storage.CachedItemInfo> =
+        com.aria.music.storage.CacheExporter.listCachedItems(playerCache)
+
+    fun lookupCachedTitle(mediaId: String): String =
+        allSongs.value.firstOrNull { it.id == mediaId }?.title ?: mediaId
+
+    fun exportCachedItem(item: com.aria.music.storage.CachedItemInfo, displayTitle: String) {
+        viewModelScope.launch {
+            com.aria.music.storage.CacheExporter.exportCachedTrackToDownloads(context, playerCache, item.mediaId, displayTitle)
+                .onSuccess { loc -> _backupNotice.value = "Exported to $loc" }
+                .onFailure { err -> _backupNotice.value = "Export failed: ${err.message}" }
+        }
+    }
+
+    fun deleteCachedItem(mediaId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { playerCache.removeResource(mediaId) }
+            offlineCacheManager.removeCachedTrack(mediaId)
+            refreshCacheUsage()
+        }
     }
 
     fun removeTrackFromPlaylist(playlistId: String, songId: String) {

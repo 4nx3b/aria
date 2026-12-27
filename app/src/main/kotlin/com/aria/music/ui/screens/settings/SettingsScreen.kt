@@ -191,6 +191,10 @@ fun SettingsScreen(
     onResetCrashLogFolder: () -> Unit = {},
     onTestCrashLogSave: () -> Unit = {},
     onOpenAudioLab: () -> Unit = {},
+    onOpenMixIt: () -> Unit = {},
+    onOpenProfileSpaces: () -> Unit = {},
+    onOpenStorageManager: () -> Unit = {},
+    onImportCsvPlaylist: () -> Unit = {},
     onReplayOnboarding: () -> Unit = {},
     savedAccounts: List<AriaPreferencesRepository.SavedYouTubeSlot> = emptyList(),
     onSaveAccountSlot: () -> Unit = {},
@@ -212,6 +216,7 @@ fun SettingsScreen(
     }
 
     var searchQuery by remember { mutableStateOf("") }
+    var floatingActive by remember { mutableStateOf(com.aria.music.floating.FloatingLyricsService.isRunning) }
     var showLogsDialog by remember { mutableStateOf(false) }
     var showLyricsTestDialog by remember { mutableStateOf(false) }
     var showLyricsTokensDialog by remember { mutableStateOf(false) }
@@ -746,7 +751,6 @@ fun SettingsScreen(
 
         // LYRICS
         if (matches("lyrics", "word", "lrclib", "lrcred", "netease", "betterlyrics", "kugou", "youly", "unison", "paxsenix", "deezer", "musixmatch", "simpmusic", "romanize", "translate", "captions", "awake", "provider", "size", "test", "probe", "floating", "overlay", "blur", "center", "spacing")) {
-            val floatingActive = remember { mutableStateOf(com.aria.music.floating.FloatingLyricsService.isRunning) }
             item { GroupHeader("Lyrics, Romanization & Translation") }
             item { SettingsSwitchRow("Word-by-word highlight sweep", "Smooth word timing when provider supports it", settings.lyricsWordSweep, 0, 10) { setPref(LyricsWordSweepKey, it) } }
             item { SettingsSwitchRow("Offline romanization", "Transliterate Japanese, Korean, Cyrillic, Greek & Hindi", settings.lyricsRomanize, 1, 10) { setPref(LyricsRomanizeKey, it) } }
@@ -783,16 +787,16 @@ fun SettingsScreen(
                     } else {
                         "Tap to grant 'Display over other apps' permission"
                     },
-                    checked = floatingActive.value,
+                    checked = floatingActive,
                     index = 6,
                     count = 10,
                 ) { enable ->
                     if (!enable) {
                         com.aria.music.floating.FloatingLyricsService.stop(context)
-                        floatingActive.value = false
+                        floatingActive = false
                     } else if (com.aria.music.floating.FloatingLyricsService.canDrawOverlays(context)) {
                         com.aria.music.floating.FloatingLyricsService.start(context)
-                        floatingActive.value = true
+                        floatingActive = true
                     } else {
                         val intent = android.content.Intent(
                             android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
@@ -850,9 +854,9 @@ fun SettingsScreen(
         }
 
         // BACKUP, STORAGE & DIAGNOSTICS
-        if (matches("backup", "restore", "export", "import", "json", "storage", "cache", "history", "log", "diagnostics", "crash", "downloads", "folder")) {
+        if (matches("backup", "restore", "export", "import", "json", "csv", "mixit", "profile", "space", "pin", "storage", "cache", "history", "log", "diagnostics", "crash", "downloads", "folder")) {
             val hasCustomCrashFolder = settings.crashLogFolderUri.isNotBlank()
-            val diagCount = if (hasCustomCrashFolder) 12 else 11
+            val diagCount = if (hasCustomCrashFolder) 16 else 15
             val crashFolderSubtitle = buildString {
                 append(settings.crashLogFolderLabel.ifBlank { "Downloads/${AriaCrashHandler.DEFAULT_SUBFOLDER} (default)" })
                 AriaCrashHandler.getLastSavedLocation(context)?.let { append("\nLast saved: $it") }
@@ -889,16 +893,20 @@ fun SettingsScreen(
             }
             item { SettingsActionRow("Export library backup", "Save likes, playlists, albums & pins as JSON", 1, diagCount, Icons.Rounded.Upload, onExportBackup) }
             item { SettingsActionRow("Restore library backup", "Import an Aria JSON backup file", 2, diagCount, Icons.Rounded.Download, onImportBackup) }
-            item { SettingsActionRow("Clear audio cache", "Remove cached offline streams", 3, diagCount, Icons.Rounded.Storage, onClearMediaCache) }
-            item { SettingsActionRow("Clear artwork cache", "Remove cached album covers", 4, diagCount, Icons.Rounded.DeleteSweep, onClearImageCache) }
-            item { SettingsActionRow("Clear listening history", "Reset Room stats & Rewind data", 5, diagCount, Icons.Rounded.DeleteSweep, onClearHistory) }
-            item { SettingsActionRow("Playback diagnostics log", "${playbackLogs.size} events captured", 6, diagCount, Icons.Rounded.BugReport) { showLogsDialog = true } }
+            item { SettingsActionRow("Manage cached tracks & export", "Inspect individual files & export to Downloads/AriaMusic", 3, diagCount, Icons.Rounded.Storage, onOpenStorageManager) }
+            item { SettingsActionRow("Import CSV playlist (Spotify/Exportify)", "Match CSV tracks onto YouTube Music locally", 4, diagCount, Icons.Rounded.Upload, onImportCsvPlaylist) }
+            item { SettingsActionRow("MixIt Smart Queue Builder", "Generate smart DJ queues from your library & vibes", 5, diagCount, Icons.Rounded.Refresh, onOpenMixIt) }
+            item { SettingsActionRow("Profile Spaces (PIN lock)", "Switch local user spaces with custom accent colors", 6, diagCount, Icons.Rounded.Person, onOpenProfileSpaces) }
+            item { SettingsActionRow("Clear audio cache", "Remove cached offline streams", 7, diagCount, Icons.Rounded.Storage, onClearMediaCache) }
+            item { SettingsActionRow("Clear artwork cache", "Remove cached album covers", 8, diagCount, Icons.Rounded.DeleteSweep, onClearImageCache) }
+            item { SettingsActionRow("Clear listening history", "Reset Room stats & Rewind data", 9, diagCount, Icons.Rounded.DeleteSweep, onClearHistory) }
+            item { SettingsActionRow("Playback diagnostics log", "${playbackLogs.size} events captured", 10, diagCount, Icons.Rounded.BugReport) { showLogsDialog = true } }
             item {
                 SettingsSwitchRow(
                     title = "Auto-save crash logs",
                     subtitle = "Automatically write crash stack traces when Aria crashes",
                     checked = settings.autoSaveCrashLogs,
-                    index = 7,
+                    index = 11,
                     count = diagCount,
                 ) { setPref(AutoSaveCrashLogsKey, it) }
             }
@@ -906,7 +914,7 @@ fun SettingsScreen(
                 SettingsActionRow(
                     title = "Crash log folder",
                     subtitle = crashFolderSubtitle,
-                    index = 8,
+                    index = 12,
                     count = diagCount,
                     icon = Icons.Rounded.Download,
                     onClick = onPickCrashLogFolder,
@@ -917,7 +925,7 @@ fun SettingsScreen(
                     SettingsActionRow(
                         title = "Reset crash log folder",
                         subtitle = "Switch back to Downloads/${AriaCrashHandler.DEFAULT_SUBFOLDER}",
-                        index = 9,
+                        index = 13,
                         count = diagCount,
                         icon = Icons.Rounded.Refresh,
                         onClick = onResetCrashLogFolder,
@@ -928,7 +936,7 @@ fun SettingsScreen(
                 SettingsActionRow(
                     title = "Test crash-log save",
                     subtitle = "Write a small test file now to confirm folder access",
-                    index = if (hasCustomCrashFolder) 10 else 9,
+                    index = if (hasCustomCrashFolder) 14 else 13,
                     count = diagCount,
                     icon = Icons.Rounded.Check,
                     onClick = onTestCrashLogSave,
@@ -938,7 +946,7 @@ fun SettingsScreen(
                 SettingsActionRow(
                     title = "Export crash & diagnostics bundle",
                     subtitle = if (AriaCrashHandler.readLatestCrash(context) != null) "Crash report available · Tap to export" else "System info + recent playback logs",
-                    index = if (hasCustomCrashFolder) 11 else 10,
+                    index = if (hasCustomCrashFolder) 15 else 14,
                     count = diagCount,
                     icon = Icons.Rounded.Upload,
                 ) {

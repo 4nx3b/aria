@@ -293,6 +293,10 @@ private fun AriaRoot(
         contract = ActivityResultContracts.OpenDocumentTree(),
     ) { uri -> if (uri != null) appVm.setCrashLogFolder(uri) }
 
+    val csvImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) appVm.importPlaylistFromCsv(uri) }
+
     var pendingExportText by remember { mutableStateOf("") }
     var pendingExportLabel by remember { mutableStateOf("file") }
     val exportTextLauncher = rememberLauncherForActivityResult(
@@ -302,6 +306,11 @@ private fun AriaRoot(
     var playerExpanded by remember { mutableStateOf(initialOpenPlayer) }
     var showEqSheet by remember { mutableStateOf(false) }
     var auditTrack by remember { mutableStateOf<MediaMetadata?>(null) }
+    var editingTrack by remember { mutableStateOf<MediaMetadata?>(null) }
+    var coverGenPlaylist by remember { mutableStateOf<Triple<String, String, List<String>>?>(null) }
+    var showMixItDialog by remember { mutableStateOf(false) }
+    var showProfileSpacesDialog by remember { mutableStateOf(false) }
+    var showStorageCacheSheet by remember { mutableStateOf(false) }
     var actionTrack by remember { mutableStateOf<MediaMetadata?>(null) }
     var playlistPickerTrack by remember { mutableStateOf<MediaMetadata?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -558,6 +567,7 @@ private fun AriaRoot(
                         onSwipeToggleLike = { appVm.toggleLike(it) },
                         onRenamePlaylist = { name, desc -> appVm.renamePlaylist(id, name, desc) },
                         onUpdateTag = { tag -> appVm.updatePlaylistTag(id, tag) },
+                        onGenerateCover = { urls, name -> coverGenPlaylist = Triple(id, name, urls) },
                         onExportPlaylist = { name, body ->
                             pendingExportText = body
                             pendingExportLabel = name
@@ -637,6 +647,10 @@ private fun AriaRoot(
                         onResetCrashLogFolder = { appVm.resetCrashLogFolder() },
                         onTestCrashLogSave = { appVm.testCrashLogSave() },
                         onOpenAudioLab = { navController.navigate("audio_lab") },
+                        onOpenMixIt = { showMixItDialog = true },
+                        onOpenProfileSpaces = { showProfileSpacesDialog = true },
+                        onOpenStorageManager = { showStorageCacheSheet = true },
+                        onImportCsvPlaylist = { csvImportLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "*/*")) },
                         onReplayOnboarding = { navController.navigate("onboarding") },
                         savedAccounts = savedAccounts,
                         onSaveAccountSlot = { appVm.saveCurrentAccountSlot() },
@@ -904,6 +918,79 @@ private fun AriaRoot(
         )
     }
 
+    // Sora Wave 4 Dialogs & Sheets
+    editingTrack?.let { track ->
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        com.aria.music.ui.screens.wave4.SongEditDialog(
+            track = track,
+            existing = remember(track.id) { com.aria.music.songedit.SongOverrideStore.get(ctx, track.id) },
+            onSave = { appVm.saveSongOverride(it) },
+            onClear = { appVm.clearSongOverride(track.id) },
+            onDismiss = { editingTrack = null },
+        )
+    }
+
+    coverGenPlaylist?.let { (plId, plName, urls) ->
+        com.aria.music.ui.screens.wave4.PlaylistCoverDialog(
+            playlistName = plName,
+            hasArtwork = urls.isNotEmpty(),
+            onGenerateMosaic = { appVm.generatePlaylistMosaicCover(plId, urls) },
+            onGenerateGradient = { top, bot, mono -> appVm.generatePlaylistGradientCover(plId, plName, top, bot, mono) },
+            onDismiss = { coverGenPlaylist = null },
+        )
+    }
+
+    if (showMixItDialog) {
+        com.aria.music.ui.screens.wave4.MixItDialog(
+            initialAiFilter = settings.aiContentFilter,
+            onBuildAndPlay = { seed, vibe, count, ai -> appVm.buildAndPlayMixIt(seed, vibe, count, ai) },
+            onDismiss = { showMixItDialog = false },
+        )
+    }
+
+    if (showProfileSpacesDialog) {
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        var profiles by remember { mutableStateOf(com.aria.music.profiles.ProfileSpaceManager.loadProfiles(ctx)) }
+        var activeId by remember { mutableStateOf(com.aria.music.profiles.ProfileSpaceManager.getActiveProfileId(ctx)) }
+        com.aria.music.ui.screens.wave4.ProfileSpacesDialog(
+            profiles = profiles,
+            activeId = activeId,
+            onSwitch = { prof, pin ->
+                if (com.aria.music.profiles.ProfileSpaceManager.verifyPin(prof, pin)) {
+                    com.aria.music.profiles.ProfileSpaceManager.setActiveProfileId(ctx, prof.id)
+                    activeId = prof.id
+                    appVm.updatePref(DynamicColorKey, false)
+                    appVm.updatePref(SeedColorKey, prof.seedColorArgb)
+                    true
+                } else false
+            },
+            onCreate = { name, seedArgb, pin ->
+                com.aria.music.profiles.ProfileSpaceManager.createProfile(ctx, name, seedArgb, pin)
+                profiles = com.aria.music.profiles.ProfileSpaceManager.loadProfiles(ctx)
+            },
+            onDelete = { id ->
+                com.aria.music.profiles.ProfileSpaceManager.deleteProfile(ctx, id)
+                profiles = com.aria.music.profiles.ProfileSpaceManager.loadProfiles(ctx)
+                activeId = com.aria.music.profiles.ProfileSpaceManager.getActiveProfileId(ctx)
+            },
+            onDismiss = { showProfileSpacesDialog = false },
+        )
+    }
+
+    if (showStorageCacheSheet) {
+        var cachedList by remember { mutableStateOf(appVm.listCachedItems()) }
+        com.aria.music.ui.screens.wave4.StorageCacheManagerSheet(
+            items = cachedList,
+            titleLookup = { appVm.lookupCachedTitle(it) },
+            onExport = { item, title -> appVm.exportCachedItem(item, title) },
+            onDelete = { id ->
+                appVm.deleteCachedItem(id)
+                cachedList = cachedList.filterNot { it.mediaId == id }
+            },
+            onDismiss = { showStorageCacheSheet = false },
+        )
+    }
+
     // Reusable Song Action Sheet
     actionTrack?.let { track ->
         val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -948,6 +1035,9 @@ private fun AriaRoot(
                 }
                 ActionSheetRow(Icons.Rounded.GraphicEq, "Inspect audio quality") {
                     auditTrack = track; actionTrack = null
+                }
+                ActionSheetRow(Icons.Rounded.PlaylistAdd, "Edit metadata & lyrics") {
+                    editingTrack = track; actionTrack = null
                 }
                 ActionSheetRow(Icons.Rounded.Share, "Share link") {
                     val intent = Intent(Intent.ACTION_SEND).apply {

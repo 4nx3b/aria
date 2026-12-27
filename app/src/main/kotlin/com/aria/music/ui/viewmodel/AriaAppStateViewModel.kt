@@ -1,11 +1,28 @@
 package com.aria.music.ui.viewmodel
 
 import android.content.Context
+import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.cache.SimpleCache
+import com.aria.music.constants.AudioNormalizationKey
+import com.aria.music.constants.AutoMixMode
+import com.aria.music.constants.AutoMixModeKey
+import com.aria.music.constants.BassBoostKey
+import com.aria.music.constants.BitPerfectModeKey
+import com.aria.music.constants.CrossfadeSecondsKey
+import com.aria.music.constants.CrossfeedPreset
+import com.aria.music.constants.CrossfeedPresetKey
+import com.aria.music.constants.Eq10BandLevelsKey
+import com.aria.music.constants.EqBandLevelsKey
+import com.aria.music.constants.EqEnabledKey
+import com.aria.music.constants.EqPresetKey
+import com.aria.music.constants.EqTenBandKey
 import com.aria.music.constants.LyricsProviderId
+import com.aria.music.constants.ReverbStrengthKey
+import com.aria.music.constants.SkipSilenceKey
+import com.aria.music.constants.VirtualizerKey
 import com.aria.music.data.backup.BackupRestoreManager
 import com.aria.music.data.db.AriaDao
 import com.aria.music.data.db.FollowedArtistEntity
@@ -16,12 +33,16 @@ import com.aria.music.data.db.PlaylistWithCount
 import com.aria.music.data.db.SavedAlbumEntity
 import com.aria.music.data.db.SongEntity
 import com.aria.music.data.preferences.AriaPreferencesRepository
+import com.aria.music.data.preferences.dataStore
 import com.aria.music.lyrics.AriaLyricsRepository
 import com.aria.music.models.AccountProfile
 import com.aria.music.models.AriaSettings
+import com.aria.music.models.EqualizerPreset
 import com.aria.music.models.LyricsData
 import com.aria.music.models.LyricsSearchCandidate
 import com.aria.music.models.MediaMetadata
+import com.aria.music.playback.AcousticAuditResult
+import com.aria.music.playback.AcousticAuditor
 import com.aria.music.playback.AudioEffectsManager
 import com.aria.music.playback.OfflineCacheManager
 import com.aria.music.playback.PlayerController
@@ -53,6 +74,7 @@ class AriaAppStateViewModel @Inject constructor(
     val effectsManager: AudioEffectsManager,
     val offlineCacheManager: OfflineCacheManager,
     val backupManager: BackupRestoreManager,
+    private val acousticAuditor: AcousticAuditor,
     private val dao: AriaDao,
     private val lyricsRepository: AriaLyricsRepository,
     private val playerCache: SimpleCache,
@@ -358,11 +380,138 @@ class AriaAppStateViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Preference writer enforcing Aria's bidirectional audiophile conflict matrix:
+     * - Enabling Bit-Perfect bypasses EQ, crossfeed, reverb, normalization, skip silence & AutoMix.
+     * - Enabling any conflicting DSP/transition automatically exits Bit-Perfect.
+     */
     fun <T> updatePref(key: androidx.datastore.preferences.core.Preferences.Key<T>, value: T) {
         viewModelScope.launch(Dispatchers.IO) {
-            preferences.set(key, value)
+            var notice: String? = null
+            context.dataStore.edit { prefs ->
+                val wasBitPerfect = prefs[BitPerfectModeKey] ?: false
+                when {
+                    key == BitPerfectModeKey && value == true -> {
+                        prefs[BitPerfectModeKey] = true
+                        prefs[EqEnabledKey] = false
+                        prefs[AudioNormalizationKey] = false
+                        prefs[SkipSilenceKey] = false
+                        prefs[CrossfadeSecondsKey] = 0
+                        prefs[AutoMixModeKey] = AutoMixMode.OFF.name
+                        prefs[CrossfeedPresetKey] = CrossfeedPreset.OFF.name
+                        prefs[BassBoostKey] = 0
+                        prefs[VirtualizerKey] = 0
+                        prefs[ReverbStrengthKey] = 0
+                        notice = "Bit-Perfect enabled — DSP & transitions bypassed"
+                    }
+                    else -> {
+                        prefs[key] = value
+                        // Keep AutoMixMode & crossfade duration coherent
+                        if (key == CrossfadeSecondsKey && value is Int) {
+                            val currentMode = prefs[AutoMixModeKey]
+                            if (value == 0) {
+                                prefs[AutoMixModeKey] = AutoMixMode.OFF.name
+                            } else if (currentMode == null || currentMode == AutoMixMode.OFF.name) {
+                                prefs[AutoMixModeKey] = AutoMixMode.CROSSFADE.name
+                            }
+                        } else if (key == AutoMixModeKey && value is String) {
+                            val currentSec = prefs[CrossfadeSecondsKey] ?: 0
+                            if (value == AutoMixMode.OFF.name) {
+                                prefs[CrossfadeSecondsKey] = 0
+                            } else if (currentSec == 0) {
+                                prefs[CrossfadeSecondsKey] = 4
+                            }
+                        }
+
+                        val activatesDsp = (key == EqEnabledKey && value == true) ||
+                            (key == AudioNormalizationKey && value == true) ||
+                            (key == SkipSilenceKey && value == true) ||
+                            (key == CrossfadeSecondsKey && (value as? Int ?: 0) > 0) ||
+                            (key == AutoMixModeKey && value is String && value != AutoMixMode.OFF.name) ||
+                            (key == CrossfeedPresetKey && value is String && value != CrossfeedPreset.OFF.name) ||
+                            (key == BassBoostKey && (value as? Int ?: 0) > 0) ||
+                            (key == VirtualizerKey && (value as? Int ?: 0) > 0) ||
+                            (key == ReverbStrengthKey && (value as? Int ?: 0) > 0)
+                        if (wasBitPerfect && activatesDsp) {
+                            prefs[BitPerfectModeKey] = false
+                            notice = "Bit-Perfect disabled (DSP active)"
+                        }
+                    }
+                }
+            }
+            if (notice != null) {
+                _backupNotice.value = notice
+            }
         }
     }
+
+    fun selectEqPreset(preset: EqualizerPreset) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val bands5 = preset.levelsMillibels.take(5).let { if (it.size == 5) it else List(5) { 0 } }
+            val bands10 = AriaSettings.resampleEqBands(bands5, 10)
+            var exitedBp = false
+            context.dataStore.edit { prefs ->
+                if (prefs[BitPerfectModeKey] == true) {
+                    prefs[BitPerfectModeKey] = false
+                    exitedBp = true
+                }
+                prefs[EqPresetKey] = preset.id
+                prefs[EqBandLevelsKey] = bands5.joinToString(",")
+                prefs[Eq10BandLevelsKey] = bands10.joinToString(",")
+            }
+            if (exitedBp) _backupNotice.value = "Bit-Perfect disabled (EQ preset applied)"
+        }
+    }
+
+    fun toggleEqTenBand(enableTenBand: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            context.dataStore.edit { prefs ->
+                val cur5 = prefs[EqBandLevelsKey]?.split(",")?.mapNotNull { it.toIntOrNull() }
+                    ?.takeIf { it.size == 5 } ?: listOf(0, 0, 0, 0, 0)
+                val cur10 = prefs[Eq10BandLevelsKey]?.split(",")?.mapNotNull { it.toIntOrNull() }
+                    ?.takeIf { it.size == 10 } ?: AriaSettings.resampleEqBands(cur5, 10)
+                prefs[EqTenBandKey] = enableTenBand
+                if (enableTenBand) {
+                    prefs[Eq10BandLevelsKey] = cur10.joinToString(",")
+                } else {
+                    prefs[EqBandLevelsKey] = AriaSettings.resampleEqBands(cur10, 5).joinToString(",")
+                }
+            }
+        }
+    }
+
+    fun resetEqFlat() {
+        selectEqPreset(EqualizerPreset.defaults.first())
+    }
+
+    fun importEqJson(raw: String): Boolean {
+        val nums = Regex("""-?\d+""").findAll(raw).mapNotNull { it.value.toIntOrNull() }.toList()
+        // If JSON includes `"bands":5|10`, drop the leading band-count field
+        val cleaned = if (raw.contains("bands", ignoreCase = true) && (nums.size == 6 || nums.size == 11)) {
+            nums.drop(1)
+        } else nums
+        if (cleaned.size != 5 && cleaned.size != 10) return false
+        val clamped = cleaned.map { it.coerceIn(-1500, 1500) }
+        val bands5 = if (clamped.size == 5) clamped else AriaSettings.resampleEqBands(clamped, 5)
+        val bands10 = if (clamped.size == 10) clamped else AriaSettings.resampleEqBands(clamped, 10)
+        viewModelScope.launch(Dispatchers.IO) {
+            context.dataStore.edit { prefs ->
+                prefs[BitPerfectModeKey] = false
+                prefs[EqEnabledKey] = true
+                prefs[EqPresetKey] = "custom"
+                prefs[EqTenBandKey] = (clamped.size == 10)
+                prefs[EqBandLevelsKey] = bands5.joinToString(",")
+                prefs[Eq10BandLevelsKey] = bands10.joinToString(",")
+            }
+            _backupNotice.value = "Imported ${clamped.size}-band EQ preset"
+        }
+        return true
+    }
+
+    suspend fun runAcousticAudit(
+        track: MediaMetadata,
+        onProgress: (Float) -> Unit,
+    ): Result<AcousticAuditResult> = acousticAuditor.analyze(track, settings.value.audioQuality, onProgress)
 
     fun moveLyricsProvider(provider: LyricsProviderId, delta: Int) {
         val current = settings.value.lyricsProviderOrder.toMutableList()

@@ -51,6 +51,7 @@ fun MediaMetadata.toMediaItem(): MediaItem {
         putInt("durationSec", duration)
         putBoolean("explicit", explicit)
         if (!localUri.isNullOrBlank()) putString("localUri", localUri)
+        if (replayGainDb != null) putDouble("replayGainDb", replayGainDb)
     }
     val targetUri = (localUri?.takeIf { it.isNotBlank() } ?: id).toUri()
     return MediaItem.Builder()
@@ -87,5 +88,6 @@ fun MediaItem.toAriaMetadata(): MediaMetadata {
         },
         explicit = extras?.getBoolean("explicit") ?: false,
         localUri = extras?.getString("localUri"),
+        replayGainDb = extras?.takeIf { it.containsKey("replayGainDb") }?.getDouble("replayGainDb"),
     )
 }

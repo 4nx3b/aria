@@ -48,6 +48,24 @@ enum class LibrarySort(val label: String) {
     MOST_PLAYED("Most played"),
 }
 
+enum class CrossfeedPreset(
+    val modeId: Int,
+    val label: String,
+    val subtitle: String,
+) {
+    OFF(0, "Off", "Direct stereo"),
+    SPEAKER(1, "Speaker Angle", "Custom virtual angle"),
+    BS2B(2, "BS.2B Default", "700 Hz · -4.5 dB"),
+    CMOY(3, "Chu Moy", "700 Hz · -6.0 dB"),
+    JMEIER(4, "Jan Meier", "650 Hz · -9.5 dB"),
+}
+
+enum class AutoMixMode(val label: String) {
+    OFF("Off"),
+    CROSSFADE("Crossfade"),
+    SOFT_BEAT_MIX("Soft Mix"),
+}
+
 enum class PlaylistSort(val label: String) {
     DEFAULT("Original"),
     TITLE("Title"),
@@ -120,13 +138,19 @@ val LyricsKeepScreenOnKey = booleanPreferencesKey("lyrics_keep_screen_on")
 val LyricsFontScaleKey = floatPreferencesKey("lyrics_font_scale")
 val LyricsSyncOffsetMsKey = longPreferencesKey("lyrics_sync_offset_ms")
 
-// Equalizer preferences
+// Equalizer & audiophile DSP preferences
 val EqEnabledKey = booleanPreferencesKey("eq_enabled")
+val EqTenBandKey = booleanPreferencesKey("eq_ten_band")
 val EqPresetKey = stringPreferencesKey("eq_preset")
 val EqBandLevelsKey = stringPreferencesKey("eq_band_levels")
+val Eq10BandLevelsKey = stringPreferencesKey("eq_10_band_levels")
 val BassBoostKey = intPreferencesKey("bass_boost")
 val VirtualizerKey = intPreferencesKey("virtualizer")
 val ReverbStrengthKey = intPreferencesKey("reverb_strength")
+val BitPerfectModeKey = booleanPreferencesKey("bit_perfect_mode")
+val CrossfeedPresetKey = stringPreferencesKey("crossfeed_preset")
+val CrossfeedSpeakerAngleKey = intPreferencesKey("crossfeed_speaker_angle")
+val AutoMixModeKey = stringPreferencesKey("automix_mode")
 val CrossfadeSecondsKey = intPreferencesKey("crossfade_seconds")
 val SponsorBlockEnabledKey = booleanPreferencesKey("sponsor_block_enabled")
 val SpectrumVisualizerKey = booleanPreferencesKey("spectrum_visualizer")

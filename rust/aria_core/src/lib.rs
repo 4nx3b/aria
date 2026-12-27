@@ -3,7 +3,7 @@
 mod dsp;
 mod palette;
 
-use dsp::{AudioDspEngine, SharedDspParams, NUM_EQ_BANDS};
+use dsp::{AudioDspEngine, SharedDspParams, MAX_EQ_BANDS, NUM_EQ_BANDS};
 use jni::objects::{JByteBuffer, JClass, JFloatArray, JIntArray};
 use jni::sys::{jboolean, jfloat, jint, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
@@ -25,6 +25,7 @@ pub extern "system" fn Java_com_aria_music_nativecore_RustCore_nativeSetDspParam
     norm_gain_mb: jint,
 ) {
     PARAMS.enabled.store(enabled == JNI_TRUE, Ordering::Relaxed);
+    PARAMS.band_count.store(NUM_EQ_BANDS as i32, Ordering::Relaxed);
     let mut buf = [0_i32; NUM_EQ_BANDS];
     if env.get_int_array_region(&band_levels_mb, 0, &mut buf).is_ok() {
         for i in 0..NUM_EQ_BANDS {
@@ -35,6 +36,56 @@ pub extern "system" fn Java_com_aria_music_nativecore_RustCore_nativeSetDspParam
     PARAMS.virtualizer.store(virtualizer.clamp(0, 1000), Ordering::Relaxed);
     PARAMS.norm_gain_mb.store(norm_gain_mb.clamp(-600, 600), Ordering::Relaxed);
     PARAMS.dirty.store(true, Ordering::Release);
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_aria_music_nativecore_RustCore_nativeSetDspExtendedParams(
+    env: JNIEnv,
+    _class: JClass,
+    enabled: jboolean,
+    band_count: jint,
+    band_levels_mb: JIntArray,
+    bass_boost: jint,
+    virtualizer: jint,
+    reverb: jint,
+    norm_gain_mb: jint,
+    bit_perfect: jboolean,
+    crossfeed_mode: jint,
+    crossfeed_angle_deg: jint,
+) {
+    let clamped_bands = if band_count >= 10 { MAX_EQ_BANDS } else { NUM_EQ_BANDS };
+    PARAMS.enabled.store(enabled == JNI_TRUE, Ordering::Relaxed);
+    PARAMS.bit_perfect.store(bit_perfect == JNI_TRUE, Ordering::Relaxed);
+    PARAMS.band_count.store(clamped_bands as i32, Ordering::Relaxed);
+    let arr_len = match env.get_array_length(&band_levels_mb) {
+        Ok(l) if l > 0 => (l as usize).min(clamped_bands),
+        _ => 0,
+    };
+    let mut buf = [0_i32; MAX_EQ_BANDS];
+    if arr_len > 0 {
+        let _ = env.get_int_array_region(&band_levels_mb, 0, &mut buf[..arr_len]);
+    }
+    for i in 0..MAX_EQ_BANDS {
+        let v = if i < clamped_bands { buf[i].clamp(-1500, 1500) } else { 0 };
+        PARAMS.bands_mb[i].store(v, Ordering::Relaxed);
+    }
+    PARAMS.bass_boost.store(bass_boost.clamp(0, 1000), Ordering::Relaxed);
+    PARAMS.virtualizer.store(virtualizer.clamp(0, 1000), Ordering::Relaxed);
+    PARAMS.reverb.store(reverb.clamp(0, 1000), Ordering::Relaxed);
+    PARAMS.norm_gain_mb.store(norm_gain_mb.clamp(-600, 600), Ordering::Relaxed);
+    PARAMS.crossfeed_mode.store(crossfeed_mode.clamp(0, 4), Ordering::Relaxed);
+    PARAMS.crossfeed_angle_deg.store(crossfeed_angle_deg.clamp(30, 180), Ordering::Relaxed);
+    PARAMS.dirty.store(true, Ordering::Release);
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_aria_music_nativecore_RustCore_nativeSetAutoMixLpf(
+    _env: JNIEnv,
+    _class: JClass,
+    cutoff_hz: jint,
+) {
+    let clamped = if cutoff_hz <= 0 { 0 } else { cutoff_hz.clamp(150, 20000) };
+    PARAMS.automix_lpf_hz.store(clamped, Ordering::Relaxed);
 }
 
 #[no_mangle]
@@ -131,6 +182,40 @@ pub extern "system" fn Java_com_aria_music_nativecore_RustCore_nativeEvaluateEqC
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_aria_music_nativecore_RustCore_nativeEvaluateEqCurveEx(
+    env: JNIEnv,
+    _class: JClass,
+    band_count: jint,
+    band_levels_mb: JIntArray,
+    bass_boost: jint,
+    sample_rate: jint,
+    out_db: JFloatArray,
+) {
+    let clamped_count = if band_count >= 10 { MAX_EQ_BANDS } else { NUM_EQ_BANDS };
+    let mut bands = [0_i32; MAX_EQ_BANDS];
+    let in_len = match env.get_array_length(&band_levels_mb) {
+        Ok(l) if l > 0 => (l as usize).min(clamped_count),
+        _ => 0,
+    };
+    if in_len > 0 {
+        let _ = env.get_int_array_region(&band_levels_mb, 0, &mut bands[..in_len]);
+    }
+    let out_len = match env.get_array_length(&out_db) {
+        Ok(l) if l > 0 && l <= 256 => l as usize,
+        _ => return,
+    };
+    let mut tmp = vec![0.0_f32; out_len];
+    AudioDspEngine::evaluate_response_db_ex(
+        clamped_count,
+        &bands,
+        bass_boost.clamp(0, 1000),
+        sample_rate.max(8000) as f32,
+        &mut tmp,
+    );
+    let _ = env.set_float_array_region(&out_db, 0, &tmp);
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_aria_music_nativecore_RustCore_nativeComputeSpectrum(
     env: JNIEnv,
     _class: JClass,
@@ -145,6 +230,34 @@ pub extern "system" fn Java_com_aria_music_nativecore_RustCore_nativeComputeSpec
         eng.compute_spectrum(&mut tmp[..len]);
     }
     let _ = env.set_float_array_region(&out_bins, 0, &tmp[..len]);
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_aria_music_nativecore_RustCore_nativeComputeSpectrogramColumn(
+    env: JNIEnv,
+    _class: JClass,
+    samples: JFloatArray,
+    out_db: JFloatArray,
+) -> jboolean {
+    let in_len = match env.get_array_length(&samples) {
+        Ok(l) if l > 0 && l <= 1024 => l as usize,
+        _ => return JNI_FALSE,
+    };
+    let out_len = match env.get_array_length(&out_db) {
+        Ok(l) if l > 0 && l <= 512 => l as usize,
+        _ => return JNI_FALSE,
+    };
+    let mut pcm = [0.0_f32; 1024];
+    if env.get_float_array_region(&samples, 0, &mut pcm[..in_len]).is_err() {
+        return JNI_FALSE;
+    }
+    let mut cols = [0.0_f32; 512];
+    AudioDspEngine::compute_spectrogram_column(&pcm[..in_len], &mut cols[..out_len]);
+    if env.set_float_array_region(&out_db, 0, &cols[..out_len]).is_ok() {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
 }
 
 #[no_mangle]

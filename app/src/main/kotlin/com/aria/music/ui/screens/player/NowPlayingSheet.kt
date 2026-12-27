@@ -230,6 +230,7 @@ fun NowPlayingScreen(
     onSetLoopB: () -> Unit,
     onClearLoop: () -> Unit,
     onOpenEqualizer: () -> Unit,
+    onInspectQuality: () -> Unit,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -741,6 +742,10 @@ fun NowPlayingScreen(
                         "Audio signal path",
                     ) { showMoreSheet = false; showSignalSheet = true },
                     Triple(
+                        Icons.Rounded.Info,
+                        "Acoustic quality audit",
+                    ) { showMoreSheet = false; onInspectQuality() },
+                    Triple(
                         Icons.Rounded.Bedtime,
                         "Sleep timer",
                     ) { showMoreSheet = false; showSleepSheet = true },
@@ -750,8 +755,14 @@ fun NowPlayingScreen(
                     ) { showMoreSheet = false; showSpeedSheet = true },
                 )
                 val group2Subtitles = listOf(
-                    if (RustCore.isAvailable) "Rust DSP · ${if (settings.eqEnabled) "Active" else "Bypass"}" else if (settings.eqEnabled) "Active" else "Off",
+                    when {
+                        settings.bitPerfectMode -> "Bit-Perfect bypass"
+                        RustCore.isAvailable -> "Rust DSP · ${if (settings.eqEnabled) "Active" else "Bypass"}"
+                        settings.eqEnabled -> "Active"
+                        else -> "Off"
+                    },
                     streamStats?.shortBadge ?: route.label,
+                    "1024-pt FFT spectrogram",
                     when {
                         sleepAfterTrack -> "End of song"
                         sleepTimerRemainingMs != null -> "${(sleepTimerRemainingMs / 60_000L) + 1}m left"
@@ -814,21 +825,41 @@ fun NowPlayingScreen(
                     eqEnabled = settings.eqEnabled,
                     normalizationEnabled = settings.audioNormalization,
                     accentColor = artworkColors.primary,
+                    bitPerfectMode = settings.bitPerfectMode,
+                    crossfeedActive = !settings.bitPerfectMode && settings.crossfeedPreset != com.aria.music.constants.CrossfeedPreset.OFF,
                 )
                 if (streamStats == null) {
                     Text("No active stream metadata yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
-                    SignalRow("Codec", "${streamStats.codec} (itag ${streamStats.itag})")
-                    SignalRow("Bitrate", "${streamStats.bitrateKbps} kbps")
+                    SignalRow("Quality tier", streamStats.qualityTierBadge)
+                    SignalRow("Codec", "${streamStats.codec}${if (streamStats.itag > 0) " (itag ${streamStats.itag})" else ""}")
+                    if (streamStats.bitrateKbps > 0) SignalRow("Bitrate", "${streamStats.bitrateKbps} kbps")
                     streamStats.sampleRateHz?.let { SignalRow("Sample rate", "$it Hz") }
+                    streamStats.bitDepth?.let { SignalRow("Bit depth", "$it-bit · ${streamStats.channelCount}ch") }
+                    streamStats.nominalPcmKbps?.let { SignalRow("Decoded PCM rate", "$it kbps") }
                     SignalRow("MIME type", streamStats.mimeType)
-                    SignalRow("YouTube client", streamStats.sourceClient)
+                    SignalRow("Source client", streamStats.sourceClient)
                     SignalRow("Resolver backend", streamStats.backendName)
-                    streamStats.loudnessDb?.let { SignalRow("Loudness", String.format("%.2f dB", it)) }
-                    SignalRow("URL expires in", "${streamStats.expiresInSeconds / 60} min")
+                    streamStats.loudnessDb?.let { SignalRow("YouTube loudness", String.format("%.2f dB", it)) }
+                    streamStats.replayGainDb?.let { SignalRow("ReplayGain tag", String.format("%+.2f dB", it)) }
+                    if (streamStats.expiresInSeconds > 0) {
+                        SignalRow("URL expires in", "${streamStats.expiresInSeconds / 60} min")
+                    }
                     streamStats.contentLengthBytes?.let {
                         SignalRow("Stream size", String.format("%.1f MB", it / (1024.0 * 1024.0)))
                     }
+                }
+                Button(
+                    onClick = {
+                        showSignalSheet = false
+                        onInspectQuality()
+                    },
+                    shape = CircleShape,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                ) {
+                    Icon(Icons.Rounded.GraphicEq, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Inspect acoustic quality (Spectrogram)")
                 }
             }
         }

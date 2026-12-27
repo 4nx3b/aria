@@ -17,17 +17,25 @@ import com.aria.music.constants.AudioNormalizationKey
 import com.aria.music.constants.AudioQuality
 import com.aria.music.constants.AudioQualityKey
 import com.aria.music.constants.AuthUserKey
+import com.aria.music.constants.AutoMixMode
+import com.aria.music.constants.AutoMixModeKey
 import com.aria.music.constants.AutoPlayRadioKey
 import com.aria.music.constants.BassBoostKey
+import com.aria.music.constants.BitPerfectModeKey
 import com.aria.music.constants.CacheMaxMbKey
 import com.aria.music.constants.CrossfadeSecondsKey
+import com.aria.music.constants.CrossfeedPreset
+import com.aria.music.constants.CrossfeedPresetKey
+import com.aria.music.constants.CrossfeedSpeakerAngleKey
 import com.aria.music.constants.DataSaverKey
 import com.aria.music.constants.DataSyncIdKey
 import com.aria.music.constants.DisabledLyricsProvidersKey
 import com.aria.music.constants.DynamicColorKey
+import com.aria.music.constants.Eq10BandLevelsKey
 import com.aria.music.constants.EqBandLevelsKey
 import com.aria.music.constants.EqEnabledKey
 import com.aria.music.constants.EqPresetKey
+import com.aria.music.constants.EqTenBandKey
 import com.aria.music.constants.ExpressiveMotionKey
 import com.aria.music.constants.FloatingBlurKey
 import com.aria.music.constants.InnerTubeCookieKey
@@ -95,6 +103,13 @@ class AriaPreferencesRepository @Inject constructor(
         } else {
             eqLevelsRaw.split(",").mapNotNull { it.toIntOrNull() }.ifEmpty { listOf(0, 0, 0, 0, 0) }
         }
+        val eq10LevelsRaw = prefs[Eq10BandLevelsKey]
+        val eq10Levels = if (eq10LevelsRaw.isNullOrBlank()) {
+            AriaSettings.resampleEqBands(eqLevels, 10)
+        } else {
+            val parsed10 = eq10LevelsRaw.split(",").mapNotNull { it.toIntOrNull() }
+            if (parsed10.size == 10) parsed10 else AriaSettings.resampleEqBands(eqLevels, 10)
+        }
         AriaSettings(
             audioQuality = prefs[AudioQualityKey].toEnum(AudioQuality.AUTO),
             streamBackend = prefs[StreamBackendKey].toEnum(StreamBackend.INNERTUBEX),
@@ -123,11 +138,17 @@ class AriaPreferencesRepository @Inject constructor(
             lyricsFontScale = prefs[LyricsFontScaleKey] ?: 1.0f,
             lyricsSyncOffsetMs = prefs[LyricsSyncOffsetMsKey] ?: 0L,
             eqEnabled = prefs[EqEnabledKey] ?: false,
+            eqTenBand = prefs[EqTenBandKey] ?: false,
             eqPresetId = prefs[EqPresetKey] ?: "flat",
             eqBandLevels = eqLevels,
+            eq10BandLevels = eq10Levels,
             bassBoostStrength = prefs[BassBoostKey] ?: 0,
             virtualizerStrength = prefs[VirtualizerKey] ?: 0,
             reverbStrength = prefs[ReverbStrengthKey] ?: 0,
+            bitPerfectMode = prefs[BitPerfectModeKey] ?: false,
+            crossfeedPreset = prefs[CrossfeedPresetKey].toEnum(CrossfeedPreset.OFF),
+            crossfeedSpeakerAngle = (prefs[CrossfeedSpeakerAngleKey] ?: 60).coerceIn(30, 180),
+            autoMixMode = prefs[AutoMixModeKey].toEnum(AutoMixMode.OFF),
             crossfadeSeconds = prefs[CrossfadeSecondsKey] ?: 0,
             sponsorBlockEnabled = prefs[SponsorBlockEnabledKey] ?: true,
             spectrumVisualizerEnabled = prefs[SpectrumVisualizerKey] ?: true,

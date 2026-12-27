@@ -3,6 +3,8 @@ package com.aria.music.models
 import androidx.compose.runtime.Immutable
 import com.aria.music.constants.AppFont
 import com.aria.music.constants.AudioQuality
+import com.aria.music.constants.AutoMixMode
+import com.aria.music.constants.CrossfeedPreset
 import com.aria.music.constants.LyricsProviderId
 import com.aria.music.constants.PlayerBackdropStyle
 import com.aria.music.constants.StreamBackend
@@ -21,6 +23,7 @@ data class MediaMetadata(
     val explicit: Boolean = false,
     val localUri: String? = null,
     val musicVideoType: String? = null,
+    val replayGainDb: Double? = null,
 ) {
     val artistText: String
         get() = artists.joinToString(", ") { it.name }.ifBlank { "Unknown Artist" }
@@ -56,12 +59,39 @@ data class StreamStats(
     val backendName: String,
     val expiresInSeconds: Int,
     val contentLengthBytes: Long?,
+    val bitDepth: Int? = null,
+    val channelCount: Int = 2,
+    val replayGainDb: Double? = null,
 ) {
+    /** Equivalent uncompressed PCM bitrate (e.g., 44.1 kHz × 16-bit × 2ch = 1411 kbps). */
+    val nominalPcmKbps: Int?
+        get() {
+            val sr = sampleRateHz ?: return null
+            val bd = bitDepth ?: return null
+            if (sr <= 0 || bd <= 0 || channelCount <= 0) return null
+            return ((sr.toLong() * bd * channelCount) / 1000L).toInt()
+        }
+
+    val qualityTierBadge: String
+        get() = when {
+            codec.equals("FLAC", true) && (sampleRateHz ?: 0) > 48_000 -> "Hi-Res"
+            codec.equals("FLAC", true) || codec.equals("WAV", true) || codec.equals("ALAC", true) -> "Lossless"
+            codec.equals("OPUS", true) && bitrateKbps >= 120 -> "HQ Opus"
+            codec.equals("AAC", true) && bitrateKbps >= 192 -> "HQ AAC"
+            bitrateKbps >= 256 -> "High"
+            else -> codec.uppercase()
+        }
+
     val shortBadge: String
         get() = buildString {
             append(codec.uppercase())
             if (bitrateKbps > 0) append(" $bitrateKbps")
-            if (sampleRateHz != null && sampleRateHz > 0) append(" · ${sampleRateHz / 1000}kHz")
+            if (bitDepth != null && bitDepth > 0) append(" · ${bitDepth}b")
+            if (sampleRateHz != null && sampleRateHz > 0) {
+                val khz = sampleRateHz / 1000.0
+                val formatted = if (sampleRateHz % 1000 == 0) "${sampleRateHz / 1000}kHz" else String.format(java.util.Locale.US, "%.1fkHz", khz)
+                append(" · $formatted")
+            }
         }
 }
 
@@ -151,15 +181,37 @@ data class AriaSettings(
     val lyricsFontScale: Float = 1.0f,
     val lyricsSyncOffsetMs: Long = 0L,
     val eqEnabled: Boolean = false,
+    val eqTenBand: Boolean = false,
     val eqPresetId: String = "flat",
     val eqBandLevels: List<Int> = listOf(0, 0, 0, 0, 0),
+    val eq10BandLevels: List<Int> = listOf(0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
     val bassBoostStrength: Int = 0,
     val virtualizerStrength: Int = 0,
     val reverbStrength: Int = 0,
+    val bitPerfectMode: Boolean = false,
+    val crossfeedPreset: CrossfeedPreset = CrossfeedPreset.OFF,
+    val crossfeedSpeakerAngle: Int = 60,
+    val autoMixMode: AutoMixMode = AutoMixMode.OFF,
     val crossfadeSeconds: Int = 0,
     val sponsorBlockEnabled: Boolean = true,
     val spectrumVisualizerEnabled: Boolean = true,
-)
+) {
+    companion object {
+        /** Smoothly resamples 5-band EQ levels to 10-band or vice-versa. */
+        fun resampleEqBands(source: List<Int>, targetSize: Int): List<Int> {
+            if (source.isEmpty()) return List(targetSize) { 0 }
+            if (source.size == targetSize) return source
+            if (targetSize <= 1) return listOf(source.first())
+            return List(targetSize) { idx ->
+                val pos = (idx * (source.size - 1)).toFloat() / (targetSize - 1).toFloat()
+                val lo = pos.toInt().coerceIn(0, source.lastIndex)
+                val hi = (lo + 1).coerceIn(0, source.lastIndex)
+                val frac = pos - lo
+                (source[lo] * (1f - frac) + source[hi] * frac).toInt().coerceIn(-1500, 1500)
+            }
+        }
+    }
+}
 
 @Immutable
 data class LyricsSearchCandidate(

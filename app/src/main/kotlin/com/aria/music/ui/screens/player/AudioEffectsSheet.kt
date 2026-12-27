@@ -1,7 +1,10 @@
 package com.aria.music.ui.screens.player
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.os.PowerManager
+import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -10,7 +13,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,13 +24,23 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,19 +66,23 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
+import com.aria.music.constants.CrossfeedPreset
 import com.aria.music.models.AriaSettings
 import com.aria.music.models.EqualizerPreset
 import com.aria.music.nativecore.RustCore
 import com.aria.music.ui.theme.LocalExpressiveMotionEnabled
 import kotlinx.coroutines.delay
 
-private val BandLabels = listOf("60Hz", "230Hz", "910Hz", "3.6k", "14k")
+private val Band5Labels = listOf("60Hz", "230Hz", "910Hz", "3.6k", "14k")
+private val Band10Labels = listOf("31Hz", "62Hz", "125Hz", "250Hz", "500Hz", "1k", "2k", "4k", "8k", "16k")
 
 /**
  * Interactive Material 3 Expressive Equalizer & Native Rust DSP Sheet:
- * - Exact cascaded biquad response curve evaluated in Rust
+ * - Bit-Perfect bypass indicator with one-tap disable
+ * - Exact 5-band or 10-band cascaded biquad response curve evaluated in Rust
  * - Live zero-alloc 16-bar Rust FFT spectrum analyzer + RMS/Peak VU meter
- * - 5-band sliders, curated presets, Bass Boost, Spatializer, and Schroeder Room Reverb
+ * - Curated presets, Reset Flat, JSON Copy/Import, Bass Boost, Spatializer,
+ *   BS.2B Bauer Crossfeed (+ Speaker Angle), and Schroeder Room Reverb
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,11 +90,17 @@ fun AudioEffectsSheet(
     settings: AriaSettings,
     isPlaying: Boolean,
     onToggleEnabled: (Boolean) -> Unit,
+    onToggleTenBand: (Boolean) -> Unit,
     onSelectPreset: (EqualizerPreset) -> Unit,
     onBandLevelChange: (Int, Int) -> Unit,
+    onResetFlat: () -> Unit,
+    onImportEqJson: (String) -> Boolean,
     onBassBoostChange: (Int) -> Unit,
     onVirtualizerChange: (Int) -> Unit,
     onReverbChange: (Int) -> Unit,
+    onSelectCrossfeed: (CrossfeedPreset) -> Unit,
+    onSpeakerAngleChange: (Int) -> Unit,
+    onSetBitPerfect: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -93,6 +115,10 @@ fun AudioEffectsSheet(
         (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
     }
 
+    var showImportDialog by remember { mutableStateOf(false) }
+    var importText by remember { mutableStateOf("") }
+    var importError by remember { mutableStateOf<String?>(null) }
+
     val liveFft = remember { FloatArray(16) }
     var spectrumVersion by remember { mutableStateOf(0) }
     var rmsLevel by remember { mutableFloatStateOf(0f) }
@@ -106,7 +132,6 @@ fun AudioEffectsSheet(
         while (true) {
             if (settings.spectrumVisualizerEnabled && RustCore.computeSpectrum(raw)) {
                 for (i in 0 until 16) {
-                    // Fast attack, smooth exponential decay
                     val target = raw[i].coerceIn(0f, 1f)
                     liveFft[i] = if (target > liveFft[i]) target else liveFft[i] * 0.78f + target * 0.22f
                 }
@@ -119,6 +144,11 @@ fun AudioEffectsSheet(
             delay(40L) // ~25 fps calm fluid meters, minimal CPU
         }
     }
+
+    val activeLevels = if (settings.eqTenBand) settings.eq10BandLevels else settings.eqBandLevels
+    val activeLabels = if (settings.eqTenBand) Band10Labels else Band5Labels
+    val bandCount = if (settings.eqTenBand) 10 else 5
+    val dspInteractive = settings.eqEnabled && !settings.bitPerfectMode
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -134,16 +164,43 @@ fun AudioEffectsSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text("Equalizer & Audio FX", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Text(
-                        if (RustCore.isAvailable) "Rust DSP · Lock-free biquad, reverb & limiter"
-                        else "Hardware DSP curve + Bass & Spatializer",
+                        when {
+                            settings.bitPerfectMode -> "Bit-Perfect active · All DSP bypassed"
+                            RustCore.isAvailable -> "Rust DSP · ${bandCount}-band biquad, crossfeed & reverb"
+                            else -> "Hardware DSP curve + Bass & Spatializer"
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (RustCore.isAvailable) primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (settings.bitPerfectMode) secondary else if (RustCore.isAvailable) primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Switch(checked = settings.eqEnabled, onCheckedChange = onToggleEnabled)
+                Switch(checked = settings.eqEnabled && !settings.bitPerfectMode, onCheckedChange = onToggleEnabled)
+            }
+
+            // Bit-Perfect active notice banner
+            if (settings.bitPerfectMode) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.size(20.dp))
+                        Text(
+                            "Bit-Perfect bypasses EQ, crossfeed, reverb, normalization & transitions.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { onSetBitPerfect(false) }) { Text("Exit") }
+                    }
+                }
             }
 
             // Live Rust FFT Spectrum + RMS/Peak VU Meter
@@ -221,10 +278,58 @@ fun AudioEffectsSheet(
                 }
             }
 
+            // Mode switcher (5-Band / 10-Band) + Reset + Copy/Import EQ JSON
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(false to "5-Band", true to "10-Band").forEach { (ten, label) ->
+                        val selected = settings.eqTenBand == ten
+                        Surface(
+                            shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else surfaceHigh,
+                            onClick = { onToggleTenBand(ten) },
+                        ) {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            )
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    TextButton(
+                        onClick = {
+                            val json = """{"bands":$bandCount,"levelsMb":[${(0 until bandCount).joinToString(",") { activeLevels.getOrElse(it) { 0 }.toString() }}]}"""
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("Aria EQ Preset", json))
+                            Toast.makeText(context, "EQ curve copied as JSON", Toast.LENGTH_SHORT).show()
+                        },
+                    ) {
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.size(4.dp))
+                        Text("Copy", style = MaterialTheme.typography.labelMedium)
+                    }
+                    TextButton(onClick = { importText = ""; importError = null; showImportDialog = true }) {
+                        Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.size(4.dp))
+                        Text("Import", style = MaterialTheme.typography.labelMedium)
+                    }
+                    TextButton(onClick = onResetFlat) {
+                        Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+
             // Exact cascaded biquad frequency response curve evaluated in Rust
-            val rustCurveDb = remember(settings.eqBandLevels, settings.bassBoostStrength) {
-                val bands = IntArray(5) { idx -> settings.eqBandLevels.getOrElse(idx) { 0 } }
-                RustCore.evaluateEqCurve(bands, settings.bassBoostStrength, 48_000, 48)
+            val rustCurveDb = remember(activeLevels, bandCount, settings.bassBoostStrength) {
+                val bands = IntArray(bandCount) { idx -> activeLevels.getOrElse(idx) { 0 } }
+                RustCore.evaluateEqCurveEx(bandCount, bands, settings.bassBoostStrength, 48_000, 64)
             }
             val cachedCurve = remember { Path() }
             val cachedFill = remember { Path() }
@@ -233,13 +338,13 @@ fun AudioEffectsSheet(
                 color = surfaceHigh,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(132.dp),
+                    .height(126.dp),
             ) {
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(132.dp)
-                        .padding(horizontal = 20.dp, vertical = 18.dp),
+                        .height(126.dp)
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
                 ) {
                     val midY = size.height / 2f
                     drawLine(outline.copy(alpha = 0.45f), Offset(0f, midY), Offset(size.width, midY), strokeWidth = 1.5f)
@@ -259,7 +364,7 @@ fun AudioEffectsSheet(
                         }
                         lastX = size.width
                     } else {
-                        val levels = settings.eqBandLevels.take(5).ifEmpty { listOf(0, 0, 0, 0, 0) }
+                        val levels = activeLevels.take(bandCount).ifEmpty { List(bandCount) { 0 } }
                         val points = levels.mapIndexed { idx, mb ->
                             val x = (idx.toFloat() / (levels.lastIndex.coerceAtLeast(1))) * size.width
                             val norm = (mb.toFloat() / 1500f).coerceIn(-1f, 1f)
@@ -279,7 +384,7 @@ fun AudioEffectsSheet(
                     cachedFill.lineTo(lastX, size.height)
                     cachedFill.lineTo(firstX, size.height)
                     cachedFill.close()
-                    val activeColor = if (settings.eqEnabled) primary else primary.copy(alpha = 0.35f)
+                    val activeColor = if (dspInteractive) primary else primary.copy(alpha = 0.35f)
                     drawPath(
                         path = cachedFill,
                         brush = Brush.verticalGradient(listOf(activeColor.copy(alpha = 0.35f), activeColor.copy(alpha = 0.02f))),
@@ -314,26 +419,30 @@ fun AudioEffectsSheet(
                 }
             }
 
-            // 5-band sliders
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                (0 until 5).forEach { idx ->
-                    val valueMb = settings.eqBandLevels.getOrElse(idx) { 0 }
+            // 5-band or 10-band sliders
+            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                (0 until bandCount).forEach { idx ->
+                    val valueMb = activeLevels.getOrElse(idx) { 0 }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(BandLabels[idx], style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(0.18f))
+                        Text(
+                            activeLabels[idx],
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            modifier = Modifier.weight(0.18f),
+                        )
                         Slider(
                             value = valueMb.toFloat(),
                             onValueChange = { onBandLevelChange(idx, it.toInt()) },
                             valueRange = -1500f..1500f,
-                            enabled = settings.eqEnabled,
-                            modifier = Modifier.weight(0.66f),
+                            enabled = dspInteractive,
+                            modifier = Modifier.weight(0.64f),
                         )
                         Text(
                             "${if (valueMb >= 0) "+" else ""}${valueMb / 100}dB",
-                            style = MaterialTheme.typography.labelSmall,
-                            modifier = Modifier.weight(0.16f),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            modifier = Modifier.weight(0.18f),
                         )
                     }
                 }
@@ -342,21 +451,21 @@ fun AudioEffectsSheet(
             // Bass Boost & Spatializer
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Bass boost (${settings.bassBoostStrength / 10}%)", style = MaterialTheme.typography.labelMedium)
+                    Text("Bass boost (${settings.bassBoostStrength / 10}%)", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"))
                     Slider(
                         value = settings.bassBoostStrength.toFloat(),
                         onValueChange = { onBassBoostChange(it.toInt()) },
                         valueRange = 0f..1000f,
-                        enabled = settings.eqEnabled,
+                        enabled = dspInteractive,
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Spatializer (${settings.virtualizerStrength / 10}%)", style = MaterialTheme.typography.labelMedium)
+                    Text("Spatializer (${settings.virtualizerStrength / 10}%)", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"))
                     Slider(
                         value = settings.virtualizerStrength.toFloat(),
                         onValueChange = { onVirtualizerChange(it.toInt()) },
                         valueRange = 0f..1000f,
-                        enabled = settings.eqEnabled,
+                        enabled = dspInteractive,
                     )
                 }
             }
@@ -364,16 +473,103 @@ fun AudioEffectsSheet(
             // Zero-alloc Rust Schroeder Room Reverb
             if (RustCore.isAvailable) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Text("Room reverb (${settings.reverbStrength / 10}%)", style = MaterialTheme.typography.labelMedium)
+                    Text("Room reverb (${settings.reverbStrength / 10}%)", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"))
                     Slider(
                         value = settings.reverbStrength.toFloat(),
                         onValueChange = { onReverbChange(it.toInt()) },
                         valueRange = 0f..1000f,
-                        enabled = settings.eqEnabled,
+                        enabled = dspInteractive,
                     )
+                }
+
+                // BS.2B Bauer Stereo Crossfeed (ArchiveTune port)
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = surfaceHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Rounded.Headphones, contentDescription = null, tint = primary, modifier = Modifier.size(18.dp))
+                            Column {
+                                Text("BS.2B Crossfeed", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text(settings.crossfeedPreset.subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(CrossfeedPreset.entries, key = { it.name }) { preset ->
+                                val selected = !settings.bitPerfectMode && settings.crossfeedPreset == preset
+                                Surface(
+                                    shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
+                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    onClick = { onSelectCrossfeed(preset) },
+                                ) {
+                                    Text(
+                                        preset.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                    )
+                                }
+                            }
+                        }
+                        if (!settings.bitPerfectMode && settings.crossfeedPreset == CrossfeedPreset.SPEAKER) {
+                            Column {
+                                Text(
+                                    "Virtual speaker angle: ${settings.crossfeedSpeakerAngle}°",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                )
+                                Slider(
+                                    value = settings.crossfeedSpeakerAngle.toFloat(),
+                                    onValueChange = { onSpeakerAngleChange(it.toInt()) },
+                                    valueRange = 30f..180f,
+                                )
+                            }
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(4.dp))
         }
+    }
+
+    if (showImportDialog) {
+        AlertDialog(
+            onDismissRequest = { showImportDialog = false },
+            title = { Text("Import EQ JSON") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Paste an Aria EQ preset JSON (or comma-separated millibel offsets).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = importText,
+                        onValueChange = { importText = it; importError = null },
+                        placeholder = { Text("{\"bands\":5,\"levelsMb\":[300,100,0,100,200]}") },
+                        isError = importError != null,
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    importError?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = errorColor) }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (onImportEqJson(importText)) {
+                            showImportDialog = false
+                        } else {
+                            importError = "Expected 5 or 10 integer millibel values (-1500..1500)."
+                        }
+                    },
+                ) { Text("Apply") }
+            },
+            dismissButton = { TextButton(onClick = { showImportDialog = false }) { Text("Cancel") } },
+        )
     }
 }

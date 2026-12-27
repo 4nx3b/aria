@@ -93,6 +93,8 @@ fun LiveAudioChainPill(
     eqEnabled: Boolean,
     normalizationEnabled: Boolean,
     accentColor: Color,
+    bitPerfectMode: Boolean = false,
+    crossfeedActive: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -103,11 +105,16 @@ fun LiveAudioChainPill(
         route.isWired -> Icons.Rounded.Headphones
         else -> Icons.Rounded.Speaker
     }
-    val dspText = buildList {
-        if (RustCore.isAvailable) add("RUST")
-        if (eqEnabled) add("EQ")
-        if (normalizationEnabled) add("NORM")
-    }.joinToString("·").ifBlank { "DIRECT" }
+    val dspText = if (bitPerfectMode) {
+        "BIT-PERFECT"
+    } else {
+        buildList {
+            if (RustCore.isAvailable) add("RUST")
+            if (eqEnabled) add("EQ")
+            if (crossfeedActive) add("XFEED")
+            if (normalizationEnabled) add("NORM")
+        }.joinToString("·").ifBlank { "DIRECT" }
+    }
 
     Surface(
         shape = RoundedCornerShape(18.dp),
@@ -125,7 +132,7 @@ fun LiveAudioChainPill(
             Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
             ChainNode("STREAM", streamStats?.let { "${it.codec} ${it.bitrateKbps}k" } ?: "—", accentColor)
             Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-            ChainNode("DSP", dspText, if (eqEnabled || normalizationEnabled) accentColor else MaterialTheme.colorScheme.onSurfaceVariant)
+            ChainNode("DSP", dspText, if (bitPerfectMode || eqEnabled || crossfeedActive || normalizationEnabled) accentColor else MaterialTheme.colorScheme.onSurfaceVariant)
             Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,

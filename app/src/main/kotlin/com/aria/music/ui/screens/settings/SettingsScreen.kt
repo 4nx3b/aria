@@ -75,8 +75,14 @@ import com.aria.music.constants.ArtworkPlayerThemeKey
 import com.aria.music.constants.AudioNormalizationKey
 import com.aria.music.constants.AudioQuality
 import com.aria.music.constants.AudioQualityKey
+import com.aria.music.constants.AutoMixMode
+import com.aria.music.constants.AutoMixModeKey
 import com.aria.music.constants.AutoPlayRadioKey
+import com.aria.music.constants.BitPerfectModeKey
 import com.aria.music.constants.CrossfadeSecondsKey
+import com.aria.music.constants.CrossfeedPreset
+import com.aria.music.constants.CrossfeedPresetKey
+import com.aria.music.constants.CrossfeedSpeakerAngleKey
 import com.aria.music.constants.DataSaverKey
 import com.aria.music.constants.DynamicColorKey
 import com.aria.music.constants.ExpressiveMotionKey
@@ -386,11 +392,11 @@ fun SettingsScreen(
         }
 
         // PLAYBACK
-        if (matches("playback", "audio", "quality", "stream", "backend", "innertubex", "data saver", "normalization", "silence", "radio", "report", "crossfade", "sponsorblock", "skip", "visualizer", "fft", "spectrum", "reverb")) {
-            item { GroupHeader("Playback & Streaming (Mochy + Rust DSP)") }
+        if (matches("playback", "audio", "quality", "stream", "backend", "innertubex", "data saver", "normalization", "silence", "radio", "report", "crossfade", "automix", "bit-perfect", "bitperfect", "crossfeed", "bs2b", "sponsorblock", "skip", "visualizer", "fft", "spectrum", "reverb")) {
+            item { GroupHeader("Playback & Audiophile DSP (Mochy + Rust)") }
             item {
                 Surface(
-                    shape = groupedItemShape(0, 10),
+                    shape = groupedItemShape(0, 13),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -413,7 +419,7 @@ fun SettingsScreen(
             }
             item {
                 Surface(
-                    shape = groupedItemShape(1, 10),
+                    shape = groupedItemShape(1, 13),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -438,32 +444,100 @@ fun SettingsScreen(
                 }
             }
             item {
+                SettingsSwitchRow(
+                    title = "Bit-Perfect mode",
+                    subtitle = "Pure bypass: disables EQ, crossfeed, reverb, normalization, skip silence & AutoMix",
+                    checked = settings.bitPerfectMode,
+                    index = 2,
+                    count = 13,
+                ) { setPref(BitPerfectModeKey, it) }
+            }
+            item {
                 Surface(
-                    shape = groupedItemShape(2, 10),
+                    shape = groupedItemShape(3, 13),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("BS.2B Crossfeed (${settings.crossfeedPreset.subtitle})", style = MaterialTheme.typography.titleSmall)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(CrossfeedPreset.entries, key = { it.name }) { preset ->
+                                val selected = !settings.bitPerfectMode && settings.crossfeedPreset == preset
+                                Surface(
+                                    shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
+                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    onClick = { setPref(CrossfeedPresetKey, preset.name) },
+                                ) {
+                                    Text(preset.label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
+                                }
+                            }
+                        }
+                        if (!settings.bitPerfectMode && settings.crossfeedPreset == CrossfeedPreset.SPEAKER) {
+                            Text("Virtual speaker angle: ${settings.crossfeedSpeakerAngle}°", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"))
+                            Slider(
+                                value = settings.crossfeedSpeakerAngle.toFloat(),
+                                onValueChange = { setPref(CrossfeedSpeakerAngleKey, it.toInt()) },
+                                valueRange = 30f..180f,
+                            )
+                        }
+                    }
+                }
+            }
+            item {
+                Surface(
+                    shape = groupedItemShape(4, 13),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("AutoMix transitions", style = MaterialTheme.typography.titleSmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AutoMixMode.entries.forEach { mode ->
+                                val selected = !settings.bitPerfectMode && settings.autoMixMode == mode
+                                Surface(
+                                    shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
+                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    onClick = { setPref(AutoMixModeKey, mode.name) },
+                                ) {
+                                    Text(mode.label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
+                                }
+                            }
+                        }
                         Text(
-                            if (settings.crossfadeSeconds == 0) "Crossfade: Off" else "Crossfade: ${settings.crossfadeSeconds}s",
-                            style = MaterialTheme.typography.titleSmall,
+                            if (settings.crossfadeSeconds == 0) "Duration: Off" else "Duration: ${settings.crossfadeSeconds}s",
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         )
                         Slider(
                             value = settings.crossfadeSeconds.toFloat(),
                             onValueChange = { setPref(CrossfadeSecondsKey, it.toInt()) },
                             valueRange = 0f..12f,
                             steps = 11,
+                            enabled = !settings.bitPerfectMode,
                         )
                     }
                 }
             }
-            item { SettingsSwitchRow("SponsorBlock auto-skip", "Skip non-music intros, outros & breaks in videos", settings.sponsorBlockEnabled, 3, 10) { setPref(SponsorBlockEnabledKey, it) } }
-            item { SettingsSwitchRow("Rust FFT spectrum visualizer", "Show live audio bars inside Equalizer & FX", settings.spectrumVisualizerEnabled, 4, 10) { setPref(SpectrumVisualizerKey, it) } }
-            item { SettingsSwitchRow("Data saver on metered networks", "Prefer lower-bitrate Opus streams on cellular", settings.dataSaver, 5, 10) { setPref(DataSaverKey, it) } }
-            item { SettingsSwitchRow("Audio normalization", "Balance loudness across songs using loudnessDb", settings.audioNormalization, 6, 10) { setPref(AudioNormalizationKey, it) } }
-            item { SettingsSwitchRow("Skip silence", "Automatically trim quiet gaps", settings.skipSilence, 7, 10) { setPref(SkipSilenceKey, it) } }
-            item { SettingsSwitchRow("Autoplay radio", "Keep playing similar songs when queue ends", settings.autoPlayRadio, 8, 10) { setPref(AutoPlayRadioKey, it) } }
-            item { SettingsSwitchRow("Report plays to YouTube", "Sync watch history when signed in", settings.reportPlaysToYouTube, 9, 10) { setPref(ReportPlaysToYouTubeKey, it) } }
+            item { SettingsSwitchRow("SponsorBlock auto-skip", "Skip non-music intros, outros & breaks in videos", settings.sponsorBlockEnabled, 5, 13) { setPref(SponsorBlockEnabledKey, it) } }
+            item { SettingsSwitchRow("Rust FFT spectrum visualizer", "Show live audio bars inside Equalizer & FX", settings.spectrumVisualizerEnabled, 6, 13) { setPref(SpectrumVisualizerKey, it) } }
+            item { SettingsSwitchRow("Data saver on metered networks", "Prefer lower-bitrate Opus streams on cellular", settings.dataSaver, 7, 13) { setPref(DataSaverKey, it) } }
+            item { SettingsSwitchRow("Audio normalization", "Balance loudness via loudnessDb / ReplayGain tags", settings.audioNormalization, 8, 13) { setPref(AudioNormalizationKey, it) } }
+            item { SettingsSwitchRow("Skip silence", "Automatically trim quiet gaps", settings.skipSilence, 9, 13) { setPref(SkipSilenceKey, it) } }
+            item { SettingsSwitchRow("Autoplay radio", "Keep playing similar songs when queue ends", settings.autoPlayRadio, 10, 13) { setPref(AutoPlayRadioKey, it) } }
+            item { SettingsSwitchRow("Report plays to YouTube", "Sync watch history when signed in", settings.reportPlaysToYouTube, 11, 13) { setPref(ReportPlaysToYouTubeKey, it) } }
+            item {
+                Surface(
+                    shape = groupedItemShape(12, 13),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        "Conflict matrix: enabling Bit-Perfect automatically clears DSP & transition settings; enabling EQ, Crossfeed, Normalization, Skip Silence, or AutoMix exits Bit-Perfect.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(14.dp),
+                    )
+                }
+            }
         }
 
         // LYRICS

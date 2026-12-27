@@ -168,6 +168,7 @@ class MusicService : MediaLibraryService() {
             if (playbackData.streamHeaders.isNotEmpty()) {
                 headerOverrides[mediaId] = playbackData.streamHeaders
             }
+            stateBus.recordResolvedSource(mediaId, playbackData.streamUrl, playbackData.streamHeaders)
             stateBus.recordStreamStats(stats)
             stateBus.postError(null)
             playReporter.offerTracking(mediaId, playbackData.playbackTracking)
@@ -180,7 +181,8 @@ class MusicService : MediaLibraryService() {
 
             serviceScope.launch(Dispatchers.Main.immediate) {
                 if (player.currentMediaItem?.mediaId == mediaId) {
-                    effectsManager.applyNormalization(stats.loudnessDb)
+                    val localRg = player.currentMediaItem?.toAriaMetadata()?.replayGainDb
+                    effectsManager.applyNormalization(stats.loudnessDb, localRg)
                 }
             }
 
@@ -249,9 +251,12 @@ class MusicService : MediaLibraryService() {
         serviceScope.launch {
             preferences.settingsFlow.collect { settings ->
                 currentSettings = settings
-                player.skipSilenceEnabled = settings.skipSilence
+                player.skipSilenceEnabled = !settings.bitPerfectMode && settings.skipSilence
                 playReporter.isEnabled = settings.reportPlaysToYouTube
                 effectsManager.applySettings(settings)
+                if (settings.bitPerfectMode || settings.autoMixMode != com.aria.music.constants.AutoMixMode.SOFT_BEAT_MIX) {
+                    com.aria.music.nativecore.RustCore.setAutoMixLpf(0)
+                }
             }
         }
 
@@ -304,23 +309,48 @@ class MusicService : MediaLibraryService() {
                             stateBus.postInfo("Skipped ${hit.label}")
                         }
                     }
-                    // Smooth single-decoder crossfade ramp (Mornye/Sora inspired)
+                    // AutoMix transition modes: Off / Crossfade / Soft Beat-Aware Mix (LPF sweep in Rust)
+                    val mode = currentSettings.autoMixMode
                     val cfSec = currentSettings.crossfadeSeconds
-                    if (cfSec > 0 && dur > (cfSec * 2_000L) && player.hasNextMediaItem()) {
+                    val activeMix = !currentSettings.bitPerfectMode &&
+                        mode != com.aria.music.constants.AutoMixMode.OFF &&
+                        cfSec > 0 && dur > (cfSec * 2_000L) && player.hasNextMediaItem()
+                    if (activeMix) {
                         val cfMs = cfSec * 1_000L
                         val remaining = dur - pos
                         val fadeInMs = cfMs.coerceAtMost(3_500L)
-                        val vol = when {
-                            remaining in 0L..cfMs -> (remaining.toFloat() / cfMs.toFloat()).coerceIn(0.05f, 1f)
-                            pos < fadeInMs -> (0.20f + 0.80f * (pos.toFloat() / fadeInMs.toFloat())).coerceIn(0.20f, 1f)
-                            else -> 1f
+                        val vol: Float
+                        val lpfHz: Int
+                        when {
+                            remaining in 0L..cfMs -> {
+                                val t = (remaining.toFloat() / cfMs.toFloat()).coerceIn(0f, 1f)
+                                // Equal-power-like curve keeps transition smooth
+                                vol = (0.06f + 0.94f * kotlin.math.sqrt(t)).coerceIn(0.06f, 1f)
+                                lpfHz = if (mode == com.aria.music.constants.AutoMixMode.SOFT_BEAT_MIX) {
+                                    (900f + 19_100f * t * t).toInt().coerceIn(900, 20_000)
+                                } else 0
+                            }
+                            pos < fadeInMs -> {
+                                val t = (pos.toFloat() / fadeInMs.toFloat()).coerceIn(0f, 1f)
+                                vol = (0.20f + 0.80f * kotlin.math.sqrt(t)).coerceIn(0.20f, 1f)
+                                lpfHz = if (mode == com.aria.music.constants.AutoMixMode.SOFT_BEAT_MIX) {
+                                    (1_200f + 18_800f * t).toInt().coerceIn(1_200, 20_000)
+                                } else 0
+                            }
+                            else -> {
+                                vol = 1f
+                                lpfHz = 0
+                            }
                         }
                         if (kotlin.math.abs(player.volume - vol) > 0.02f) player.volume = vol
-                    } else if (player.volume < 0.99f) {
-                        player.volume = 1f
+                        com.aria.music.nativecore.RustCore.setAutoMixLpf(lpfHz)
+                    } else {
+                        if (player.volume < 0.99f) player.volume = 1f
+                        com.aria.music.nativecore.RustCore.setAutoMixLpf(0)
                     }
-                    delay(200L)
+                    delay(180L)
                 } else {
+                    com.aria.music.nativecore.RustCore.setAutoMixLpf(0)
                     delay(600L)
                 }
             }
@@ -349,7 +379,69 @@ class MusicService : MediaLibraryService() {
             backendName = currentSettings.streamBackend.name,
             expiresInSeconds = data.streamExpiresInSeconds,
             contentLengthBytes = data.format.contentLength,
+            bitDepth = 16,
+            channelCount = 2,
         )
+    }
+
+    private fun inspectLocalStreamStats(meta: MediaMetadata) {
+        val localUriStr = meta.localUri ?: return
+        serviceScope.launch(Dispatchers.IO) {
+            val extractor = android.media.MediaExtractor()
+            try {
+                extractor.setDataSource(this@MusicService, Uri.parse(localUriStr), null)
+                for (i in 0 until extractor.trackCount) {
+                    val fmt = extractor.getTrackFormat(i)
+                    val mime = fmt.getString(android.media.MediaFormat.KEY_MIME).orEmpty()
+                    if (!mime.startsWith("audio/")) continue
+                    val codec = when {
+                        mime.contains("flac", true) -> "FLAC"
+                        mime.contains("opus", true) -> "OPUS"
+                        mime.contains("mp4a", true) || mime.contains("aac", true) -> "AAC"
+                        mime.contains("mpeg", true) -> "MP3"
+                        mime.contains("vorbis", true) -> "VORBIS"
+                        mime.contains("raw", true) || mime.contains("pcm", true) -> "WAV"
+                        mime.contains("alac", true) -> "ALAC"
+                        else -> mime.substringAfter('/').uppercase()
+                    }
+                    val sr = if (fmt.containsKey(android.media.MediaFormat.KEY_SAMPLE_RATE)) fmt.getInteger(android.media.MediaFormat.KEY_SAMPLE_RATE) else null
+                    val ch = if (fmt.containsKey(android.media.MediaFormat.KEY_CHANNEL_COUNT)) fmt.getInteger(android.media.MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1) else 2
+                    val br = if (fmt.containsKey(android.media.MediaFormat.KEY_BIT_RATE)) fmt.getInteger(android.media.MediaFormat.KEY_BIT_RATE) / 1000 else 0
+                    val bitDepth = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N &&
+                        fmt.containsKey(android.media.MediaFormat.KEY_PCM_ENCODING)
+                    ) {
+                        when (fmt.getInteger(android.media.MediaFormat.KEY_PCM_ENCODING)) {
+                            android.media.AudioFormat.ENCODING_PCM_FLOAT -> 32
+                            android.media.AudioFormat.ENCODING_PCM_8BIT -> 8
+                            android.media.AudioFormat.ENCODING_PCM_24BIT_PACKED -> 24
+                            else -> 16
+                        }
+                    } else 16
+                    val stats = StreamStats(
+                        videoId = meta.id,
+                        itag = 0,
+                        mimeType = mime,
+                        codec = codec,
+                        bitrateKbps = br,
+                        sampleRateHz = sr,
+                        loudnessDb = null,
+                        sourceClient = "Local Device",
+                        backendName = "MediaStore",
+                        expiresInSeconds = 0,
+                        contentLengthBytes = null,
+                        bitDepth = bitDepth,
+                        channelCount = ch,
+                        replayGainDb = meta.replayGainDb,
+                    )
+                    stateBus.recordStreamStats(stats)
+                    break
+                }
+            } catch (e: Exception) {
+                Timber.d(e, "Local track format probe skipped for ${meta.id}")
+            } finally {
+                runCatching { extractor.release() }
+            }
+        }
     }
 
     private val playerListener = object : Player.Listener {
@@ -363,8 +455,12 @@ class MusicService : MediaLibraryService() {
             activeListenMeta = meta
             activeListenStartElapsed = if (player.isPlaying) SystemClock.elapsedRealtime() else 0L
             stateBus.setActiveVideo(mediaItem?.mediaId)
+            com.aria.music.nativecore.RustCore.setAutoMixLpf(0)
             val cachedStats = mediaItem?.mediaId?.let { stateBus.getStats(it) }
-            effectsManager.applyNormalization(cachedStats?.loudnessDb)
+            effectsManager.applyNormalization(cachedStats?.loudnessDb, meta?.replayGainDb)
+            if (meta?.localUri != null && cachedStats == null) {
+                inspectLocalStreamStats(meta)
+            }
             playReporter.onSongStart(meta, player.duration.coerceAtLeast(0L))
 
             // Sleep after current track

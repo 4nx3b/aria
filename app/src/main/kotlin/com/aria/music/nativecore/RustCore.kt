@@ -5,8 +5,9 @@ import timber.log.Timber
 
 /**
  * Bridge to Aria's native Rust processing core (`libaria_core.so`).
- * All heavy DSP (5-band RBJ biquad EQ, bass shelf, M/S spatializer, smooth loudness
- * normalization, soft-knee tanh limiter, radix-2 FFT) and artwork palette extraction
+ * All heavy DSP (5/10-band RBJ biquad EQ, bass shelf, M/S spatializer, BS.2B crossfeed,
+ * Schroeder room reverb, AutoMix LPF sweep, Bit-Perfect bypass, smooth loudness normalization,
+ * soft-knee tanh limiter, radix-2 FFT + 1024-pt Spek spectrogram) and artwork palette extraction
  * run off the JVM heap with zero GC allocations.
  */
 object RustCore {
@@ -25,6 +26,23 @@ object RustCore {
         virtualizer: Int,
         normGainMb: Int,
     )
+
+    @JvmStatic
+    private external fun nativeSetDspExtendedParams(
+        enabled: Boolean,
+        bandCount: Int,
+        bandLevelsMb: IntArray,
+        bassBoost: Int,
+        virtualizer: Int,
+        reverb: Int,
+        normGainMb: Int,
+        bitPerfect: Boolean,
+        crossfeedMode: Int,
+        crossfeedAngleDeg: Int,
+    )
+
+    @JvmStatic
+    private external fun nativeSetAutoMixLpf(cutoffHz: Int)
 
     @JvmStatic
     private external fun nativeSetReverb(reverb: Int)
@@ -55,7 +73,22 @@ object RustCore {
     )
 
     @JvmStatic
+    private external fun nativeEvaluateEqCurveEx(
+        bandCount: Int,
+        bandLevelsMb: IntArray,
+        bassBoost: Int,
+        sampleRate: Int,
+        outDb: FloatArray,
+    )
+
+    @JvmStatic
     private external fun nativeComputeSpectrum(outBins: FloatArray)
+
+    @JvmStatic
+    private external fun nativeComputeSpectrogramColumn(
+        samples: FloatArray,
+        outDb: FloatArray,
+    ): Boolean
 
     @JvmStatic
     private external fun nativeExtractPalette(
@@ -73,6 +106,42 @@ object RustCore {
         if (!isAvailable) return
         val five = if (bandLevelsMb.size == 5) bandLevelsMb else IntArray(5) { bandLevelsMb.getOrElse(it) { 0 } }
         nativeSetDspParams(enabled, five, bassBoost, virtualizer, normGainMb)
+    }
+
+    fun setDspExtendedParams(
+        enabled: Boolean,
+        bandCount: Int,
+        bandLevelsMb: IntArray,
+        bassBoost: Int,
+        virtualizer: Int,
+        reverb: Int,
+        normGainMb: Int,
+        bitPerfect: Boolean,
+        crossfeedMode: Int,
+        crossfeedAngleDeg: Int,
+    ) {
+        if (!isAvailable) return
+        val clampedCount = if (bandCount >= 10) 10 else 5
+        val clampedBands = IntArray(clampedCount) { idx ->
+            bandLevelsMb.getOrElse(idx) { 0 }.coerceIn(-1500, 1500)
+        }
+        nativeSetDspExtendedParams(
+            enabled = enabled,
+            bandCount = clampedCount,
+            bandLevelsMb = clampedBands,
+            bassBoost = bassBoost.coerceIn(0, 1000),
+            virtualizer = virtualizer.coerceIn(0, 1000),
+            reverb = reverb.coerceIn(0, 1000),
+            normGainMb = normGainMb.coerceIn(-600, 600),
+            bitPerfect = bitPerfect,
+            crossfeedMode = crossfeedMode.coerceIn(0, 4),
+            crossfeedAngleDeg = crossfeedAngleDeg.coerceIn(30, 180),
+        )
+    }
+
+    fun setAutoMixLpf(cutoffHz: Int) {
+        if (!isAvailable) return
+        nativeSetAutoMixLpf(if (cutoffHz <= 0) 0 else cutoffHz.coerceIn(150, 20_000))
     }
 
     fun setReverb(strength: Int) {
@@ -97,15 +166,36 @@ object RustCore {
     fun evaluateEqCurve(bandLevelsMb: IntArray, bassBoost: Int, sampleRate: Int = 48_000, pointCount: Int = 48): FloatArray? {
         if (!isAvailable) return null
         val five = if (bandLevelsMb.size == 5) bandLevelsMb else IntArray(5) { bandLevelsMb.getOrElse(it) { 0 } }
-        val out = FloatArray(pointCount)
-        nativeEvaluateEqCurve(five, bassBoost, sampleRate, out)
+        val out = FloatArray(pointCount.coerceIn(16, 256))
+        nativeEvaluateEqCurve(five, bassBoost.coerceIn(0, 1000), sampleRate.coerceAtLeast(8_000), out)
+        return out
+    }
+
+    fun evaluateEqCurveEx(
+        bandCount: Int,
+        bandLevelsMb: IntArray,
+        bassBoost: Int,
+        sampleRate: Int = 48_000,
+        pointCount: Int = 48,
+    ): FloatArray? {
+        if (!isAvailable) return null
+        val clampedCount = if (bandCount >= 10) 10 else 5
+        val clampedBands = IntArray(clampedCount) { bandLevelsMb.getOrElse(it) { 0 }.coerceIn(-1500, 1500) }
+        val out = FloatArray(pointCount.coerceIn(16, 256))
+        nativeEvaluateEqCurveEx(clampedCount, clampedBands, bassBoost.coerceIn(0, 1000), sampleRate.coerceAtLeast(8_000), out)
         return out
     }
 
     fun computeSpectrum(bins: FloatArray): Boolean {
-        if (!isAvailable) return false
+        if (!isAvailable || bins.isEmpty() || bins.size > 32) return false
         nativeComputeSpectrum(bins)
         return true
+    }
+
+    /** Computes one 1024-pt Hann-windowed FFT spectrogram column in dB (-110..0). */
+    fun computeSpectrogramColumn(samples: FloatArray, outDb: FloatArray): Boolean {
+        if (!isAvailable || samples.isEmpty() || samples.size > 1024 || outDb.isEmpty() || outDb.size > 512) return false
+        return nativeComputeSpectrogramColumn(samples, outDb)
     }
 
     /** Returns `[primary, secondary, tertiary, deepBg, midBg, isGrayscale]` ARGB ints or null. */

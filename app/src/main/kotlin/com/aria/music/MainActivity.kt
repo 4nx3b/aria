@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.OfflinePin
@@ -83,6 +84,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.aria.music.constants.BassBoostKey
+import com.aria.music.constants.BitPerfectModeKey
+import com.aria.music.constants.CrossfeedPresetKey
+import com.aria.music.constants.CrossfeedSpeakerAngleKey
+import com.aria.music.constants.Eq10BandLevelsKey
 import com.aria.music.constants.EqBandLevelsKey
 import com.aria.music.constants.EqEnabledKey
 import com.aria.music.constants.EqPresetKey
@@ -105,6 +110,7 @@ import com.aria.music.ui.screens.details.LocalPlaylistDetailScreen
 import com.aria.music.ui.screens.details.RemotePlaylistDetailScreen
 import com.aria.music.ui.screens.home.HomeScreen
 import com.aria.music.ui.screens.library.LibraryScreen
+import com.aria.music.ui.screens.player.AcousticAuditDialog
 import com.aria.music.ui.screens.player.AudioEffectsSheet
 import com.aria.music.ui.screens.player.NowPlayingScreen
 import com.aria.music.ui.screens.search.SearchScreen
@@ -251,6 +257,7 @@ private fun AriaRoot(
 
     var playerExpanded by remember { mutableStateOf(initialOpenPlayer) }
     var showEqSheet by remember { mutableStateOf(false) }
+    var auditTrack by remember { mutableStateOf<MediaMetadata?>(null) }
     var actionTrack by remember { mutableStateOf<MediaMetadata?>(null) }
     var playlistPickerTrack by remember { mutableStateOf<MediaMetadata?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -677,32 +684,53 @@ private fun AriaRoot(
                     onSetLoopB = { controller.setLoopPointB() },
                     onClearLoop = { controller.clearLoop() },
                     onOpenEqualizer = { showEqSheet = true },
+                    onInspectQuality = { auditTrack = track },
                 )
             }
         }
     }
 
-    // Equalizer Sheet
+    // Equalizer & Rust DSP Sheet
     if (showEqSheet) {
         AudioEffectsSheet(
             settings = settings,
             isPlaying = isPlaying,
             onToggleEnabled = { appVm.updatePref(EqEnabledKey, it) },
-            onSelectPreset = { preset ->
-                appVm.updatePref(EqPresetKey, preset.id)
-                appVm.updatePref(EqBandLevelsKey, preset.levelsMillibels.joinToString(","))
-            },
+            onToggleTenBand = { appVm.toggleEqTenBand(it) },
+            onSelectPreset = { appVm.selectEqPreset(it) },
             onBandLevelChange = { idx, mb ->
-                val levels = settings.eqBandLevels.toMutableList()
-                while (levels.size < 5) levels.add(0)
-                levels[idx] = mb
-                appVm.updatePref(EqPresetKey, "custom")
-                appVm.updatePref(EqBandLevelsKey, levels.joinToString(","))
+                if (settings.eqTenBand) {
+                    val levels = settings.eq10BandLevels.toMutableList()
+                    while (levels.size < 10) levels.add(0)
+                    levels[idx] = mb
+                    appVm.updatePref(EqPresetKey, "custom")
+                    appVm.updatePref(Eq10BandLevelsKey, levels.joinToString(","))
+                } else {
+                    val levels = settings.eqBandLevels.toMutableList()
+                    while (levels.size < 5) levels.add(0)
+                    levels[idx] = mb
+                    appVm.updatePref(EqPresetKey, "custom")
+                    appVm.updatePref(EqBandLevelsKey, levels.joinToString(","))
+                }
             },
+            onResetFlat = { appVm.resetEqFlat() },
+            onImportEqJson = { appVm.importEqJson(it) },
             onBassBoostChange = { appVm.updatePref(BassBoostKey, it) },
             onVirtualizerChange = { appVm.updatePref(VirtualizerKey, it) },
             onReverbChange = { appVm.updatePref(ReverbStrengthKey, it) },
+            onSelectCrossfeed = { appVm.updatePref(CrossfeedPresetKey, it.name) },
+            onSpeakerAngleChange = { appVm.updatePref(CrossfeedSpeakerAngleKey, it) },
+            onSetBitPerfect = { appVm.updatePref(BitPerfectModeKey, it) },
             onDismiss = { showEqSheet = false },
+        )
+    }
+
+    // Acoustic Quality Audit (Spek Spectrogram + Lossless/Upscaled Verdict)
+    auditTrack?.let { track ->
+        AcousticAuditDialog(
+            track = track,
+            onRunAudit = { onProgress -> appVm.runAcousticAudit(track, onProgress) },
+            onDismiss = { auditTrack = null },
         )
     }
 
@@ -747,6 +775,9 @@ private fun AriaRoot(
                 ) {
                     if (isCached) appVm.removeOfflineTrack(track.id) else appVm.downloadTrackForOffline(track)
                     actionTrack = null
+                }
+                ActionSheetRow(Icons.Rounded.GraphicEq, "Inspect audio quality") {
+                    auditTrack = track; actionTrack = null
                 }
                 ActionSheetRow(Icons.Rounded.Share, "Share link") {
                     val intent = Intent(Intent.ACTION_SEND).apply {

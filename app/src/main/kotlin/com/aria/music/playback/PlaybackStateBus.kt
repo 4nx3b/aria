@@ -16,7 +16,10 @@ import javax.inject.Singleton
  */
 @Singleton
 class PlaybackStateBus @Inject constructor() {
+    data class ResolvedSource(val url: String, val headers: Map<String, String>)
+
     private val statsByVideoId = ConcurrentHashMap<String, StreamStats>()
+    private val resolvedSources = ConcurrentHashMap<String, ResolvedSource>()
 
     private val _currentStreamStats = MutableStateFlow<StreamStats?>(null)
     val currentStreamStats: StateFlow<StreamStats?> = _currentStreamStats.asStateFlow()
@@ -40,6 +43,12 @@ class PlaybackStateBus @Inject constructor() {
         statsByVideoId[stats.videoId] = stats
         _currentStreamStats.value = stats
     }
+
+    fun recordResolvedSource(videoId: String, url: String, headers: Map<String, String>) {
+        resolvedSources[videoId] = ResolvedSource(url, headers)
+    }
+
+    fun getResolvedSource(videoId: String): ResolvedSource? = resolvedSources[videoId]
 
     fun setActiveVideo(videoId: String?) {
         _currentStreamStats.value = videoId?.let { statsByVideoId[it] }

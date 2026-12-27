@@ -34,6 +34,9 @@ interface AriaDao {
     @Query("SELECT * FROM songs WHERE lastPlayedAt IS NOT NULL ORDER BY lastPlayedAt DESC LIMIT :limit")
     fun observeRecentlyPlayed(limit: Int = 30): Flow<List<SongEntity>>
 
+    @Query("SELECT * FROM songs ORDER BY addedAt DESC")
+    fun observeAllSongs(): Flow<List<SongEntity>>
+
     // Playlists
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertPlaylist(playlist: PlaylistEntity)
@@ -43,6 +46,9 @@ interface AriaDao {
 
     @Query("UPDATE playlists SET name = :name, description = :description, updatedAt = :now WHERE id = :id")
     suspend fun updatePlaylistMeta(id: String, name: String, description: String, now: Long)
+
+    @Query("UPDATE playlists SET tag = :tag, updatedAt = :now WHERE id = :id")
+    suspend fun updatePlaylistTag(id: String, tag: String, now: Long)
 
     @Query(
         """

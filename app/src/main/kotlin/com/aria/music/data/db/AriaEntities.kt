@@ -63,6 +63,7 @@ data class PlaylistEntity(
     val description: String = "",
     val thumbnailUrl: String? = null,
     val isRemote: Boolean = false,
+    val tag: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
 )

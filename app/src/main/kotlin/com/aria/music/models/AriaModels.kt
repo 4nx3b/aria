@@ -204,6 +204,8 @@ data class AriaSettings(
     val crossfadeSeconds: Int = 0,
     val sponsorBlockEnabled: Boolean = true,
     val spectrumVisualizerEnabled: Boolean = true,
+    val aiContentFilter: Boolean = false,
+    val onboardingCompleted: Boolean = true,
 ) {
     companion object {
         /** Smoothly resamples 5-band EQ levels to 10-band or vice-versa. */

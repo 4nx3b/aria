@@ -9,6 +9,7 @@ import com.aria.music.constants.AccountChannelHandleKey
 import com.aria.music.constants.AccountEmailKey
 import com.aria.music.constants.AccountNameKey
 import com.aria.music.constants.AccountPhotoUrlKey
+import com.aria.music.constants.AiContentFilterKey
 import com.aria.music.constants.AmoledDarkKey
 import com.aria.music.constants.AppFont
 import com.aria.music.constants.AppFontKey
@@ -52,6 +53,7 @@ import com.aria.music.constants.LyricsTranslateLangKey
 import com.aria.music.constants.LyricsTranslateModelKey
 import com.aria.music.constants.LyricsWordSweepKey
 import com.aria.music.constants.MusixmatchTokenKey
+import com.aria.music.constants.OnboardingCompletedKey
 import com.aria.music.constants.PageIdKey
 import com.aria.music.constants.PaxSenixApiKeyKey
 import com.aria.music.constants.PaxSenixEndpointKey
@@ -170,6 +172,8 @@ class AriaPreferencesRepository @Inject constructor(
             crossfadeSeconds = prefs[CrossfadeSecondsKey] ?: 0,
             sponsorBlockEnabled = prefs[SponsorBlockEnabledKey] ?: true,
             spectrumVisualizerEnabled = prefs[SpectrumVisualizerKey] ?: true,
+            aiContentFilter = prefs[AiContentFilterKey] ?: false,
+            onboardingCompleted = prefs[OnboardingCompletedKey] ?: true,
         )
     }
 

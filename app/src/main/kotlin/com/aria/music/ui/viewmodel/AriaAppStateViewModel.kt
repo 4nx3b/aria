@@ -32,8 +32,12 @@ import com.aria.music.data.db.PlaylistEntity
 import com.aria.music.data.db.PlaylistWithCount
 import com.aria.music.data.db.SavedAlbumEntity
 import com.aria.music.data.db.SongEntity
+import com.aria.music.data.importer.ImportedPlaylistResult
+import com.aria.music.data.importer.PlaylistImporter
 import com.aria.music.data.preferences.AriaPreferencesRepository
 import com.aria.music.data.preferences.dataStore
+import com.aria.music.data.recommendation.RecommendationEngine
+import com.aria.music.data.recommendation.SmartMix
 import com.aria.music.lyrics.AriaLyricsRepository
 import com.aria.music.lyrics.LyricsExtraConfig
 import com.aria.music.lyrics.LyricsProbeResult
@@ -112,8 +116,19 @@ class AriaAppStateViewModel @Inject constructor(
     val history: StateFlow<List<PlayEventEntity>> = dao.observeHistory(200)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val allSongs: StateFlow<List<SongEntity>> = dao.observeAllSongs()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val pinnedItems: StateFlow<List<PinnedItemEntity>> = dao.observePinnedItems()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val smartMixes: StateFlow<List<SmartMix>> = kotlinx.coroutines.flow.combine(history, likedSongs, settings) { h, likes, s ->
+        RecommendationEngine.buildOnDeviceMixes(h, likes, s.aiContentFilter)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val offlineTracks: StateFlow<List<MediaMetadata>> = kotlinx.coroutines.flow.combine(allSongs, playerController.cachedTrackIds) { songs, cached ->
+        songs.filter { it.id in cached }.map { it.toMediaMetadata() }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _remotePlaylists = MutableStateFlow<List<PlaylistItem>>(emptyList())
     val remotePlaylists: StateFlow<List<PlaylistItem>> = _remotePlaylists.asStateFlow()
@@ -329,6 +344,42 @@ class AriaAppStateViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             dao.updatePlaylistMeta(playlistId, trimmed, description.trim(), System.currentTimeMillis())
         }
+    }
+
+    fun updatePlaylistTag(playlistId: String, tag: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.updatePlaylistTag(playlistId, tag.trim(), System.currentTimeMillis())
+        }
+    }
+
+    suspend fun importPlaylistFromUrl(
+        url: String,
+        onProgress: (String) -> Unit,
+    ): Result<ImportedPlaylistResult> {
+        val res = PlaylistImporter.importFromUrl(url, onProgress)
+        res.onSuccess { imported ->
+            if (imported.matchedTracks.isNotEmpty()) {
+                val id = "local_${UUID.randomUUID()}"
+                val desc = "Imported from ${imported.sourceService}" +
+                    if (imported.unmatchedCount > 0) " (${imported.unmatchedCount} unmatched)" else ""
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    dao.upsertPlaylist(
+                        PlaylistEntity(
+                            id = id,
+                            name = imported.title,
+                            description = desc,
+                            thumbnailUrl = imported.matchedTracks.firstOrNull()?.thumbnailUrl,
+                            tag = imported.sourceService,
+                        ),
+                    )
+                    imported.matchedTracks.forEach { t ->
+                        dao.addSongToPlaylist(id, SongEntity.fromMetadata(t))
+                    }
+                }
+                _backupNotice.value = "Imported \"${imported.title}\" (${imported.matchedTracks.size} tracks)"
+            }
+        }
+        return res
     }
 
     fun removeTrackFromPlaylist(playlistId: String, songId: String) {

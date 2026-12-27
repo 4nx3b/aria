@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aria.music.data.db.PinnedItemEntity
+import com.aria.music.data.recommendation.SmartMix
 import com.aria.music.extensions.highResThumbnail
 import com.aria.music.extensions.toAriaMetadata
 import com.aria.music.models.AccountProfile
@@ -76,8 +77,10 @@ fun HomeScreen(
     account: AccountProfile,
     pinnedItems: List<PinnedItemEntity>,
     recentlyPlayed: List<MediaMetadata>,
+    smartMixes: List<SmartMix> = emptyList(),
     bottomPadding: PaddingValues,
     onPlayTrack: (MediaMetadata) -> Unit,
+    onPlayMix: (List<MediaMetadata>) -> Unit = { tracks -> tracks.firstOrNull()?.let(onPlayTrack) },
     onOpenAlbum: (String) -> Unit,
     onOpenArtist: (String) -> Unit,
     onOpenPlaylist: (String) -> Unit,
@@ -315,6 +318,39 @@ fun HomeScreen(
                                     }
                                 }
                                 if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // On-Device Smart Recommendation Mixes (ArchiveTune #20)
+            if (smartMixes.isNotEmpty()) {
+                item(key = "smart_mixes") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ExpressiveSectionHeader(title = "Made for you (On-device)")
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            items(smartMixes, key = { it.id }) { mix ->
+                                Surface(
+                                    shape = RoundedCornerShape(22.dp),
+                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                                    onClick = { onPlayMix(mix.tracks) },
+                                    modifier = Modifier.width(184.dp),
+                                ) {
+                                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        ArtImage(
+                                            url = mix.tracks.firstOrNull()?.thumbnailUrl,
+                                            contentDescription = mix.title,
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier.fillMaxWidth().aspectRatio(1.25f),
+                                        )
+                                        Text(mix.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${mix.subtitle} · ${mix.tracks.size} tracks", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
                             }
                         }
                     }

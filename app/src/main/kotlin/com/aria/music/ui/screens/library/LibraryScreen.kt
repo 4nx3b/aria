@@ -36,16 +36,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,8 +62,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -116,6 +121,8 @@ fun LibraryScreen(
     onOpenAlbum: (String) -> Unit,
     onOpenArtist: (String) -> Unit,
     onCreatePlaylist: (String, String) -> Unit,
+    onImportPlaylistUrl: suspend (String, (String) -> Unit) -> Result<String> = { _, _ -> Result.failure(IllegalStateException("Unavailable")) },
+    onOpenDownloads: () -> Unit = {},
     onScanLocalMusic: () -> Unit,
     onSwipePlayNext: (MediaMetadata) -> Unit,
     onSwipeToggleLike: (MediaMetadata) -> Unit,
@@ -124,9 +131,12 @@ fun LibraryScreen(
     onTrackMore: (MediaMetadata) -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var activeTab by rememberSaveable { mutableStateOf(LibraryTab.ALL) }
     var sortMode by rememberSaveable { mutableStateOf(LibrarySort.RECENT) }
+    var selectedTag by rememberSaveable { mutableStateOf("All") }
     var showCreateDialog by remember { mutableStateOf(false) }
+    var showImportDialog by remember { mutableStateOf(false) }
     var showPermRationale by remember { mutableStateOf(false) }
     var permPermanentlyDenied by remember { mutableStateOf(false) }
 
@@ -193,18 +203,26 @@ fun LibraryScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(text = "Library", style = MaterialTheme.typography.displayMedium)
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                onClick = { showCreateDialog = true },
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, onClick = onOpenDownloads) {
+                    Icon(Icons.Rounded.Download, contentDescription = "Offline downloads", modifier = Modifier.padding(9.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurface)
+                }
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, onClick = { showImportDialog = true }) {
+                    Icon(Icons.Rounded.Link, contentDescription = "Import playlist URL", modifier = Modifier.padding(9.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurface)
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    onClick = { showCreateDialog = true },
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text("New playlist", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text("New", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
                 }
             }
         }
@@ -362,11 +380,37 @@ fun LibraryScreen(
                 }
             }
 
-            // Local + Remote Playlists
+            // Local + Remote Playlists (with tag filtering #19)
             if (activeTab == LibraryTab.ALL || activeTab == LibraryTab.PLAYLISTS) {
+                val distinctTags = remember(playlists) {
+                    playlists.mapNotNull { it.playlist.tag.trim().takeIf { t -> t.isNotEmpty() } }.distinct()
+                }
+                val visiblePlaylists = remember(playlists, selectedTag) {
+                    if (selectedTag == "All") playlists
+                    else playlists.filter { it.playlist.tag.equals(selectedTag, ignoreCase = true) }
+                }
                 if (playlists.isNotEmpty()) {
                     item { ExpressiveSectionHeader(title = "Your playlists") }
-                    items(playlists, key = { "pl_${it.playlist.id}" }) { pw ->
+                    if (distinctTags.isNotEmpty()) {
+                        item(key = "pl_tag_chips") {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                items(listOf("All") + distinctTags) { tag ->
+                                    val sel = selectedTag.equals(tag, ignoreCase = true)
+                                    Surface(
+                                        shape = if (sel) RoundedCornerShape(10.dp) else CircleShape,
+                                        color = if (sel) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                                        onClick = { selectedTag = tag },
+                                    ) {
+                                        Text(tag, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    items(visiblePlaylists, key = { "pl_${it.playlist.id}" }) { pw ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -390,7 +434,19 @@ fun LibraryScreen(
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(pw.playlist.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${pw.songCount} tracks · Local", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("${pw.songCount} tracks · Local", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    if (pw.playlist.tag.isNotBlank()) {
+                                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.tertiaryContainer) {
+                                            Text(
+                                                pw.playlist.tag,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp),
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -630,6 +686,65 @@ fun LibraryScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showPermRationale = false }) { Text("Not now") }
+            },
+        )
+    }
+
+    if (showImportDialog) {
+        var url by remember { mutableStateOf("") }
+        var importing by remember { mutableStateOf(false) }
+        var statusText by remember { mutableStateOf<String?>(null) }
+        var errorText by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { if (!importing) showImportDialog = false },
+            title = { Text("Import Playlist URL") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Paste a public link from YouTube Music, Spotify, Deezer, Apple Music, Tidal, or Qobuz. Tracks are matched onto YouTube Music.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = url,
+                        onValueChange = { url = it; errorText = null },
+                        placeholder = { Text("https://open.spotify.com/playlist/...") },
+                        singleLine = true,
+                        enabled = !importing,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (importing) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Text(statusText ?: "Importing…", style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    errorText?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !importing && url.isNotBlank(),
+                    onClick = {
+                        importing = true
+                        errorText = null
+                        statusText = "Starting import…"
+                        scope.launch {
+                            onImportPlaylistUrl(url.trim()) { p -> statusText = p }
+                                .onSuccess {
+                                    importing = false
+                                    showImportDialog = false
+                                }
+                                .onFailure { err ->
+                                    importing = false
+                                    errorText = err.message ?: "Import failed"
+                                }
+                        }
+                    },
+                ) { Text("Import") }
+            },
+            dismissButton = {
+                TextButton(enabled = !importing, onClick = { showImportDialog = false }) { Text("Cancel") }
             },
         )
     }

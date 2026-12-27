@@ -69,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aria.music.R
+import com.aria.music.constants.AiContentFilterKey
 import com.aria.music.constants.AmoledDarkKey
 import com.aria.music.constants.AppFont
 import com.aria.music.constants.AppFontKey
@@ -148,6 +149,7 @@ fun SettingsScreen(
     onClearImageCache: () -> Unit,
     onClearHistory: () -> Unit,
     onClearLogs: () -> Unit,
+    onReplayOnboarding: () -> Unit = {},
 ) {
     @Suppress("UNCHECKED_CAST")
     fun <T : Any> setPref(key: androidx.datastore.preferences.core.Preferences.Key<T>, value: T) {
@@ -539,10 +541,11 @@ fun SettingsScreen(
             item { SettingsSwitchRow("Audio normalization", "Balance loudness via loudnessDb / ReplayGain tags", settings.audioNormalization, 8, 13) { setPref(AudioNormalizationKey, it) } }
             item { SettingsSwitchRow("Skip silence", "Automatically trim quiet gaps", settings.skipSilence, 9, 13) { setPref(SkipSilenceKey, it) } }
             item { SettingsSwitchRow("Autoplay radio", "Keep playing similar songs when queue ends", settings.autoPlayRadio, 10, 13) { setPref(AutoPlayRadioKey, it) } }
-            item { SettingsSwitchRow("Report plays to YouTube", "Sync watch history when signed in", settings.reportPlaysToYouTube, 11, 13) { setPref(ReportPlaysToYouTubeKey, it) } }
+            item { SettingsSwitchRow("Report plays to YouTube", "Sync watch history when signed in", settings.reportPlaysToYouTube, 11, 14) { setPref(ReportPlaysToYouTubeKey, it) } }
+            item { SettingsSwitchRow("Hide AI & low-effort tracks", "Filter sped-up, slowed, nightcore, karaoke & AI covers", settings.aiContentFilter, 12, 14) { setPref(AiContentFilterKey, it) } }
             item {
                 Surface(
-                    shape = groupedItemShape(12, 13),
+                    shape = groupedItemShape(13, 14),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -684,6 +687,9 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        TextButton(onClick = onReplayOnboarding) {
+                            Text("Replay welcome onboarding")
+                        }
                     }
                 }
             }

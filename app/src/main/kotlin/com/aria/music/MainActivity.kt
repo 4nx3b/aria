@@ -83,17 +83,25 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.aria.music.constants.AiContentFilterKey
+import com.aria.music.constants.AmoledDarkKey
+import com.aria.music.constants.AppFontKey
 import com.aria.music.constants.BassBoostKey
 import com.aria.music.constants.BitPerfectModeKey
+import com.aria.music.constants.CrossfadeSecondsKey
 import com.aria.music.constants.CrossfeedPresetKey
 import com.aria.music.constants.CrossfeedSpeakerAngleKey
+import com.aria.music.constants.DynamicColorKey
 import com.aria.music.constants.Eq10BandLevelsKey
 import com.aria.music.constants.EqBandLevelsKey
 import com.aria.music.constants.EqEnabledKey
 import com.aria.music.constants.EqPresetKey
 import com.aria.music.constants.LyricsRomanizeKey
 import com.aria.music.constants.LyricsSyncOffsetMsKey
+import com.aria.music.constants.OnboardingCompletedKey
 import com.aria.music.constants.ReverbStrengthKey
+import com.aria.music.constants.SeedColorKey
+import com.aria.music.constants.SponsorBlockEnabledKey
 import com.aria.music.constants.VirtualizerKey
 import com.aria.music.data.db.AriaDao
 import com.aria.music.models.MediaMetadata
@@ -109,8 +117,10 @@ import com.aria.music.ui.screens.details.ArtistDetailScreen
 import com.aria.music.ui.screens.details.BrowseMoodScreen
 import com.aria.music.ui.screens.details.LocalPlaylistDetailScreen
 import com.aria.music.ui.screens.details.RemotePlaylistDetailScreen
+import com.aria.music.ui.screens.downloads.DownloadsScreen
 import com.aria.music.ui.screens.home.HomeScreen
 import com.aria.music.ui.screens.library.LibraryScreen
+import com.aria.music.ui.screens.onboarding.OnboardingScreen
 import com.aria.music.ui.screens.player.AcousticAuditDialog
 import com.aria.music.ui.screens.player.AudioEffectsSheet
 import com.aria.music.ui.screens.player.NowPlayingScreen
@@ -214,6 +224,8 @@ private fun AriaRoot(
     val savedAlbums by appVm.savedAlbums.collectAsState()
     val followedArtists by appVm.followedArtists.collectAsState()
     val recentlyPlayed by appVm.recentlyPlayed.collectAsState()
+    val smartMixes by appVm.smartMixes.collectAsState()
+    val offlineTracks by appVm.offlineTracks.collectAsState()
     val history by appVm.history.collectAsState()
     val pinnedItems by appVm.pinnedItems.collectAsState()
     val currentLyrics by appVm.currentLyrics.collectAsState()
@@ -361,8 +373,10 @@ private fun AriaRoot(
                         account = account,
                         pinnedItems = pinnedItems,
                         recentlyPlayed = recentlyPlayed.map { it.toMediaMetadata() },
+                        smartMixes = smartMixes,
                         bottomPadding = floatingPadding,
                         onPlayTrack = { controller.playSingle(it) },
+                        onPlayMix = { tracks -> controller.playTracks(tracks, 0) },
                         onOpenAlbum = { navController.navigate("album/${enc(it)}") },
                         onOpenArtist = { navController.navigate("artist/${enc(it)}") },
                         onOpenPlaylist = { navController.navigate("playlist/${enc(it)}") },
@@ -380,6 +394,7 @@ private fun AriaRoot(
                         currentTrackId = currentTrack?.id,
                         isPlaying = isPlaying,
                         cachedIds = cachedIds,
+                        aiFilterEnabled = settings.aiContentFilter,
                         bottomPadding = floatingPadding,
                         onPlayTrack = { controller.playSingle(it) },
                         onOpenAlbum = { navController.navigate("album/${enc(it)}") },
@@ -411,6 +426,10 @@ private fun AriaRoot(
                         onOpenAlbum = { navController.navigate("album/${enc(it)}") },
                         onOpenArtist = { navController.navigate("artist/${enc(it)}") },
                         onCreatePlaylist = { n, d -> appVm.createPlaylist(n, d) },
+                        onImportPlaylistUrl = { url, prog ->
+                            appVm.importPlaylistFromUrl(url, prog).map { "${it.title} (${it.matchedTracks.size})" }
+                        },
+                        onOpenDownloads = { navController.navigate("downloads") },
                         onScanLocalMusic = { appVm.scanLocalMusic() },
                         onSwipePlayNext = { controller.playNext(it) },
                         onSwipeToggleLike = { appVm.toggleLike(it) },
@@ -485,6 +504,11 @@ private fun AriaRoot(
                         onSwipePlayNext = { controller.playNext(it) },
                         onSwipeToggleLike = { appVm.toggleLike(it) },
                         onTogglePin = { title, sub, thumb -> appVm.togglePin(id, "playlist", title, sub, thumb) },
+                        onExportPlaylist = { name, body ->
+                            pendingExportText = body
+                            pendingExportLabel = name
+                            exportTextLauncher.launch(name)
+                        },
                         onTrackMore = { actionTrack = it },
                     )
                 }
@@ -510,6 +534,12 @@ private fun AriaRoot(
                         onSwipePlayNext = { controller.playNext(it) },
                         onSwipeToggleLike = { appVm.toggleLike(it) },
                         onRenamePlaylist = { name, desc -> appVm.renamePlaylist(id, name, desc) },
+                        onUpdateTag = { tag -> appVm.updatePlaylistTag(id, tag) },
+                        onExportPlaylist = { name, body ->
+                            pendingExportText = body
+                            pendingExportLabel = name
+                            exportTextLauncher.launch(name)
+                        },
                         onReorderTracks = { ordered -> appVm.reorderLocalPlaylist(id, ordered) },
                         onRemoveTrack = { songId -> appVm.removeTrackFromPlaylist(id, songId) },
                         onDeletePlaylist = { appVm.deletePlaylist(id) },
@@ -574,6 +604,40 @@ private fun AriaRoot(
                         onClearImageCache = { appVm.clearImageCache() },
                         onClearHistory = { appVm.clearHistory() },
                         onClearLogs = { appVm.clearPlaybackLogs() },
+                        onReplayOnboarding = { navController.navigate("onboarding") },
+                    )
+                }
+
+                composable("downloads") {
+                    DownloadsScreen(
+                        offlineTracks = offlineTracks,
+                        activeDownloads = activeDownloads,
+                        audioCacheBytes = audioCacheBytes,
+                        bottomPadding = PaddingValues(bottom = 24.dp),
+                        onBack = { navController.popBackStack() },
+                        onPlayTracks = { tracks, idx -> controller.playTracks(tracks, idx) },
+                        onRemoveTrack = { appVm.removeOfflineTrack(it) },
+                        onClearAllCache = { appVm.clearMediaCache() },
+                    )
+                }
+
+                composable("onboarding") {
+                    OnboardingScreen(
+                        settings = settings,
+                        onSelectFont = { appVm.updatePref(AppFontKey, it.name) },
+                        onSelectSeedColor = {
+                            appVm.updatePref(DynamicColorKey, false)
+                            appVm.updatePref(SeedColorKey, it)
+                        },
+                        onToggleAmoled = { appVm.updatePref(AmoledDarkKey, it) },
+                        onToggleEq = { appVm.updatePref(EqEnabledKey, it) },
+                        onToggleSponsorBlock = { appVm.updatePref(SponsorBlockEnabledKey, it) },
+                        onToggleAiFilter = { appVm.updatePref(AiContentFilterKey, it) },
+                        onOpenSignIn = { navController.navigate("login") },
+                        onComplete = {
+                            appVm.updatePref(OnboardingCompletedKey, true)
+                            navController.popBackStack()
+                        },
                     )
                 }
 

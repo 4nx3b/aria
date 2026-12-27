@@ -190,3 +190,26 @@ Execute Wave 1 (Items #1–#7) of the complete `4nx3b/ArchiveTune` porting roadm
     - `lib/armeabi-v7a/libaria_core.so` — 272,472 bytes (267 KB)
 - **CI Status**: Green. Update installs cleanly in-place over `v1.0.11`..`v1.0.4`.
 - **Release URL**: https://github.com/4nx3b/aria/releases/tag/v1.0.12
+
+---
+
+## Round 7 — ArchiveTune Port Wave 2: Lyrics Ecosystem, Translation, Romanization & Export (2026-12-27)
+
+### Goal
+Execute Wave 2 (Items #8–#16) of the `4nx3b/ArchiveTune` porting roadmap: expand to 10 lyrics providers, add parallel provider probing UI, 100% offline script romanization, AI/public translation with track-swap discard guard, and SAF `.lrc`/`.txt` export.
+
+### Changes Implemented
+- **Shared Parser & Extra Providers (`lyrics/AriaLyricsRepository.kt`, `lyrics/ExtraLyricsProviders.kt`)**:
+  - Extracted `AriaLyricsParsers` (`parseLrc`, `parseTtml`, `unescapeXml`).
+  - Added **SimpMusic** (`api-lyrics.simpmusic.org/v1/{videoId}`), **YouLyPlus / LyricsPlus**, **KuGou** (search + Base64 LRC), **Unison / PaxSenix** (strict XML prefix guard rejecting HTML/error pages), **Deezer** (optional user ARL cookie), and **Musixmatch** (experimental with anonymous token refresh or user token).
+- **Lyrics Provider Probe (`ui/screens/settings/LyricsTestDialog.kt`)**: tests all 10 providers in parallel (8s timeout each) reporting latency ms, line count, sync tier, and config hints.
+- **Offline Romanization (`lyrics/LyricsTransliterator.kt`)**: zero-dependency transliteration for Japanese (Hiragana/Katakana + digraphs/sokuon/long vowel), Korean (Hangul decomposition), Cyrillic, Greek, and Devanagari.
+- **Translation + Discard Guard (`lyrics/LyricsTranslator.kt`, `AriaAppStateViewModel.kt`, `NowPlayingSheet.kt`)**: supports OpenAI-compatible AI endpoint (user key/model) or public translation fallback; cancels prior job & verifies `lastLyricsVideoId == expectedId` before applying; renders romanized/translated sub-lines neatly inside `LyricsStage`.
+- **Export (`.lrc` & `.txt`)**: SAF `CreateDocument` launchers wired in `MainActivity.kt` and `LyricsStage` menu with clean timestamp stripping for `.txt`.
+- **Settings (`SettingsScreen.kt`)**: added Offline Romanization toggle, Provider Probe launcher, and Translation / Provider Tokens dialog.
+
+### Commits & CI History
+- `f0eeb47` — Ported ArchiveTune Wave 2 (Items #8–#16).
+  - Run `52104124340` ✅ **GREEN** (first shot!) — Released **`v1.0.13`** (`Aria-v1.0.13.apk`, 6,777,184 bytes, `versionCode=13`, `versionName=1.0.13`, V2 SHA-256 verified identical: `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`, both `.so` libs bundled).
+- **CI Status**: Green. Update installs cleanly in-place over `v1.0.12`..`v1.0.4`.
+- **Release URL**: https://github.com/4nx3b/aria/releases/tag/v1.0.13

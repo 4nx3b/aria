@@ -335,6 +335,7 @@ fun RemotePlaylistDetailScreen(
     onSwipePlayNext: (MediaMetadata) -> Unit,
     onSwipeToggleLike: (MediaMetadata) -> Unit,
     onTogglePin: (title: String, subtitle: String, thumb: String?) -> Unit,
+    onExportPlaylist: (fileName: String, body: String) -> Unit = { _, _ -> },
     onTrackMore: (MediaMetadata) -> Unit,
 ) {
     val context = LocalContext.current
@@ -459,6 +460,27 @@ fun RemotePlaylistDetailScreen(
                             Triple(Icons.Rounded.QueueMusic, "Add all to queue") { showOptionsSheet = false; onAddTracksToQueue(visibleTracks) },
                             Triple(Icons.Rounded.OfflinePin, "Save all offline") { showOptionsSheet = false; onDownloadOffline(visibleTracks) },
                             Triple(Icons.Rounded.PushPin, if (isPinned) "Unpin from Home" else "Pin to Home") { showOptionsSheet = false; onTogglePin(pl.title, summary, thumb) },
+                            Triple(Icons.Rounded.Share, "Export .m3u8") {
+                                showOptionsSheet = false
+                                onExportPlaylist(
+                                    com.aria.music.data.backup.PlaylistExportManager.sanitizeFileName(pl.title, "m3u8"),
+                                    com.aria.music.data.backup.PlaylistExportManager.toM3u8(pl.title, visibleTracks),
+                                )
+                            },
+                            Triple(Icons.Rounded.Share, "Export .json") {
+                                showOptionsSheet = false
+                                onExportPlaylist(
+                                    com.aria.music.data.backup.PlaylistExportManager.sanitizeFileName(pl.title, "json"),
+                                    com.aria.music.data.backup.PlaylistExportManager.toJson(pl.title, summary, visibleTracks),
+                                )
+                            },
+                            Triple(Icons.Rounded.Share, "Export .csv") {
+                                showOptionsSheet = false
+                                onExportPlaylist(
+                                    com.aria.music.data.backup.PlaylistExportManager.sanitizeFileName(pl.title, "csv"),
+                                    com.aria.music.data.backup.PlaylistExportManager.toCsv(visibleTracks),
+                                )
+                            },
                             Triple(Icons.Rounded.Share, "Share playlist link") {
                                 showOptionsSheet = false
                                 val cleanId = playlistId.removePrefix("VL")
@@ -498,6 +520,8 @@ fun LocalPlaylistDetailScreen(
     onSwipePlayNext: (MediaMetadata) -> Unit,
     onSwipeToggleLike: (MediaMetadata) -> Unit,
     onRenamePlaylist: (name: String, description: String) -> Unit,
+    onUpdateTag: (String) -> Unit = {},
+    onExportPlaylist: (fileName: String, body: String) -> Unit = { _, _ -> },
     onReorderTracks: (List<String>) -> Unit,
     onRemoveTrack: (songId: String) -> Unit,
     onDeletePlaylist: () -> Unit,
@@ -637,11 +661,33 @@ fun LocalPlaylistDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(playlist?.name ?: "Playlist", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 10.dp))
+                val plTitle = playlist?.name ?: "Playlist"
                 val opts = listOf(
                     Triple(Icons.Rounded.QueuePlayNext, "Play next (${visibleTracks.size})") { showOptionsSheet = false; onPlayNextTracks(visibleTracks) },
                     Triple(Icons.Rounded.QueueMusic, "Add all to queue") { showOptionsSheet = false; onAddTracksToQueue(visibleTracks) },
                     Triple(Icons.Rounded.OfflinePin, "Save all offline") { showOptionsSheet = false; onDownloadOffline(visibleTracks) },
-                    Triple(Icons.Rounded.Edit, "Rename playlist") { showOptionsSheet = false; showRenameDialog = true },
+                    Triple(Icons.Rounded.Edit, "Rename / Edit tag") { showOptionsSheet = false; showRenameDialog = true },
+                    Triple(Icons.Rounded.Share, "Export .m3u8") {
+                        showOptionsSheet = false
+                        onExportPlaylist(
+                            com.aria.music.data.backup.PlaylistExportManager.sanitizeFileName(plTitle, "m3u8"),
+                            com.aria.music.data.backup.PlaylistExportManager.toM3u8(plTitle, visibleTracks),
+                        )
+                    },
+                    Triple(Icons.Rounded.Share, "Export .json") {
+                        showOptionsSheet = false
+                        onExportPlaylist(
+                            com.aria.music.data.backup.PlaylistExportManager.sanitizeFileName(plTitle, "json"),
+                            com.aria.music.data.backup.PlaylistExportManager.toJson(plTitle, playlist?.description.orEmpty(), visibleTracks),
+                        )
+                    },
+                    Triple(Icons.Rounded.Share, "Export .csv") {
+                        showOptionsSheet = false
+                        onExportPlaylist(
+                            com.aria.music.data.backup.PlaylistExportManager.sanitizeFileName(plTitle, "csv"),
+                            com.aria.music.data.backup.PlaylistExportManager.toCsv(visibleTracks),
+                        )
+                    },
                     Triple(Icons.Rounded.DeleteOutline, "Delete playlist") { showOptionsSheet = false; showDeleteConfirm = true },
                 )
                 opts.forEachIndexed { idx, (icon, label, action) ->
@@ -654,19 +700,34 @@ fun LocalPlaylistDetailScreen(
     if (showRenameDialog) {
         var name by remember(playlist) { mutableStateOf(playlist?.name.orEmpty()) }
         var desc by remember(playlist) { mutableStateOf(playlist?.description.orEmpty()) }
+        var tag by remember(playlist) { mutableStateOf(playlist?.tag.orEmpty()) }
         AlertDialog(
             onDismissRequest = { showRenameDialog = false },
-            title = { Text("Edit playlist") },
+            title = { Text("Edit playlist & tag") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true)
                     OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Description") }, maxLines = 2)
+                    OutlinedTextField(value = tag, onValueChange = { tag = it }, label = { Text("Tag (e.g. Workout, Chill, Focus)") }, singleLine = true)
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Workout", "Chill", "Focus", "Party", "Roadtrip", "Late Night").forEach { preset ->
+                            val sel = tag.equals(preset, ignoreCase = true)
+                            Surface(
+                                shape = CircleShape,
+                                color = if (sel) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                onClick = { tag = if (sel) "" else preset },
+                            ) {
+                                Text(preset, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {
                 Button(onClick = {
                     if (name.isNotBlank()) {
                         onRenamePlaylist(name, desc)
+                        onUpdateTag(tag)
                         showRenameDialog = false
                     }
                 }) { Text("Save") }

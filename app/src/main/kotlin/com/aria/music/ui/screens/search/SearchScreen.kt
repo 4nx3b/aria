@@ -1,5 +1,11 @@
 package com.aria.music.ui.screens.search
 
+import android.app.Activity
+import android.content.Intent
+import android.speech.RecognizerIntent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +35,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.NorthWest
+import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.Icon
@@ -46,11 +54,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.aria.music.data.recommendation.RecommendationEngine
 import com.aria.music.extensions.highResThumbnail
 import com.aria.music.extensions.toAriaMetadata
 import com.aria.music.models.MediaMetadata
@@ -82,6 +92,7 @@ fun SearchScreen(
     currentTrackId: String?,
     isPlaying: Boolean,
     cachedIds: Set<String>,
+    aiFilterEnabled: Boolean = false,
     bottomPadding: PaddingValues,
     onPlayTrack: (MediaMetadata) -> Unit,
     onOpenAlbum: (String) -> Unit,
@@ -90,9 +101,22 @@ fun SearchScreen(
     onOpenBrowse: (String, String?) -> Unit,
     onTrackMore: (MediaMetadata) -> Unit,
 ) {
+    val context = LocalContext.current
     val state by searchViewModel.state.collectAsState()
     val history by searchViewModel.history.collectAsState()
     val focusManager = LocalFocusManager.current
+
+    val voiceLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { res ->
+        if (res.resultCode == Activity.RESULT_OK) {
+            val spoken = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (!spoken.isNullOrBlank()) {
+                searchViewModel.onQueryChange(spoken)
+                searchViewModel.submitSearch(spoken)
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -156,6 +180,22 @@ fun SearchScreen(
                     IconButton(onClick = { searchViewModel.onQueryChange("") }) {
                         Icon(Icons.Rounded.Close, contentDescription = "Clear")
                     }
+                } else {
+                    IconButton(
+                        onClick = {
+                            runCatching {
+                                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Search Aria by voice")
+                                }
+                                voiceLauncher.launch(intent)
+                            }.onFailure {
+                                Toast.makeText(context, "Voice search unavailable on this device", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                    ) {
+                        Icon(Icons.Rounded.Mic, contentDescription = "Voice search", tint = MaterialTheme.colorScheme.primary)
+                    }
                 }
             }
         }
@@ -207,7 +247,10 @@ fun SearchScreen(
                         item(key = "sum_hdr_${summary.title}") {
                             ExpressiveSectionHeader(title = summary.title)
                         }
-                        items(summary.items, key = { "sum_${summary.title}_${it.id}" }) { item ->
+                        val visibleItems = if (aiFilterEnabled) {
+                            summary.items.filterNot { item -> item is SongItem && RecommendationEngine.isLowEffortOrAiSpam(item.title, item.artists.joinToString(", ") { it.name }) }
+                        } else summary.items
+                        items(visibleItems, key = { "sum_${summary.title}_${it.id}" }) { item ->
                             SearchResultItemRow(
                                 item = item,
                                 currentTrackId = currentTrackId,
@@ -223,7 +266,10 @@ fun SearchScreen(
                     }
                 }
                 state.submitted && state.items.isNotEmpty() -> {
-                    items(state.items, key = { "res_${it.id}" }) { item ->
+                    val visibleItems = if (aiFilterEnabled) {
+                        state.items.filterNot { item -> item is SongItem && RecommendationEngine.isLowEffortOrAiSpam(item.title, item.artists.joinToString(", ") { it.name }) }
+                    } else state.items
+                    items(visibleItems, key = { "res_${it.id}" }) { item ->
                         SearchResultItemRow(
                             item = item,
                             currentTrackId = currentTrackId,
@@ -309,6 +355,29 @@ fun SearchScreen(
                                     modifier = Modifier.size(32.dp),
                                 ) {
                                     Icon(Icons.Rounded.Close, contentDescription = "Remove", modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                    // Podcasts browse shortcut (ArchiveTune #22)
+                    item(key = "podcasts_shortcut") {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            onClick = { onOpenBrowse("FEmusic_podcasts", null) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Icon(Icons.Rounded.Podcasts, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(24.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Podcasts & Episodes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                    Text("Browse YouTube Music shows & spoken audio", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f))
                                 }
                             }
                         }

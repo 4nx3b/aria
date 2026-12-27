@@ -26,6 +26,7 @@ object AppModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): AriaDatabase =
         Room.databaseBuilder(context, AriaDatabase::class.java, "aria.db")
+            .addMigrations(AriaDatabase.MIGRATION_1_2)
             .fallbackToDestructiveMigration(dropAllTables = true)
             .build()
 

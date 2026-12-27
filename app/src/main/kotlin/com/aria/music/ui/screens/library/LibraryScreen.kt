@@ -189,6 +189,13 @@ fun LibraryScreen(
             LibrarySort.MOST_PLAYED -> likedSongs.sortedByDescending { it.playCount }
         }
     }
+    val distinctTags = remember(playlists) {
+        playlists.mapNotNull { it.playlist.tag.trim().takeIf { t -> t.isNotEmpty() } }.distinct()
+    }
+    val visiblePlaylists = remember(playlists, selectedTag) {
+        if (selectedTag == "All") playlists
+        else playlists.filter { it.playlist.tag.equals(selectedTag, ignoreCase = true) }
+    }
 
     Column(
         modifier = Modifier
@@ -382,13 +389,6 @@ fun LibraryScreen(
 
             // Local + Remote Playlists (with tag filtering #19)
             if (activeTab == LibraryTab.ALL || activeTab == LibraryTab.PLAYLISTS) {
-                val distinctTags = remember(playlists) {
-                    playlists.mapNotNull { it.playlist.tag.trim().takeIf { t -> t.isNotEmpty() } }.distinct()
-                }
-                val visiblePlaylists = remember(playlists, selectedTag) {
-                    if (selectedTag == "All") playlists
-                    else playlists.filter { it.playlist.tag.equals(selectedTag, ignoreCase = true) }
-                }
                 if (playlists.isNotEmpty()) {
                     item { ExpressiveSectionHeader(title = "Your playlists") }
                     if (distinctTags.isNotEmpty()) {

@@ -71,7 +71,7 @@ class OfflineCacheManager @Inject constructor(
                 val cacheDs = CacheDataSource(
                     playerCache,
                     upstream,
-                    null,
+                    androidx.media3.datasource.FileDataSource(),
                     sinkFactory.createDataSink(),
                     CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR,
                     null,

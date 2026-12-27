@@ -16,6 +16,7 @@ import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.toBitmap
+import com.aria.music.nativecore.RustCore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.LinkedHashMap
@@ -43,9 +44,29 @@ object ArtworkPaletteExtractor {
     fun getCached(url: String?): ArtworkColors? = url?.let { synchronized(cache) { cache[it] } }
 
     fun fromBitmap(url: String, bitmap: Bitmap): ArtworkColors {
-        val scaled = if (bitmap.width > 96 || bitmap.height > 96) {
-            Bitmap.createScaledBitmap(bitmap, 96, 96, true)
+        val scaled = if (bitmap.width > 64 || bitmap.height > 64) {
+            Bitmap.createScaledBitmap(bitmap, 64, 64, true)
         } else bitmap
+        // Prefer zero-allocation Rust chroma-weighted HSV quantizer (~0.1ms native pass)
+        if (RustCore.isAvailable) {
+            val w = scaled.width
+            val h = scaled.height
+            val pixels = IntArray(w * h)
+            scaled.getPixels(pixels, 0, w, 0, 0, w, h)
+            val rustOut = RustCore.extractArtworkPalette(pixels)
+            if (rustOut != null && rustOut.size == 6) {
+                val res = ArtworkColors(
+                    primary = Color(rustOut[0]),
+                    secondary = Color(rustOut[1]),
+                    tertiary = Color(rustOut[2]),
+                    deepBackground = Color(rustOut[3]),
+                    midBackground = Color(rustOut[4]),
+                    isGrayscale = rustOut[5] != 0,
+                )
+                synchronized(cache) { cache[url] = res }
+                return res
+            }
+        }
         val palette = Palette.from(scaled).maximumColorCount(16).generate()
         val swatches = palette.swatches.sortedByDescending { it.population }
         val hsl = FloatArray(3)

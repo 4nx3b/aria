@@ -5,6 +5,7 @@ import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.Virtualizer
 import com.aria.music.models.AriaSettings
+import com.aria.music.nativecore.RustCore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,10 +15,12 @@ import javax.inject.Singleton
 import kotlin.math.roundToInt
 
 /**
- * Hardware/framework DSP manager attached to ExoPlayer's audio session:
- * - 5-band Equalizer (interpolating nicely to device band count)
- * - BassBoost & Virtualizer
- * - LoudnessEnhancer for YouTube loudnessDb normalization
+ * Audio DSP coordinator for Aria:
+ * - Prefers Aria's lock-free zero-copy Rust DSP engine (`libaria_core.so`) for
+ *   5-band RBJ biquad EQ, bass boost shelf, M/S stereo spatializer, smooth loudness
+ *   normalization gain ramping, and soft-knee tanh limiting.
+ * - Falls back gracefully to Android framework AudioEffects if the native library
+ *   is unavailable on a device architecture.
  */
 @Singleton
 class AudioEffectsManager @Inject constructor() {
@@ -29,6 +32,8 @@ class AudioEffectsManager @Inject constructor() {
     private var lastSettings: AriaSettings = AriaSettings()
     private var currentLoudnessDb: Double? = null
 
+    val usingRustDsp: Boolean get() = RustCore.isAvailable
+
     private val _bandFrequenciesHz = MutableStateFlow(listOf(60, 230, 910, 3600, 14000))
     val bandFrequenciesHz: StateFlow<List<Int>> = _bandFrequenciesHz.asStateFlow()
 
@@ -36,6 +41,12 @@ class AudioEffectsManager @Inject constructor() {
     val bandRangeMb: StateFlow<Pair<Int, Int>> = _bandRangeMb.asStateFlow()
 
     fun attachToSession(sessionId: Int) {
+        if (RustCore.isAvailable) {
+            // Rust DSP runs inline on ExoPlayer's audio thread; no hardware AudioEffect needed!
+            release()
+            applySettings(lastSettings)
+            return
+        }
         if (sessionId == 0 || sessionId == currentSessionId) return
         release()
         currentSessionId = sessionId
@@ -55,13 +66,8 @@ class AudioEffectsManager @Inject constructor() {
         }.onFailure { Timber.w(it, "Equalizer unavailable on session $sessionId") }
 
         runCatching { bassBoost = BassBoost(0, sessionId) }
-            .onFailure { Timber.w(it, "BassBoost unavailable") }
-
         runCatching { virtualizer = Virtualizer(0, sessionId) }
-            .onFailure { Timber.w(it, "Virtualizer unavailable") }
-
         runCatching { loudnessEnhancer = LoudnessEnhancer(sessionId) }
-            .onFailure { Timber.w(it, "LoudnessEnhancer unavailable") }
 
         applySettings(lastSettings)
         applyNormalization(currentLoudnessDb)
@@ -69,6 +75,23 @@ class AudioEffectsManager @Inject constructor() {
 
     fun applySettings(settings: AriaSettings) {
         lastSettings = settings
+        val normMb = if (settings.audioNormalization && currentLoudnessDb != null) {
+            ((-currentLoudnessDb!!).coerceIn(-6.0, 6.0) * 100.0).roundToInt()
+        } else 0
+
+        if (RustCore.isAvailable) {
+            val bands = IntArray(5) { idx -> settings.eqBandLevels.getOrElse(idx) { 0 } }
+            RustCore.setDspParams(
+                enabled = settings.eqEnabled,
+                bandLevelsMb = bands,
+                bassBoost = settings.bassBoostStrength,
+                virtualizer = settings.virtualizerStrength,
+                normGainMb = normMb,
+            )
+            return
+        }
+
+        // Legacy fallback when native lib isn't present
         runCatching {
             equalizer?.let { eq ->
                 eq.enabled = settings.eqEnabled
@@ -85,38 +108,34 @@ class AudioEffectsManager @Inject constructor() {
                     eq.setBandLevel(band.toShort(), target.toShort())
                 }
             }
-        }.onFailure { Timber.w(it, "Failed updating EQ") }
-
+        }
         runCatching {
             bassBoost?.let { bb ->
                 bb.enabled = settings.eqEnabled && settings.bassBoostStrength > 0
-                if (bb.strengthSupported) {
-                    bb.setStrength(settings.bassBoostStrength.coerceIn(0, 1000).toShort())
-                }
+                if (bb.strengthSupported) bb.setStrength(settings.bassBoostStrength.coerceIn(0, 1000).toShort())
             }
         }
-
         runCatching {
             virtualizer?.let { v ->
                 v.enabled = settings.eqEnabled && settings.virtualizerStrength > 0
-                if (v.strengthSupported) {
-                    v.setStrength(settings.virtualizerStrength.coerceIn(0, 1000).toShort())
-                }
+                if (v.strengthSupported) v.setStrength(settings.virtualizerStrength.coerceIn(0, 1000).toShort())
             }
         }
-
         applyNormalization(currentLoudnessDb)
     }
 
-    /** Applies gentle loudnessDb normalization targeting -14 LUFS, similar to YouTube Music. */
+    /** Applies smooth loudnessDb normalization targeting -14 LUFS. */
     fun applyNormalization(loudnessDb: Double?) {
         currentLoudnessDb = loudnessDb
+        if (RustCore.isAvailable) {
+            applySettings(lastSettings)
+            return
+        }
         runCatching {
             loudnessEnhancer?.let { le ->
                 val enabled = lastSettings.audioNormalization && loudnessDb != null
                 le.enabled = enabled
                 if (enabled && loudnessDb != null) {
-                    // Positive YouTube loudnessDb means track is louder than target; clamp safely to [-6dB, +6dB]
                     val targetGainDb = (-loudnessDb).coerceIn(-6.0, 6.0)
                     le.setTargetGain((targetGainDb * 100.0).roundToInt())
                 }

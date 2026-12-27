@@ -4,7 +4,7 @@ This file gives any AI coding agent (Claude, Gemini, Codex, Cursor, Copilot, etc
 
 ## Hard Rules
 
-1. **NEVER compile or run Gradle builds on the user's local PC.**
+1. **NEVER compile or run Gradle or Cargo builds on the user's local PC.**
    - Always push commits to `https://github.com/4nx3b/aria` (`main`) and monitor the GitHub Actions workflow (`gh run list` / `gh run watch` / `gh run view --log-failed`).
    - Do not install local toolchains or start local Gradle daemons unless explicitly instructed by the user.
 2. **Preserve the persistent release signing key & in-place upgrades.**
@@ -25,17 +25,22 @@ This file gives any AI coding agent (Claude, Gemini, Codex, Cursor, Copilot, etc
 
 ```
 aria/
-├── .github/workflows/build.yml   # Cloud CI: SDK 37, JDK 21, signed release APK, apksigner check, GitHub Release
+├── .github/workflows/build.yml   # Cloud CI: SDK 37, NDK r28c, Rust cargo-ndk (16 KB check), JDK 21, signed APK, Release
+├── rust/aria_core/               # Native Rust DSP & palette crate (libaria_core.so, arm64-v8a & armeabi-v7a, 16 KB aligned)
+│   ├── Cargo.toml                # opt-level=3, fat LTO, codegen-units=1, panic=abort, strip=true; only dep: jni 0.21
+│   ├── .cargo/config.toml        # Explicit -Wl,-z,max-page-size=16384 / common-page-size=16384 flags
+│   └── src/                      # lib.rs (JNI), dsp.rs (lock-free RBJ biquad/limiter/FFT), palette.rs (chroma-aware quantizer)
 ├── innertube/                    # Exact Mochy-Music YouTube InnerTube client (+ authUser/pageId & YouTubeAuthHelpers.kt)
 ├── app/
 │   ├── build.gradle.kts          # compileSdk 37, targetSdk 36, minSdk 24, R8 enabled, CI signing
-│   ├── proguard-rules.pro        # Keeps innertube, innertubex, newpipe, serialization, @JavascriptInterface, jsoup/re2j
+│   ├── proguard-rules.pro        # Keeps innertube, innertubex, newpipe, nativecore, serialization, @JavascriptInterface, jsoup/re2j
 │   └── src/main/
 │       ├── assets/po_token.html  # Exact Mochy BotGuard PoToken WebView script
 │       ├── res/font/             # Variable OFL fonts: google_sans_flex, inter_variable, lexend_variable
 │       └── kotlin/com/aria/music/
-│           ├── AriaApp.kt        # @HiltAndroidApp, Coil 3 loader, CipherDeobfuscator init, session restore
+│           ├── AriaApp.kt        # @HiltAndroidApp, Coil 3 hardware bitmaps & low-RAM scaling, onTrimMemory cleanup, Rust check
 │           ├── MainActivity.kt   # NavHost, floating chrome, NowPlaying overlay, action sheets, SAF backup hooks
+│           ├── nativecore/       # RustCore JNI bridge with graceful Kotlin fallback when .so is unavailable
 │           ├── constants/        # Enums (AudioQuality, AppFont, PlayerBackdropStyle, etc.) & DataStore keys
 │           ├── data/
 │           │   ├── db/           # Room v1: songs, playlists, playlist_songs, saved_albums, followed_artists, play_events, search_history, pinned_items
@@ -45,11 +50,11 @@ aria/
 │           ├── extensions/       # Enum parsing, duration formatting, MediaItem <-> MediaMetadata
 │           ├── lyrics/           # Multi-provider lyrics (BetterLyrics TTML, LRCLib synced/search, YT Music, YT Captions)
 │           ├── models/           # Immutable UI & serialized models
-│           ├── playback/         # MusicService (Media3), PlayerController, AudioEffectsManager, PlaybackStateBus, YouTubePlayReporter, OfflineCacheManager
+│           ├── playback/         # MusicService (Media3 + RustDspAudioProcessor + low-RAM LoadControl), PlayerController, AudioEffectsManager, PlaybackStateBus, YouTubePlayReporter, OfflineCacheManager
 │           ├── youtube/          # Exact Mochy YTPlayerUtils, InnerTubeXStreams, BotDetectionMitigator, SongVersions, cipher/, potoken/, sabr/
 │           └── ui/
-│               ├── theme/        # MaterialExpressiveTheme, MotionScheme.expressive(), variable font builder, ArtworkPaletteExtractor
-│               ├── components/   # WavySeekBar, MorphingTransport, FloatingNavBar, MiniPlayer, SwipeTrackRow, LiveAudioChainPill, Shimmer
+│               ├── theme/        # MaterialExpressiveTheme, MotionScheme.expressive(), variable font builder, ArtworkPaletteExtractor (Rust-first)
+│               ├── components/   # WavySeekBar, MorphingTransport, FloatingNavBar, MiniPlayer, SwipeTrackRow, LiveAudioChainPill, AGSL Mesh, Shimmer
 │               ├── viewmodel/    # AriaAppStateViewModel, HomeViewModel, SearchViewModel, DetailViewModel, StatsViewModel
 │               └── screens/      # home/, search/, library/, player/, details/, stats/, settings/, auth/
 ├── AGENTS.md                     # This file

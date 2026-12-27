@@ -20,7 +20,8 @@ A **Material 3 Expressive** YouTube Music client for Android, built with Kotlin,
 - **Rich Audio, Lyrics & Library Features**
   - **Multi-provider Synced Lyrics** with reorderable & toggleable priority (**BetterLyrics** word-synced TTML, **LRCLib**, **YouTube Music**, **YouTube Captions**), **Sync Offset adjuster** (`-5.0s` to `+5.0s`), **Manual LRCLib Lyrics Search**, **Copy Lyrics**, animated instrumental gap dots, and keep-screen-awake toggle.
   - **Shareable Lyric Cards**: pick up to 5 lyric lines, choose Artwork / Midnight / Paper theme, and export a 1080×1350 PNG via the Android Sharesheet.
-  - **Hardware Equalizer & Audio FX**: interactive Canvas Bézier frequency response curve, 5-band sliders, curated presets, Bass Boost, Virtualizer, and per-track `loudnessDb` normalization.
+  - **Hardware / Native Rust DSP Engine (`libaria_core.so`)**: lock-free, zero-copy **Rust** audio pipeline inside ExoPlayer (`5-band RBJ biquad EQ`, 85 Hz bass boost shelf, Mid/Side spatializer with 180 Hz mono sub-bass crossover, smooth loudness normalization ramping, soft-knee `tanh` limiter, radix-2 FFT spectrum analyzer) with exact cascaded biquad frequency response curve, curated presets, and automatic Android AudioEffect fallback.
+  - **Performance & Memory Efficiency**: single-pass GPU **AGSL `RuntimeShader`** dynamic mesh backdrop (API 33+) with automatic lifecycle & Power Saver animation pausing, `Bitmap.Config.HARDWARE` cover art with `isLowRamDevice` cache scaling, `onTrimMemory` cleanup, tuned low-RAM Media3 `DefaultLoadControl` (12 MB buffer cap), reusable Canvas `Path` objects, and fast Rust chroma-aware artwork palette quantization.
   - **Live Audio Chain Pill & Signal Path Sheet**: live `SOURCE → STREAM → DSP → OUTPUT` chain (`Speaker` / `Wired` / `Bluetooth` / `USB DAC`), codec, itag, bitrate, sample rate, resolving YouTube client, loudness dB, size, and URL expiry.
   - **Playback & Offline Tools**: **Save for Offline** (downloads straight into Media3 `SimpleCache`), **A–B Section Loop**, sleep timer (minutes or end of track), variable speed & pitch (0.5x–2.0x), skip silence, autoplay radio, persistent queue, and live **Playback Diagnostics Log Viewer**.
   - **Local Library, Backup & Analytics**: Room-backed Liked Songs (with sorting: Recent, Title, Artist, Most Played), Local Playlists, Saved Albums, Followed Artists, Pinned Shortcuts, **Smart Taste Mixes**, **Versioned JSON Backup & Restore** (SAF), and **Stats & Aria Rewind** story recap.
@@ -35,16 +36,18 @@ A **Material 3 Expressive** YouTube Music client for Android, built with Kotlin,
 
 ```
 aria/
-├── innertube/    # Exact Mochy-Music YouTube InnerTube client (+ auth helpers)
+├── rust/aria_core/ # Native Rust DSP engine & artwork palette quantizer (libaria_core.so, 16 KB aligned)
+├── innertube/      # Exact Mochy-Music YouTube InnerTube client (+ auth helpers)
 ├── app/
 │   ├── src/main/assets/po_token.html
 │   └── src/main/kotlin/com/aria/music/
+│       ├── nativecore/     # JNI bridge to RustCore with graceful Kotlin fallback
 │       ├── youtube/        # Exact Mochy YTPlayerUtils, InnerTubeX, cipher, potoken, sabr
-│       ├── playback/       # Media3 MusicService, AudioEffectsManager, YouTubePlayReporter
+│       ├── playback/       # Media3 MusicService, RustDspAudioProcessor, AudioEffectsManager, YouTubePlayReporter
 │       ├── lyrics/         # Multi-provider lyrics engine (BetterLyrics, LRCLib, YT, Captions)
 │       ├── data/           # Room DB, DAOs, DataStore preferences
-│       ├── ui/theme/       # Material 3 Expressive theme, tokens, artwork palette
-│       ├── ui/components/  # Wavy seek bar, morphing transport, floating nav & mini player
+│       ├── ui/theme/       # Material 3 Expressive theme, tokens, Rust-first artwork palette
+│       ├── ui/components/  # Wavy seek bar, morphing transport, AGSL mesh backdrop, floating nav & mini player
 │       └── ui/screens/     # Home, Search, Library, Now Playing, Details, Stats, Settings, Auth
 └── gradle/libs.versions.toml
 ```

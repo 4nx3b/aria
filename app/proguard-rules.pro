@@ -3,6 +3,7 @@
 -keep class org.schabi.newpipe.** { *; }
 -keep class com.aria.music.youtube.** { *; }
 -keep class com.aria.music.models.** { *; }
+-keep class com.aria.music.nativecore.** { *; }
 -keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod, RuntimeVisibleAnnotations, AnnotationDefault
 
 # Optional transitive jsoup regex backend (not used on Android)

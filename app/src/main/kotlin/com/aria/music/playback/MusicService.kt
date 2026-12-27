@@ -180,11 +180,33 @@ class MusicService : MediaLibraryService() {
                 .withAdditionalHeaders(playbackData.streamHeaders)
         }
 
+        // Tuned low-memory LoadControl: fast start, tight 12MB cap, modest back buffer
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(20_000, 90_000, 1_500, 3_000)
+            .setBufferDurationsMs(
+                /* minBufferMs = */ 15_000,
+                /* maxBufferMs = */ 45_000,
+                /* bufferForPlaybackMs = */ 1_500,
+                /* bufferForPlaybackAfterRebufferMs = */ 3_000,
+            )
+            .setBackBuffer(/* backBufferDurationMs = */ 10_000, /* retainBackBufferFromKeyframe = */ false)
+            .setTargetBufferBytes(12 * 1024 * 1024)
             .build()
 
-        player = ExoPlayer.Builder(this)
+        // Inject Aria's zero-copy Rust DSP AudioProcessor into ExoPlayer's AudioSink
+        val renderersFactory = object : androidx.media3.exoplayer.DefaultRenderersFactory(this) {
+            override fun buildAudioSink(
+                context: android.content.Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean,
+            ): androidx.media3.exoplayer.audio.AudioSink =
+                androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                    .setAudioProcessors(arrayOf(RustDspAudioProcessor()))
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .build()
+        }
+
+        player = ExoPlayer.Builder(this, renderersFactory)
             .setMediaSourceFactory(DefaultMediaSourceFactory(resolvingFactory))
             .setLoadControl(loadControl)
             .setAudioAttributes(

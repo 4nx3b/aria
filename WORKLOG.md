@@ -57,3 +57,32 @@ Add features and UI/UX polish inspired by **Mochy-Music**, **Mornye**, **rukamor
 - `6e7c556` — Passed `androidx.media3.datasource.FileDataSource()` as the cache read source in `OfflineCacheManager.kt`.
   - Run `52088008243` ✅ **GREEN** (3m 53s) — Released **`v1.0.6`** (`Aria-v1.0.6.apk`, 6.01 MB, `versionCode=6`, `versionName=1.0.6`, V2 SHA-256 verified identical to `v1.0.4`: `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`).
 - **CI Status**: Green. Update installs cleanly in-place over `v1.0.4`.
+
+---
+
+## Round 3 — Native Rust DSP Core, AGSL Shader & Deep Performance Optimizations (2026-12-27)
+
+### Goal
+Offload heavy background audio/DSP/effects and artwork palette processing into a minimal, zero-allocation **Rust** crate (`rust/aria_core` → `libaria_core.so`) while keeping all UI in Kotlin/Jetpack Compose. Optimize RAM, GPU, CPU, and battery without sacrificing visual effects or functionality.
+
+### Changes Implemented
+- **Rust Native Core (`rust/aria_core/`)**:
+  - `Cargo.toml`: `cdylib` targeting `jni = { version = "0.21", default-features = false }`, release profile with `opt-level = 3`, `lto = "fat"`, `codegen-units = 1`, `panic = "abort"`, `strip = true`.
+  - `.cargo/config.toml`: explicit 16 KB ELF page-size linker flags (`-Wl,-z,max-page-size=16384`, `-Wl,-z,common-page-size=16384`) for `aarch64-linux-android` and `armv7-linux-androideabi`.
+  - `src/dsp.rs`: lock-free `SharedDspParams` atomics; `AudioDspEngine` with 5-band RBJ biquad EQ (`[60, 230, 910, 3600, 14000 Hz]`, Direct Form II Transposed + denormal flushing), 85 Hz bass boost low-shelf, Mid/Side stereo spatializer with 180 Hz mono sub-bass crossover, smooth loudness normalization gain ramping, soft-knee `tanh` limiter, zero-alloc radix-2 256-pt Hann FFT spectrum analyzer, RMS/peak meters, and exact cascaded biquad frequency response evaluation.
+  - `src/palette.rs`: fast chroma-weighted HSV artwork quantizer with grayscale detection (removed unused `hue_val_sum` warning).
+  - `src/lib.rs`: JNI bindings for `com.aria.music.nativecore.RustCore` including zero-copy in-place PCM-16 processing over `DirectByteBuffer`.
+- **Kotlin/Media3/Compose Integration & Optimizations**:
+  - `RustCore.kt` + `RustDspAudioProcessor.kt` (zero-copy `BaseAudioProcessor`) + `AudioEffectsManager.kt` (Rust-first with Android AudioEffect fallback) + ProGuard keep rule.
+  - `MusicService.kt`: injects `RustDspAudioProcessor` into `DefaultAudioSink` and uses low-RAM tuned `DefaultLoadControl` (`min=15s`, `max=45s`, `playback=1.5s`, `rebuffer=3s`, `backBuffer=10s`, `targetBufferBytes=12MB`).
+  - `AriaApp.kt`: Coil 3 `Bitmap.Config.HARDWARE` (API 26+), `ActivityManager.isLowRamDevice` cache scaling (`12%/160MB` vs `20%/256MB`), `onTrimMemory` cleanup (`YTPlayerUtils.trimMemory()`, `PlaybackLogManager.trimMemory()`, `releaseWebViews()`, Coil trim).
+  - `ArtworkPalette.kt`: scales to 64×64 and prefers `RustCore.extractArtworkPalette`, falling back to `androidx.palette`.
+  - `AudioEffectsSheet.kt`: exact Rust-evaluated cascaded biquad curve using cached `Path()` instances.
+  - `AriaEnhancedComponents.kt`: `LiveAudioChainPill` displays `RUST` DSP node; `DynamicMeshBackdrop` uses single-pass AGSL `RuntimeShader` (`layout(color) uniform half4` + `half()` casts + packed `toArgb()` uniforms) on API 33+, paused when backgrounded or in Power Saver mode.
+  - `ExpressiveComponents.kt`: `ExpressiveWavySeekBar` and `NowPlayingBarsGlyph` pause infinite animations when backgrounded/paused/Power Saver; reusable `Path()` in seek bar; `Modifier.graphicsLayer` drag translation in Mini Player.
+- **CI Pipeline (`.github/workflows/build.yml`)**:
+  - Installs `ndk;28.2.13676358`, `dtolnay/rust-toolchain@stable` (`aarch64-linux-android`, `armv7-linux-androideabi`), `Swatinem/rust-cache@v2`, and `taiki-e/install-action@v2` (`cargo-ndk`).
+  - Compiles `libaria_core.so` for `arm64-v8a` & `armeabi-v7a` (`--platform 24 --release`), enforces `align 2**14` via `llvm-objdump`, and verifies both `.so` files are bundled in the signed APK.
+
+### Commits & CI History
+- Pending push and GitHub Actions verification.

@@ -21,6 +21,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -32,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.aria.music.models.AriaSettings
 import com.aria.music.models.EqualizerPreset
+import com.aria.music.nativecore.RustCore
 
 private val BandLabels = listOf("60Hz", "230Hz", "910Hz", "3.6k", "14k")
 
@@ -66,12 +68,23 @@ fun AudioEffectsSheet(
             ) {
                 Column {
                     Text("Equalizer & Audio FX", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Text("Hardware DSP curve + Bass & Spatializer", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        if (RustCore.isAvailable) "Rust DSP · Lock-free zero-copy biquad + limiter"
+                        else "Hardware DSP curve + Bass & Spatializer",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (RustCore.isAvailable) primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 Switch(checked = settings.eqEnabled, onCheckedChange = onToggleEnabled)
             }
 
-            // Smooth Frequency Response Curve Canvas (Mornye-inspired!)
+            // Exact cascaded biquad frequency response curve evaluated in Rust (fallback to smooth Bézier)
+            val rustCurveDb = remember(settings.eqBandLevels, settings.bassBoostStrength) {
+                val bands = IntArray(5) { idx -> settings.eqBandLevels.getOrElse(idx) { 0 } }
+                RustCore.evaluateEqCurve(bands, settings.bassBoostStrength, 48_000, 48)
+            }
+            val cachedCurve = remember { Path() }
+            val cachedFill = remember { Path() }
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = surfaceHigh,
@@ -91,41 +104,49 @@ fun AudioEffectsSheet(
                     drawLine(outline.copy(alpha = 0.25f), Offset(0f, size.height * 0.2f), Offset(size.width, size.height * 0.2f), strokeWidth = 1f)
                     drawLine(outline.copy(alpha = 0.25f), Offset(0f, size.height * 0.8f), Offset(size.width, size.height * 0.8f), strokeWidth = 1f)
 
-                    val levels = settings.eqBandLevels.take(5).ifEmpty { listOf(0, 0, 0, 0, 0) }
-                    val points = levels.mapIndexed { idx, mb ->
-                        val x = (idx.toFloat() / (levels.lastIndex.coerceAtLeast(1))) * size.width
-                        val norm = (mb.toFloat() / 1500f).coerceIn(-1f, 1f)
-                        val y = midY - norm * (size.height * 0.42f)
-                        Offset(x, y)
-                    }
-                    val curve = Path().apply {
-                        moveTo(points.first().x, points.first().y)
+                    cachedCurve.reset()
+                    cachedFill.reset()
+                    val lastX: Float
+                    val firstX = 0f
+                    if (rustCurveDb != null && rustCurveDb.size > 1) {
+                        rustCurveDb.forEachIndexed { idx, db ->
+                            val x = (idx.toFloat() / rustCurveDb.lastIndex.toFloat()) * size.width
+                            val norm = (db / 16f).coerceIn(-1f, 1f)
+                            val y = midY - norm * (size.height * 0.44f)
+                            if (idx == 0) cachedCurve.moveTo(x, y) else cachedCurve.lineTo(x, y)
+                        }
+                        lastX = size.width
+                    } else {
+                        val levels = settings.eqBandLevels.take(5).ifEmpty { listOf(0, 0, 0, 0, 0) }
+                        val points = levels.mapIndexed { idx, mb ->
+                            val x = (idx.toFloat() / (levels.lastIndex.coerceAtLeast(1))) * size.width
+                            val norm = (mb.toFloat() / 1500f).coerceIn(-1f, 1f)
+                            val y = midY - norm * (size.height * 0.42f)
+                            Offset(x, y)
+                        }
+                        cachedCurve.moveTo(points.first().x, points.first().y)
                         for (i in 0 until points.lastIndex) {
                             val p0 = points[i]
                             val p1 = points[i + 1]
                             val cx = (p0.x + p1.x) / 2f
-                            cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
+                            cachedCurve.cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
                         }
+                        lastX = points.last().x
                     }
-                    val fillPath = Path().apply {
-                        addPath(curve)
-                        lineTo(points.last().x, size.height)
-                        lineTo(points.first().x, size.height)
-                        close()
-                    }
+                    cachedFill.addPath(cachedCurve)
+                    cachedFill.lineTo(lastX, size.height)
+                    cachedFill.lineTo(firstX, size.height)
+                    cachedFill.close()
                     val activeColor = if (settings.eqEnabled) primary else primary.copy(alpha = 0.35f)
                     drawPath(
-                        path = fillPath,
+                        path = cachedFill,
                         brush = Brush.verticalGradient(listOf(activeColor.copy(alpha = 0.35f), activeColor.copy(alpha = 0.02f))),
                     )
                     drawPath(
-                        path = curve,
+                        path = cachedCurve,
                         color = activeColor,
                         style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round),
                     )
-                    points.forEach { p ->
-                        drawCircle(color = activeColor, radius = 6.dp.toPx(), center = p)
-                    }
                 }
             }
 

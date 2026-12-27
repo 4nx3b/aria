@@ -3,7 +3,12 @@
 // UI & feature concepts inspired by Mornye, ArchiveTune, and Sora.
 package com.aria.music
 
+import android.app.ActivityManager
 import android.app.Application
+import android.content.ComponentCallbacks2
+import android.graphics.Bitmap
+import android.os.Build
+import androidx.core.content.getSystemService
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -11,10 +16,14 @@ import coil3.disk.DiskCache
 import coil3.disk.directory
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.allowHardware
+import coil3.request.bitmapConfig
 import coil3.request.crossfade
 import com.aria.music.data.preferences.AriaPreferencesRepository
+import com.aria.music.nativecore.RustCore
 import com.aria.music.youtube.AppProxy
 import com.aria.music.youtube.DataSaver
+import com.aria.music.youtube.PlaybackLogManager
 import com.aria.music.youtube.YTPlayerUtils
 import com.aria.music.youtube.cipher.CipherDeobfuscator
 import com.music.innertube.YouTube
@@ -39,6 +48,7 @@ class AriaApp : Application(), SingletonImageLoader.Factory {
         if (BuildConfig.DEBUG) {
             Timber.plant(Timber.DebugTree())
         }
+        Timber.i("Aria native Rust DSP core loaded: %s", RustCore.isAvailable)
         // Initialize Mochy's cipher deobfuscator & shared network pool for YouTube InnerTube
         CipherDeobfuscator.initialize(this)
         YouTube.configureSharedPool(AppProxy.connectionPool, AppProxy.dispatcher)
@@ -60,22 +70,49 @@ class AriaApp : Application(), SingletonImageLoader.Factory {
         }
     }
 
-    override fun newImageLoader(context: PlatformContext): ImageLoader =
-        ImageLoader.Builder(context)
+    override fun newImageLoader(context: PlatformContext): ImageLoader {
+        val am = getSystemService<ActivityManager>()
+        val isLowRam = am?.isLowRamDevice == true
+        return ImageLoader.Builder(context)
             .components {
                 add(OkHttpNetworkFetcherFactory(callFactory = { AppProxy.sharedClient }))
             }
+            // Keep decoded cover art off the Java heap on API 26+ (GPU hardware bitmaps)
+            .apply {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    bitmapConfig(Bitmap.Config.HARDWARE)
+                    allowHardware(true)
+                }
+            }
             .memoryCache {
                 MemoryCache.Builder()
-                    .maxSizePercent(context, 0.22)
+                    .maxSizePercent(context, if (isLowRam) 0.12 else 0.20)
                     .build()
             }
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("aria_image_cache"))
-                    .maxSizeBytes(256L * 1024L * 1024L)
+                    .maxSizeBytes(if (isLowRam) 160L * 1024L * 1024L else 256L * 1024L * 1024L)
                     .build()
             }
             .crossfade(true)
             .build()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            // Release InnerTubeX's parsed player JS AST & older diagnostic logs when UI hides
+            YTPlayerUtils.trimMemory()
+            PlaybackLogManager.trimMemory()
+            appScope.launch {
+                YTPlayerUtils.releaseWebViews()
+            }
+        }
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            runCatching {
+                SingletonImageLoader.get(this).memoryCache?.trimToSize(0L)
+            }
+        }
+    }
 }

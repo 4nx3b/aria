@@ -1,6 +1,15 @@
 package com.aria.music.ui.components
 
+import android.content.Context
+import android.graphics.RuntimeShader
 import android.os.Build
+import android.os.PowerManager
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.toArgb
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
+import com.aria.music.nativecore.RustCore
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -92,9 +101,10 @@ fun LiveAudioChainPill(
         else -> Icons.Rounded.Speaker
     }
     val dspText = buildList {
+        if (RustCore.isAvailable) add("RUST")
         if (eqEnabled) add("EQ")
         if (normalizationEnabled) add("NORM")
-    }.joinToString("+").ifBlank { "DIRECT" }
+    }.joinToString("·").ifBlank { "DIRECT" }
 
     Surface(
         shape = RoundedCornerShape(18.dp),
@@ -145,8 +155,33 @@ private fun ChainNode(label: String, value: String, accent: Color) {
     }
 }
 
+private const val MESH_AGSL = """
+uniform float2 uResolution;
+uniform float uTime;
+layout(color) uniform half4 uColor1;
+layout(color) uniform half4 uColor2;
+layout(color) uniform half4 uColor3;
+layout(color) uniform half4 uBase;
+
+half4 main(float2 fragCoord) {
+    float2 uv = fragCoord / max(uResolution, float2(1.0));
+    float2 p1 = float2(0.28 + 0.18 * cos(uTime * 0.7), 0.24 + 0.12 * sin(uTime * 0.6));
+    float2 p2 = float2(0.72 + 0.16 * sin(uTime * 0.5), 0.42 + 0.14 * cos(uTime * 0.55));
+    float2 p3 = float2(0.45 + 0.20 * cos(uTime * 0.4 + 2.0), 0.74 + 0.10 * sin(uTime * 0.45));
+    float w1 = exp(-dot(uv - p1, uv - p1) * 3.1) * 0.65;
+    float w2 = exp(-dot(uv - p2, uv - p2) * 3.6) * 0.55;
+    float w3 = exp(-dot(uv - p3, uv - p3) * 3.3) * 0.45;
+    half3 col = uBase.rgb * half(1.0 - uv.y * 0.55);
+    col = mix(col, uColor1.rgb, half(w1));
+    col = mix(col, uColor2.rgb, half(w2));
+    col = mix(col, uColor3.rgb, half(w3));
+    return half4(col, half(1.0));
+}
+"""
+
 /**
- * Animated drifting mesh backdrop for Now Playing (Mornye & ArchiveTune inspired).
+ * Single-pass GPU AGSL animated mesh backdrop on Android 13+ (zero multi-layer overdraw),
+ * automatically pausing when app is backgrounded or Power Saver mode is active.
  */
 @Composable
 fun DynamicMeshBackdrop(
@@ -154,39 +189,50 @@ fun DynamicMeshBackdrop(
     playing: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val motion = LocalExpressiveMotionEnabled.current
-    val transition = rememberInfiniteTransition(label = "mesh")
-    val angle by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(18_000, easing = LinearEasing), RepeatMode.Restart),
-        label = "meshAngle",
-    )
-    val t = if (motion && playing) angle else 0.7f
-    Canvas(modifier = modifier.fillMaxSize()) {
-        drawRect(
-            Brush.verticalGradient(
-                listOf(colors.deepBackground, Color(0xFF07070B)),
-            ),
-        )
-        val c1 = Offset(size.width * (0.3f + 0.18f * cos(t)), size.height * (0.24f + 0.12f * sin(t)))
-        val c2 = Offset(size.width * (0.72f + 0.16f * sin(t * 0.8f)), size.height * (0.42f + 0.14f * cos(t * 0.9f)))
-        val c3 = Offset(size.width * (0.45f + 0.2f * cos(t * 0.6f + 2f)), size.height * (0.72f + 0.1f * sin(t * 0.7f)))
-        drawCircle(
-            brush = Brush.radialGradient(listOf(colors.primary.copy(alpha = 0.42f), Color.Transparent), c1, size.width * 0.85f),
-            radius = size.width * 0.85f,
-            center = c1,
-        )
-        drawCircle(
-            brush = Brush.radialGradient(listOf(colors.secondary.copy(alpha = 0.34f), Color.Transparent), c2, size.width * 0.75f),
-            radius = size.width * 0.75f,
-            center = c2,
-        )
-        drawCircle(
-            brush = Brush.radialGradient(listOf(colors.tertiary.copy(alpha = 0.30f), Color.Transparent), c3, size.width * 0.8f),
-            radius = size.width * 0.8f,
-            center = c3,
-        )
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val powerSave = remember(context) {
+        (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
+    }
+    val animate = motion && playing && !powerSave && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+
+    val angle = if (animate) {
+        val transition = rememberInfiniteTransition(label = "mesh")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(tween(20_000, easing = LinearEasing), RepeatMode.Restart),
+            label = "meshAngle",
+        ).value
+    } else 0.7f
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val shader = remember { RuntimeShader(MESH_AGSL) }
+        val brush = remember(shader) { ShaderBrush(shader) }
+        val c1 = colors.primary.toArgb()
+        val c2 = colors.secondary.toArgb()
+        val c3 = colors.tertiary.toArgb()
+        val base = colors.deepBackground.toArgb()
+        Canvas(modifier = modifier.fillMaxSize()) {
+            shader.setFloatUniform("uResolution", size.width, size.height)
+            shader.setFloatUniform("uTime", angle)
+            shader.setColorUniform("uColor1", c1)
+            shader.setColorUniform("uColor2", c2)
+            shader.setColorUniform("uColor3", c3)
+            shader.setColorUniform("uBase", base)
+            drawRect(brush = brush)
+        }
+    } else {
+        Canvas(modifier = modifier.fillMaxSize()) {
+            drawRect(Brush.verticalGradient(listOf(colors.deepBackground, Color(0xFF07070B))))
+            val c1 = Offset(size.width * (0.3f + 0.18f * cos(angle)), size.height * (0.24f + 0.12f * sin(angle)))
+            val c2 = Offset(size.width * (0.72f + 0.16f * sin(angle * 0.8f)), size.height * (0.42f + 0.14f * cos(angle * 0.9f)))
+            val c3 = Offset(size.width * (0.45f + 0.2f * cos(angle * 0.6f + 2f)), size.height * (0.72f + 0.1f * sin(angle * 0.7f)))
+            drawCircle(Brush.radialGradient(listOf(colors.primary.copy(alpha = 0.42f), Color.Transparent), c1, size.width * 0.85f), size.width * 0.85f, c1)
+            drawCircle(Brush.radialGradient(listOf(colors.secondary.copy(alpha = 0.34f), Color.Transparent), c2, size.width * 0.75f), size.width * 0.75f, c2)
+            drawCircle(Brush.radialGradient(listOf(colors.tertiary.copy(alpha = 0.30f), Color.Transparent), c3, size.width * 0.8f), size.width * 0.8f, c3)
+        }
     }
 }
 

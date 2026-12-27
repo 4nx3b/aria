@@ -1,0 +1,109 @@
+package com.aria.music.nativecore
+
+import java.nio.ByteBuffer
+import timber.log.Timber
+
+/**
+ * Bridge to Aria's native Rust processing core (`libaria_core.so`).
+ * All heavy DSP (5-band RBJ biquad EQ, bass shelf, M/S spatializer, smooth loudness
+ * normalization, soft-knee tanh limiter, radix-2 FFT) and artwork palette extraction
+ * run off the JVM heap with zero GC allocations.
+ */
+object RustCore {
+    val isAvailable: Boolean = runCatching {
+        System.loadLibrary("aria_core")
+        true
+    }.onFailure { err ->
+        Timber.tag("RustCore").w(err, "Native libaria_core unavailable; using Kotlin fallback")
+    }.getOrDefault(false)
+
+    @JvmStatic
+    private external fun nativeSetDspParams(
+        enabled: Boolean,
+        bandLevelsMb: IntArray,
+        bassBoost: Int,
+        virtualizer: Int,
+        normGainMb: Int,
+    )
+
+    @JvmStatic
+    private external fun nativeResetDsp()
+
+    @JvmStatic
+    private external fun nativeProcessPcm16(
+        buffer: ByteBuffer,
+        byteLength: Int,
+        sampleRate: Int,
+        channels: Int,
+    )
+
+    @JvmStatic
+    private external fun nativeGetRms(): Float
+
+    @JvmStatic
+    private external fun nativeGetPeak(): Float
+
+    @JvmStatic
+    private external fun nativeEvaluateEqCurve(
+        bandLevelsMb: IntArray,
+        bassBoost: Int,
+        sampleRate: Int,
+        outDb: FloatArray,
+    )
+
+    @JvmStatic
+    private external fun nativeComputeSpectrum(outBins: FloatArray)
+
+    @JvmStatic
+    private external fun nativeExtractPalette(
+        argbPixels: IntArray,
+        outPalette: IntArray,
+    ): Boolean
+
+    fun setDspParams(
+        enabled: Boolean,
+        bandLevelsMb: IntArray,
+        bassBoost: Int,
+        virtualizer: Int,
+        normGainMb: Int,
+    ) {
+        if (!isAvailable) return
+        val five = if (bandLevelsMb.size == 5) bandLevelsMb else IntArray(5) { bandLevelsMb.getOrElse(it) { 0 } }
+        nativeSetDspParams(enabled, five, bassBoost, virtualizer, normGainMb)
+    }
+
+    fun resetDsp() {
+        if (!isAvailable) return
+        nativeResetDsp()
+    }
+
+    fun processPcm16(buffer: ByteBuffer, byteLength: Int, sampleRate: Int, channels: Int) {
+        if (!isAvailable || !buffer.isDirect || byteLength <= 0) return
+        nativeProcessPcm16(buffer, byteLength, sampleRate, channels)
+    }
+
+    fun getRms(): Float = if (isAvailable) nativeGetRms() else 0f
+
+    fun getPeak(): Float = if (isAvailable) nativeGetPeak() else 0f
+
+    fun evaluateEqCurve(bandLevelsMb: IntArray, bassBoost: Int, sampleRate: Int = 48_000, pointCount: Int = 48): FloatArray? {
+        if (!isAvailable) return null
+        val five = if (bandLevelsMb.size == 5) bandLevelsMb else IntArray(5) { bandLevelsMb.getOrElse(it) { 0 } }
+        val out = FloatArray(pointCount)
+        nativeEvaluateEqCurve(five, bassBoost, sampleRate, out)
+        return out
+    }
+
+    fun computeSpectrum(bins: FloatArray): Boolean {
+        if (!isAvailable) return false
+        nativeComputeSpectrum(bins)
+        return true
+    }
+
+    /** Returns `[primary, secondary, tertiary, deepBg, midBg, isGrayscale]` ARGB ints or null. */
+    fun extractArtworkPalette(argbPixels: IntArray): IntArray? {
+        if (!isAvailable || argbPixels.isEmpty()) return null
+        val out = IntArray(6)
+        return if (nativeExtractPalette(argbPixels, out)) out else null
+    }
+}

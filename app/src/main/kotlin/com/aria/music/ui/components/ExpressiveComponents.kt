@@ -1,6 +1,8 @@
 package com.aria.music.ui.components
 
+import android.content.Context
 import android.os.Build
+import android.os.PowerManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -85,7 +87,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -160,31 +166,39 @@ fun NowPlayingBarsGlyph(
     color: Color = MaterialTheme.colorScheme.primary,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val motion = LocalExpressiveMotionEnabled.current
-    val transition = rememberInfiniteTransition(label = "eqBars")
-    val b1 by transition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 0.95f,
-        animationSpec = infiniteRepeatable(tween(420, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "b1",
-    )
-    val b2 by transition.animateFloat(
-        initialValue = 0.9f,
-        targetValue = 0.2f,
-        animationSpec = infiniteRepeatable(tween(520, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "b2",
-    )
-    val b3 by transition.animateFloat(
-        initialValue = 0.4f,
-        targetValue = 0.85f,
-        animationSpec = infiniteRepeatable(tween(370, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "b3",
-    )
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val powerSave = remember(context) {
+        (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
+    }
+    val animate = playing && motion && !powerSave && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    val bars = if (animate) {
+        val transition = rememberInfiniteTransition(label = "eqBars")
+        val b1 by transition.animateFloat(
+            initialValue = 0.25f,
+            targetValue = 0.95f,
+            animationSpec = infiniteRepeatable(tween(420, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "b1",
+        )
+        val b2 by transition.animateFloat(
+            initialValue = 0.9f,
+            targetValue = 0.2f,
+            animationSpec = infiniteRepeatable(tween(520, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "b2",
+        )
+        val b3 by transition.animateFloat(
+            initialValue = 0.4f,
+            targetValue = 0.85f,
+            animationSpec = infiniteRepeatable(tween(370, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "b3",
+        )
+        floatArrayOf(b1, b2, b3)
+    } else floatArrayOf(0.45f, 0.72f, 0.35f)
     Canvas(modifier = modifier.size(width = 16.dp, height = 14.dp)) {
         val barW = size.width / 4.5f
-        val heights = if (playing && motion) listOf(b1, b2, b3) else listOf(0.45f, 0.72f, 0.35f)
-        heights.forEachIndexed { idx, frac ->
-            val h = size.height * frac
+        for (idx in 0 until 3) {
+            val h = size.height * bars[idx]
             val x = idx * (barW + (size.width - barW * 3) / 2f)
             drawRoundRect(
                 color = color,
@@ -213,14 +227,20 @@ fun ExpressiveWavySeekBar(
     onSeekCommit: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val motionEnabled = LocalExpressiveMotionEnabled.current
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val powerSave = remember(context) {
+        (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
+    }
     var isDragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(progress) }
     val shown = (if (isDragging) dragFraction else progress).coerceIn(0f, 1f)
+    val animateWave = playing && !isDragging && motionEnabled && !powerSave && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
 
     val waveAmp by animateFloatAsState(
-        targetValue = if (playing && !isDragging && motionEnabled) 1f else 0f,
+        targetValue = if (animateWave) 1f else 0f,
         animationSpec = AriaMotion.effects(),
         label = "waveAmp",
     )
@@ -234,13 +254,17 @@ fun ExpressiveWavySeekBar(
         animationSpec = AriaMotion.spatialFast(),
         label = "thumbH",
     )
-    val phaseTransition = rememberInfiniteTransition(label = "wavePhase")
-    val phase by phaseTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(1500, easing = LinearEasing)),
-        label = "phase",
-    )
+    // Reusable Path eliminates per-frame GC allocations while the wave animates
+    val wavePath = remember { Path() }
+    val phase = if (animateWave) {
+        val phaseTransition = rememberInfiniteTransition(label = "wavePhase")
+        phaseTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(tween(1500, easing = LinearEasing)),
+            label = "phase",
+        ).value
+    } else 0f
 
     Canvas(
         modifier = modifier
@@ -303,20 +327,20 @@ fun ExpressiveWavySeekBar(
         val activeLimit = (activeEndX - gapPx).coerceAtLeast(0f)
         if (activeLimit > 2f) {
             if (waveAmp > 0.02f) {
-                val path = Path()
+                wavePath.reset()
                 val wavelength = 34.dp.toPx()
                 val maxAmp = 4.2.dp.toPx() * waveAmp
                 var x = 0f
                 val step = 3.dp.toPx()
                 while (x <= activeLimit) {
                     val y = cy + sin((x / wavelength) * 2f * PI.toFloat() - phase) * maxAmp
-                    if (x == 0f) path.moveTo(x, y) else path.lineTo(x, y)
+                    if (x == 0f) wavePath.moveTo(x, y) else wavePath.lineTo(x, y)
                     x += step
                 }
                 val endY = cy + sin((activeLimit / wavelength) * 2f * PI.toFloat() - phase) * maxAmp
-                path.lineTo(activeLimit, endY)
+                wavePath.lineTo(activeLimit, endY)
                 drawPath(
-                    path = path,
+                    path = wavePath,
                     color = activeColor,
                     style = Stroke(width = trackStroke, cap = StrokeCap.Round),
                 )
@@ -511,7 +535,7 @@ fun ExpressiveMiniPlayer(
         modifier = modifier
             .fillMaxWidth()
             .height(tokens.miniPlayerHeight)
-            .offset { IntOffset(animatedDragX.roundToInt(), 0) }
+            .graphicsLayer { translationX = animatedDragX }
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
                     onDragEnd = {

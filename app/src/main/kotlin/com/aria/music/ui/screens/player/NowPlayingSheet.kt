@@ -170,7 +170,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-private enum class PlayerPane { ARTWORK, LYRICS, QUEUE }
+private enum class PlayerPane { ARTWORK, VIDEO, LYRICS, QUEUE }
 
 /**
  * Minimal, serene, butter-smooth Material 3 Expressive Now Playing screen.
@@ -241,6 +241,12 @@ fun NowPlayingScreen(
     onClearLoop: () -> Unit,
     onOpenEqualizer: () -> Unit,
     onInspectQuality: () -> Unit,
+    onSelectPlayerStyle: (PlayerStyle) -> Unit = {},
+    onSelectBackdrop: (PlayerBackdropStyle) -> Unit = {},
+    onSelectSeekBarStyle: (com.aria.music.constants.SeekBarStyle) -> Unit = {},
+    onArtworkRadiusChange: (Int) -> Unit = {},
+    onToggleCanvasMotion: (Boolean) -> Unit = {},
+    onToggleBottomRoutePill: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -252,6 +258,9 @@ fun NowPlayingScreen(
     var showOffsetDialog by remember { mutableStateOf(false) }
     var showManualLyricsDialog by remember { mutableStateOf(false) }
     var showAod by remember { mutableStateOf(false) }
+    var showIpod by remember { mutableStateOf(false) }
+    var showBedside by remember { mutableStateOf(false) }
+    var showStudio by remember { mutableStateOf(false) }
     var selectingLyricsForShare by remember { mutableStateOf(false) }
     val selectedLyricLines = remember { mutableStateListOf<String>() }
     var showShareLyricCard by remember { mutableStateOf(false) }
@@ -384,6 +393,7 @@ fun NowPlayingScreen(
                                 playing = playing,
                                 isLiked = isLiked,
                                 playerStyle = settings.playerStyle,
+                                baseArtRadiusDp = settings.artworkRadiusDp,
                                 canvasMotionEnabled = settings.canvasMotionEnabled,
                                 showHeartBurst = settings.playerDoubleTapAction == PlayerGestureAction.LIKE,
                                 artworkColors = artworkColors,
@@ -457,6 +467,16 @@ fun NowPlayingScreen(
                                             },
                                         )
                                     }
+                                    PlayerPane.VIDEO -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        VideoModePane(
+                                            track = track,
+                                            playing = playing,
+                                            positionMsFlow = positionMsFlow,
+                                            lyrics = lyrics,
+                                            syncOffsetMs = settings.lyricsSyncOffsetMs,
+                                            accentColor = artworkColors.primary,
+                                        )
+                                    }
                                 }
                             }
                             if (activePane != PlayerPane.ARTWORK) {
@@ -479,6 +499,7 @@ fun NowPlayingScreen(
                                 durationMsFlow = durationMsFlow,
                                 playing = playing,
                                 accentColor = artworkColors.primary,
+                                seekBarStyle = settings.seekBarStyle,
                                 loopStartMs = loopStartMs,
                                 loopEndMs = loopEndMs,
                                 onClearLoop = onClearLoop,
@@ -526,12 +547,21 @@ fun NowPlayingScreen(
                                         playing = playing,
                                         isLiked = isLiked,
                                         playerStyle = settings.playerStyle,
+                                        baseArtRadiusDp = settings.artworkRadiusDp,
                                         canvasMotionEnabled = settings.canvasMotionEnabled,
                                         showHeartBurst = settings.playerDoubleTapAction == PlayerGestureAction.LIKE,
                                         artworkColors = artworkColors,
                                         onSwipeNext = onNext,
                                         onSwipePrev = onPrevious,
                                         onDoubleTapLike = handleDoubleTap,
+                                    )
+                                    PlayerPane.VIDEO -> VideoModePane(
+                                        track = track,
+                                        playing = playing,
+                                        positionMsFlow = positionMsFlow,
+                                        lyrics = lyrics,
+                                        syncOffsetMs = settings.lyricsSyncOffsetMs,
+                                        accentColor = artworkColors.primary,
                                     )
                                     PlayerPane.LYRICS -> LyricsStage(
                                         track = track,
@@ -596,6 +626,7 @@ fun NowPlayingScreen(
                             durationMsFlow = durationMsFlow,
                             playing = playing,
                             accentColor = artworkColors.primary,
+                            seekBarStyle = settings.seekBarStyle,
                             loopStartMs = loopStartMs,
                             loopEndMs = loopEndMs,
                             onClearLoop = onClearLoop,
@@ -655,46 +686,50 @@ fun NowPlayingScreen(
                     route.isWired -> Icons.Rounded.Headphones
                     else -> Icons.Rounded.Speaker
                 }
-                val chipSrc = remember { MutableInteractionSource() }
-                Surface(
-                    shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.08f),
-                    onClick = {
-                        when {
-                            sleepAfterTrack || sleepTimerRemainingMs != null -> showSleepSheet = true
-                            playbackSpeed != 1f -> showSpeedSheet = true
-                            else -> showSignalSheet = true
-                        }
-                    },
-                    interactionSource = chipSrc,
-                    modifier = Modifier.expressivePressScale(0.94f, chipSrc),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                if (settings.showBottomRoutePill) {
+                    val chipSrc = remember { MutableInteractionSource() }
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = 0.08f),
+                        onClick = {
+                            when {
+                                sleepAfterTrack || sleepTimerRemainingMs != null -> showSleepSheet = true
+                                playbackSpeed != 1f -> showSpeedSheet = true
+                                else -> showSignalSheet = true
+                            }
+                        },
+                        interactionSource = chipSrc,
+                        modifier = Modifier.expressivePressScale(0.94f, chipSrc),
                     ) {
-                        Icon(
-                            routeIcon,
-                            contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.72f),
-                            modifier = Modifier.size(15.dp),
-                        )
-                        Text(
-                            text = statusText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.78f),
-                            maxLines = 1,
-                        )
-                        if (RustCore.isAvailable && settings.eqEnabled) {
-                            Box(
-                                modifier = Modifier
-                                    .size(5.dp)
-                                    .clip(CircleShape)
-                                    .background(artworkColors.primary),
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                routeIcon,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.72f),
+                                modifier = Modifier.size(15.dp),
                             )
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.78f),
+                                maxLines = 1,
+                            )
+                            if (RustCore.isAvailable && settings.eqEnabled) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(5.dp)
+                                        .clip(CircleShape)
+                                        .background(artworkColors.primary),
+                                )
+                            }
                         }
                     }
+                } else {
+                    Spacer(Modifier.width(12.dp))
                 }
 
                 MinimalPaneToggleButton(
@@ -807,6 +842,40 @@ fun NowPlayingScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     group2.forEachIndexed { idx, (icon, label, action) ->
                         GroupedSheetRow(icon, label, group2Subtitles[idx], groupedItemShape(idx, group2.size), action)
+                    }
+                }
+
+                // Group 3: Sora Flagship Modes & Player Studio
+                val group3 = listOf(
+                    Triple(
+                        Icons.Rounded.Tune,
+                        "Player layout studio",
+                    ) { showMoreSheet = false; showStudio = true },
+                    Triple(
+                        Icons.Rounded.GraphicEq,
+                        if (activePane == PlayerPane.VIDEO) "Back to artwork" else "Music video mode",
+                    ) {
+                        showMoreSheet = false
+                        activePane = if (activePane == PlayerPane.VIDEO) PlayerPane.ARTWORK else PlayerPane.VIDEO
+                    },
+                    Triple(
+                        Icons.Rounded.Loop,
+                        "iPod Classic wheel",
+                    ) { showMoreSheet = false; showIpod = true },
+                    Triple(
+                        Icons.Rounded.Bedtime,
+                        "Bedside clock mode",
+                    ) { showMoreSheet = false; showBedside = true },
+                )
+                val group3Subtitles = listOf(
+                    "Seek bar, radius & backdrop",
+                    "Muted synced video + Rust DSP",
+                    "Click-wheel + Cover Flow",
+                    "Nightstand dimmer & sleep chips",
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    group3.forEachIndexed { idx, (icon, label, action) ->
+                        GroupedSheetRow(icon, label, group3Subtitles[idx], groupedItemShape(idx, group3.size), action)
                     }
                 }
 
@@ -1049,6 +1118,54 @@ fun NowPlayingScreen(
             onExit = { showAod = false },
         )
     }
+
+    if (showIpod) {
+        IpodPlayerOverlay(
+            track = track,
+            queue = queue,
+            currentIndex = currentIndex,
+            playing = playing,
+            positionMsFlow = positionMsFlow,
+            durationMsFlow = durationMsFlow,
+            accentColor = artworkColors.primary,
+            onTogglePlay = onTogglePlay,
+            onSeek = onSeek,
+            onPrevious = onPrevious,
+            onNext = onNext,
+            onSelectQueueIndex = onQueueSelect,
+            onExit = { showIpod = false },
+        )
+    }
+
+    if (showBedside) {
+        BedsideClockOverlay(
+            track = track,
+            playing = playing,
+            sleepTimerRemainingMs = sleepTimerRemainingMs,
+            sleepAfterTrack = sleepAfterTrack,
+            accentColor = artworkColors.primary,
+            onTogglePlay = onTogglePlay,
+            onPrevious = onPrevious,
+            onNext = onNext,
+            onSetSleepMinutes = onSetSleepMinutes,
+            onSleepAfterTrack = onSleepAfterTrack,
+            onCancelSleep = onCancelSleep,
+            onExit = { showBedside = false },
+        )
+    }
+
+    if (showStudio) {
+        PlayerStudioSheet(
+            settings = settings,
+            onSelectPlayerStyle = onSelectPlayerStyle,
+            onSelectBackdrop = onSelectBackdrop,
+            onSelectSeekBarStyle = onSelectSeekBarStyle,
+            onArtworkRadiusChange = onArtworkRadiusChange,
+            onToggleCanvasMotion = onToggleCanvasMotion,
+            onToggleBottomRoutePill = onToggleBottomRoutePill,
+            onDismiss = { showStudio = false },
+        )
+    }
 }
 
 @Composable
@@ -1135,6 +1252,7 @@ private fun PlayerSeekSection(
     durationMsFlow: StateFlow<Long>,
     playing: Boolean,
     accentColor: Color,
+    seekBarStyle: com.aria.music.constants.SeekBarStyle,
     loopStartMs: Long?,
     loopEndMs: Long?,
     onClearLoop: () -> Unit,
@@ -1154,6 +1272,7 @@ private fun PlayerSeekSection(
             playing = playing,
             activeColor = accentColor,
             inactiveColor = Color.White.copy(alpha = 0.20f),
+            seekBarStyle = seekBarStyle,
             onSeekPreview = { previewFraction = it },
             onSeekCommit = { frac -> onSeek((frac * safeDuration).toLong()) },
         )
@@ -1300,6 +1419,7 @@ private fun ArtworkStage(
     playing: Boolean,
     isLiked: Boolean,
     playerStyle: PlayerStyle,
+    baseArtRadiusDp: Int,
     canvasMotionEnabled: Boolean,
     showHeartBurst: Boolean,
     artworkColors: ArtworkColors,
@@ -1314,7 +1434,7 @@ private fun ArtworkStage(
         label = "artScale",
     )
     val artCorner by animateDpAsState(
-        targetValue = if (playing) 26.dp else 34.dp,
+        targetValue = if (playing) baseArtRadiusDp.dp else (baseArtRadiusDp + 8).coerceAtMost(44).dp,
         animationSpec = AriaMotion.spatialDefault(),
         label = "artCorner",
     )

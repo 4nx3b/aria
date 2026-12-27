@@ -109,6 +109,7 @@ import com.aria.music.models.MediaMetadata
 import com.aria.music.ui.theme.AriaMotion
 import com.aria.music.ui.theme.LocalAriaTokens
 import com.aria.music.ui.theme.LocalExpressiveMotionEnabled
+import com.aria.music.constants.SeekBarStyle
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.PI
 import kotlin.math.roundToInt
@@ -232,6 +233,7 @@ fun ExpressiveWavySeekBar(
     onSeekPreview: (Float?) -> Unit,
     onSeekCommit: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    seekBarStyle: SeekBarStyle = SeekBarStyle.WAVY,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -243,20 +245,25 @@ fun ExpressiveWavySeekBar(
     var isDragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(progress) }
     val shown = (if (isDragging) dragFraction else progress).coerceIn(0f, 1f)
-    val animateWave = playing && !isDragging && motionEnabled && !powerSave && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    val animateWave = seekBarStyle == SeekBarStyle.WAVY && playing && !isDragging && motionEnabled && !powerSave && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
 
     val waveAmp by animateFloatAsState(
         targetValue = if (animateWave) 1f else 0f,
         animationSpec = AriaMotion.effects(),
         label = "waveAmp",
     )
+    val baseTrackDp = when (seekBarStyle) {
+        SeekBarStyle.THICK -> 10.dp
+        SeekBarStyle.PILL -> 12.dp
+        else -> 4.dp
+    }
     val trackHeightDp by animateDpAsState(
-        targetValue = if (isDragging) 9.dp else 4.dp,
+        targetValue = if (isDragging) (baseTrackDp + 4.dp).coerceAtMost(16.dp) else baseTrackDp,
         animationSpec = AriaMotion.spatialFast(),
         label = "trackH",
     )
     val thumbHeightDp by animateDpAsState(
-        targetValue = if (isDragging) 34.dp else 24.dp,
+        targetValue = if (seekBarStyle == SeekBarStyle.PILL) 18.dp else if (isDragging) 34.dp else 24.dp,
         animationSpec = AriaMotion.spatialFast(),
         label = "thumbH",
     )

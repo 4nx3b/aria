@@ -831,6 +831,12 @@ private fun AriaRoot(
                     onClearLoop = { controller.clearLoop() },
                     onOpenEqualizer = { showEqSheet = true },
                     onInspectQuality = { auditTrack = track },
+                    onSelectPlayerStyle = { appVm.updatePref(com.aria.music.constants.PlayerStyleKey, it.name) },
+                    onSelectBackdrop = { appVm.updatePref(com.aria.music.constants.PlayerBackdropStyleKey, it.name) },
+                    onSelectSeekBarStyle = { appVm.updatePref(com.aria.music.constants.SeekBarStyleKey, it.name) },
+                    onArtworkRadiusChange = { appVm.updatePref(com.aria.music.constants.ArtworkRadiusDpKey, it) },
+                    onToggleCanvasMotion = { appVm.updatePref(com.aria.music.constants.CanvasMotionEnabledKey, it) },
+                    onToggleBottomRoutePill = { appVm.updatePref(com.aria.music.constants.ShowBottomRoutePillKey, it) },
                 )
             }
         }

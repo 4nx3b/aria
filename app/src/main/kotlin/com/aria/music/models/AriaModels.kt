@@ -9,6 +9,7 @@ import com.aria.music.constants.LyricsProviderId
 import com.aria.music.constants.PlayerBackdropStyle
 import com.aria.music.constants.PlayerGestureAction
 import com.aria.music.constants.PlayerStyle
+import com.aria.music.constants.SeekBarStyle
 import com.aria.music.constants.StreamBackend
 import com.aria.music.constants.ThemeMode
 import com.aria.music.sources.AudioSourceId
@@ -239,6 +240,10 @@ data class AriaSettings(
     val autoSaveCrashLogs: Boolean = true,
     val crashLogFolderUri: String = "",
     val crashLogFolderLabel: String = "",
+    // Sora Wave 1: Player Layout Studio
+    val seekBarStyle: SeekBarStyle = SeekBarStyle.WAVY,
+    val artworkRadiusDp: Int = 24,
+    val showBottomRoutePill: Boolean = true,
 ) {
     companion object {
         /** Smoothly resamples 5-band EQ levels to 10-band or vice-versa. */

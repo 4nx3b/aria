@@ -52,18 +52,10 @@ class AriaWideWidget : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             views.setOnClickPendingIntent(R.id.widget_wide_root, openIntent)
-            views.setOnClickPendingIntent(R.id.widget_wide_prev, svcIntent(context, MusicService.ACTION_WIDGET_PREV, 11))
-            views.setOnClickPendingIntent(R.id.widget_wide_play_pause, svcIntent(context, MusicService.ACTION_WIDGET_PLAY_PAUSE, 12))
-            views.setOnClickPendingIntent(R.id.widget_wide_next, svcIntent(context, MusicService.ACTION_WIDGET_NEXT, 13))
+            views.setOnClickPendingIntent(R.id.widget_wide_prev, widgetServiceIntent(context, MusicService.ACTION_WIDGET_PREV, 11))
+            views.setOnClickPendingIntent(R.id.widget_wide_play_pause, widgetServiceIntent(context, MusicService.ACTION_WIDGET_PLAY_PAUSE, 12))
+            views.setOnClickPendingIntent(R.id.widget_wide_next, widgetServiceIntent(context, MusicService.ACTION_WIDGET_NEXT, 13))
             return views
         }
-
-        private fun svcIntent(context: Context, action: String, reqCode: Int): PendingIntent =
-            PendingIntent.getService(
-                context,
-                reqCode,
-                Intent(context, MusicService::class.java).apply { this.action = action },
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
     }
 }

@@ -216,6 +216,32 @@ class AriaAppStateViewModel @Inject constructor(
                 )
             }
         }
+        viewModelScope.launch {
+            var lastHeader = ""
+            var lastLine = ""
+            var lastPlaying = false
+            kotlinx.coroutines.flow.combine(
+                playerController.currentTrack,
+                currentLyrics,
+                playerController.positionMs,
+                playerController.isPlaying,
+                settings,
+            ) { track, lyrics, posMs, playing, s ->
+                val eff = (posMs + s.lyricsSyncOffsetMs).coerceAtLeast(0L)
+                val line = lyrics?.lines?.lastOrNull { it.startMs <= eff }?.text?.takeIf { it.isNotBlank() }
+                    ?: track?.artistText
+                    ?: "Play a track to see synced lyrics here"
+                val header = track?.title ?: "Aria · Lyrics"
+                Triple(header, line, playing)
+            }.collect { (header, line, playing) ->
+                if (header != lastHeader || line != lastLine || playing != lastPlaying) {
+                    lastHeader = header
+                    lastLine = line
+                    lastPlaying = playing
+                    com.aria.music.widget.AriaLyricWidget.updateAll(context, header, line, playing)
+                }
+            }
+        }
         refreshCacheUsage()
     }
 

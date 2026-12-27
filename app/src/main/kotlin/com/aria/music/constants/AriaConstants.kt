@@ -55,6 +55,13 @@ enum class PlayerStyle(val label: String) {
     VERTICAL_CARD("Vertical"),
 }
 
+enum class SeekBarStyle(val label: String) {
+    WAVY("Wavy"),
+    FLAT("Flat"),
+    PILL("Pill"),
+    THICK("Thick"),
+}
+
 enum class PlayerGestureAction(val label: String) {
     LIKE("Toggle like"),
     LYRICS("Toggle lyrics"),
@@ -227,3 +234,8 @@ val SavedAccountsJsonKey = stringPreferencesKey("saved_accounts_json")
 val AutoSaveCrashLogsKey = booleanPreferencesKey("auto_save_crash_logs")
 val CrashLogFolderUriKey = stringPreferencesKey("crash_log_folder_uri")
 val CrashLogFolderLabelKey = stringPreferencesKey("crash_log_folder_label")
+
+// Sora Wave 1: Player Layout Studio
+val SeekBarStyleKey = stringPreferencesKey("seek_bar_style")
+val ArtworkRadiusDpKey = intPreferencesKey("artwork_radius_dp")
+val ShowBottomRoutePillKey = booleanPreferencesKey("show_bottom_route_pill")

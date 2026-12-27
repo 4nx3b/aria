@@ -526,6 +526,12 @@ class MusicService : MediaLibraryService() {
                 artist = meta?.artistText ?: "Tap to play",
                 isPlaying = player.isPlaying,
             )
+            com.aria.music.widget.AriaTurntableWidget.updateAll(
+                context = this@MusicService,
+                title = meta?.title ?: "Aria",
+                artist = meta?.artistText ?: "Tap to play",
+                isPlaying = player.isPlaying,
+            )
 
             // Autoplay radio when near end of queue (skip for local device tracks)
             if (currentSettings.autoPlayRadio && player.mediaItemCount > 0 &&
@@ -546,6 +552,12 @@ class MusicService : MediaLibraryService() {
                 isPlaying = isPlaying,
             )
             com.aria.music.widget.AriaWideWidget.updateAll(
+                context = this@MusicService,
+                title = curMeta?.title ?: "Aria",
+                artist = curMeta?.artistText ?: "Tap to play",
+                isPlaying = isPlaying,
+            )
+            com.aria.music.widget.AriaTurntableWidget.updateAll(
                 context = this@MusicService,
                 title = curMeta?.title ?: "Aria",
                 artist = curMeta?.artistText ?: "Tap to play",

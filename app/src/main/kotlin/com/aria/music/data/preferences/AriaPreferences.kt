@@ -93,6 +93,10 @@ import com.aria.music.constants.PlayerStyleKey
 import com.aria.music.constants.ReportPlaysToYouTubeKey
 import com.aria.music.constants.ReverbStrengthKey
 import com.aria.music.constants.SeedColorKey
+import com.aria.music.constants.SeekBarStyle
+import com.aria.music.constants.SeekBarStyleKey
+import com.aria.music.constants.ShowBottomRoutePillKey
+import com.aria.music.constants.ArtworkRadiusDpKey
 import com.aria.music.constants.SkipSilenceKey
 import com.aria.music.constants.SofterLightKey
 import com.aria.music.constants.SpectrumVisualizerKey
@@ -241,6 +245,9 @@ class AriaPreferencesRepository @Inject constructor(
             autoSaveCrashLogs = prefs[AutoSaveCrashLogsKey] ?: true,
             crashLogFolderUri = prefs[CrashLogFolderUriKey].orEmpty(),
             crashLogFolderLabel = prefs[CrashLogFolderLabelKey].orEmpty(),
+            seekBarStyle = prefs[SeekBarStyleKey].toEnum(SeekBarStyle.WAVY),
+            artworkRadiusDp = (prefs[ArtworkRadiusDpKey] ?: 24).coerceIn(8, 40),
+            showBottomRoutePill = prefs[ShowBottomRoutePillKey] ?: true,
         )
     }
 

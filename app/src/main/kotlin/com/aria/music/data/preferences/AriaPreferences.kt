@@ -1,0 +1,167 @@
+package com.aria.music.data.preferences
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.preferencesDataStore
+import com.aria.music.constants.AccountChannelHandleKey
+import com.aria.music.constants.AccountEmailKey
+import com.aria.music.constants.AccountNameKey
+import com.aria.music.constants.AccountPhotoUrlKey
+import com.aria.music.constants.AmoledDarkKey
+import com.aria.music.constants.ArtworkPlayerThemeKey
+import com.aria.music.constants.AudioNormalizationKey
+import com.aria.music.constants.AudioQuality
+import com.aria.music.constants.AudioQualityKey
+import com.aria.music.constants.AuthUserKey
+import com.aria.music.constants.AutoPlayRadioKey
+import com.aria.music.constants.BassBoostKey
+import com.aria.music.constants.CacheMaxMbKey
+import com.aria.music.constants.DataSaverKey
+import com.aria.music.constants.DataSyncIdKey
+import com.aria.music.constants.DisabledLyricsProvidersKey
+import com.aria.music.constants.DynamicColorKey
+import com.aria.music.constants.EqBandLevelsKey
+import com.aria.music.constants.EqEnabledKey
+import com.aria.music.constants.EqPresetKey
+import com.aria.music.constants.ExpressiveMotionKey
+import com.aria.music.constants.FloatingBlurKey
+import com.aria.music.constants.InnerTubeCookieKey
+import com.aria.music.constants.LyricsFontScaleKey
+import com.aria.music.constants.LyricsKeepScreenOnKey
+import com.aria.music.constants.LyricsProviderId
+import com.aria.music.constants.LyricsProviderOrderKey
+import com.aria.music.constants.LyricsWordSweepKey
+import com.aria.music.constants.PageIdKey
+import com.aria.music.constants.PersistentQueueKey
+import com.aria.music.constants.ReportPlaysToYouTubeKey
+import com.aria.music.constants.SeedColorKey
+import com.aria.music.constants.SkipSilenceKey
+import com.aria.music.constants.SofterLightKey
+import com.aria.music.constants.StreamBackend
+import com.aria.music.constants.StreamBackendKey
+import com.aria.music.constants.ThemeMode
+import com.aria.music.constants.ThemeModeKey
+import com.aria.music.constants.VirtualizerKey
+import com.aria.music.constants.VisitorDataKey
+import com.aria.music.extensions.toEnum
+import com.aria.music.models.AccountProfile
+import com.aria.music.models.AriaSettings
+import com.music.innertube.YouTube
+import com.music.innertube.utils.extractBrandPageId
+import com.music.innertube.utils.hasYouTubeAuthCookie
+import com.music.innertube.utils.normalizeDataSyncId
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import javax.inject.Inject
+import javax.inject.Singleton
+
+val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "aria_settings")
+
+@Singleton
+class AriaPreferencesRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
+) {
+    val settingsFlow: Flow<AriaSettings> = context.dataStore.data.map { prefs ->
+        val orderRaw = prefs[LyricsProviderOrderKey]
+        val order = if (orderRaw.isNullOrBlank()) {
+            LyricsProviderId.entries
+        } else {
+            val parsed = orderRaw.split(",").mapNotNull { name ->
+                runCatching { LyricsProviderId.valueOf(name) }.getOrNull()
+            }
+            (parsed + LyricsProviderId.entries).distinct()
+        }
+        val disabledRaw = prefs[DisabledLyricsProvidersKey].orEmpty()
+        val disabled = disabledRaw.split(",").mapNotNull { name ->
+            runCatching { LyricsProviderId.valueOf(name) }.getOrNull()
+        }.toSet()
+        val eqLevelsRaw = prefs[EqBandLevelsKey]
+        val eqLevels = if (eqLevelsRaw.isNullOrBlank()) {
+            listOf(0, 0, 0, 0, 0)
+        } else {
+            eqLevelsRaw.split(",").mapNotNull { it.toIntOrNull() }.ifEmpty { listOf(0, 0, 0, 0, 0) }
+        }
+        AriaSettings(
+            audioQuality = prefs[AudioQualityKey].toEnum(AudioQuality.AUTO),
+            streamBackend = prefs[StreamBackendKey].toEnum(StreamBackend.INNERTUBEX),
+            dataSaver = prefs[DataSaverKey] ?: false,
+            audioNormalization = prefs[AudioNormalizationKey] ?: true,
+            skipSilence = prefs[SkipSilenceKey] ?: false,
+            autoPlayRadio = prefs[AutoPlayRadioKey] ?: true,
+            persistentQueue = prefs[PersistentQueueKey] ?: true,
+            cacheMaxMb = prefs[CacheMaxMbKey] ?: 1024,
+            reportPlaysToYouTube = prefs[ReportPlaysToYouTubeKey] ?: true,
+            themeMode = prefs[ThemeModeKey].toEnum(ThemeMode.DARK),
+            dynamicColor = prefs[DynamicColorKey] ?: true,
+            seedColorArgb = prefs[SeedColorKey] ?: 0xFFFF5C8A.toInt(),
+            amoledDark = prefs[AmoledDarkKey] ?: false,
+            softerLight = prefs[SofterLightKey] ?: false,
+            floatingBlur = prefs[FloatingBlurKey] ?: true,
+            expressiveMotion = prefs[ExpressiveMotionKey] ?: true,
+            artworkPlayerTheme = prefs[ArtworkPlayerThemeKey] ?: true,
+            lyricsProviderOrder = order,
+            disabledLyricsProviders = disabled,
+            lyricsWordSweep = prefs[LyricsWordSweepKey] ?: true,
+            lyricsKeepScreenOn = prefs[LyricsKeepScreenOnKey] ?: true,
+            lyricsFontScale = prefs[LyricsFontScaleKey] ?: 1.0f,
+            eqEnabled = prefs[EqEnabledKey] ?: false,
+            eqPresetId = prefs[EqPresetKey] ?: "flat",
+            eqBandLevels = eqLevels,
+            bassBoostStrength = prefs[BassBoostKey] ?: 0,
+            virtualizerStrength = prefs[VirtualizerKey] ?: 0,
+        )
+    }
+
+    val accountFlow: Flow<AccountProfile> = context.dataStore.data.map { prefs ->
+        val cookie = prefs[InnerTubeCookieKey]
+        AccountProfile(
+            signedIn = hasYouTubeAuthCookie(cookie),
+            name = prefs[AccountNameKey].orEmpty(),
+            email = prefs[AccountEmailKey].orEmpty(),
+            channelHandle = prefs[AccountChannelHandleKey].orEmpty(),
+            photoUrl = prefs[AccountPhotoUrlKey].orEmpty(),
+        )
+    }
+
+    suspend fun restoreYouTubeSession() {
+        val prefs = context.dataStore.data.first()
+        val cookie = prefs[InnerTubeCookieKey]
+        val visitorData = prefs[VisitorDataKey]
+        val rawDataSyncId = prefs[DataSyncIdKey]
+        val authUser = prefs[AuthUserKey]
+        val explicitPageId = prefs[PageIdKey]
+        val pageId = extractBrandPageId(explicitPageId, rawDataSyncId)
+        YouTube.cookie = cookie?.takeIf { hasYouTubeAuthCookie(it) }
+        YouTube.visitorData = visitorData?.takeIf { it.isNotBlank() }
+        YouTube.dataSyncId = pageId ?: normalizeDataSyncId(rawDataSyncId)
+        YouTube.authUser = authUser?.takeIf { it.isNotBlank() }
+        YouTube.pageId = pageId
+        YouTube.useLoginForBrowse = YouTube.cookie != null
+    }
+
+    suspend fun signOutYouTube() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(InnerTubeCookieKey)
+            prefs.remove(DataSyncIdKey)
+            prefs.remove(AuthUserKey)
+            prefs.remove(PageIdKey)
+            prefs.remove(AccountNameKey)
+            prefs.remove(AccountEmailKey)
+            prefs.remove(AccountChannelHandleKey)
+            prefs.remove(AccountPhotoUrlKey)
+        }
+        YouTube.cookie = null
+        YouTube.dataSyncId = null
+        YouTube.authUser = null
+        YouTube.pageId = null
+        YouTube.useLoginForBrowse = false
+    }
+
+    suspend fun <T> set(key: Preferences.Key<T>, value: T) {
+        context.dataStore.edit { it[key] = value }
+    }
+}

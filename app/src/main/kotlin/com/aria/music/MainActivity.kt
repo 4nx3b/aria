@@ -1,0 +1,655 @@
+package com.aria.music
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.QueuePlayNext
+import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.media3.common.util.UnstableApi
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.aria.music.constants.BassBoostKey
+import com.aria.music.constants.EqBandLevelsKey
+import com.aria.music.constants.EqEnabledKey
+import com.aria.music.constants.EqPresetKey
+import com.aria.music.constants.VirtualizerKey
+import com.aria.music.data.db.AriaDao
+import com.aria.music.models.MediaMetadata
+import com.aria.music.ui.components.ArtImage
+import com.aria.music.ui.components.ExpressiveFloatingNavBar
+import com.aria.music.ui.components.ExpressiveMiniPlayer
+import com.aria.music.ui.components.FloatingBottomScrim
+import com.aria.music.ui.components.NavDestinationItem
+import com.aria.music.ui.screens.auth.YouTubeLoginScreen
+import com.aria.music.ui.screens.details.AlbumDetailScreen
+import com.aria.music.ui.screens.details.ArtistDetailScreen
+import com.aria.music.ui.screens.details.BrowseMoodScreen
+import com.aria.music.ui.screens.details.LocalPlaylistDetailScreen
+import com.aria.music.ui.screens.details.RemotePlaylistDetailScreen
+import com.aria.music.ui.screens.home.HomeScreen
+import com.aria.music.ui.screens.library.LibraryScreen
+import com.aria.music.ui.screens.player.AudioEffectsSheet
+import com.aria.music.ui.screens.player.NowPlayingScreen
+import com.aria.music.ui.screens.search.SearchScreen
+import com.aria.music.ui.screens.settings.SettingsScreen
+import com.aria.music.ui.screens.stats.StatsAndRewindScreen
+import com.aria.music.ui.theme.AriaMotion
+import com.aria.music.ui.theme.AriaTheme
+import com.aria.music.ui.viewmodel.AriaAppStateViewModel
+import com.aria.music.ui.viewmodel.DetailViewModel
+import com.aria.music.ui.viewmodel.HomeViewModel
+import com.aria.music.ui.viewmodel.SearchViewModel
+import com.aria.music.ui.viewmodel.StatsViewModel
+import dagger.hilt.android.AndroidEntryPoint
+import java.net.URLDecoder
+import java.net.URLEncoder
+import javax.inject.Inject
+
+@UnstableApi
+@AndroidEntryPoint
+class MainActivity : ComponentActivity() {
+    @Inject lateinit var dao: AriaDao
+
+    private val notificationPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+
+        val initialOpenPlayer = intent?.getBooleanExtra("open_player", false) == true
+
+        setContent {
+            val appVm: AriaAppStateViewModel = hiltViewModel()
+            val settings by appVm.settings.collectAsState()
+
+            AriaTheme(settings = settings) {
+                AriaRoot(
+                    appVm = appVm,
+                    dao = dao,
+                    initialOpenPlayer = initialOpenPlayer,
+                )
+            }
+        }
+    }
+}
+
+private val TopNavItems = listOf(
+    NavDestinationItem("home", "Home", Icons.Rounded.Home, Icons.Outlined.Home),
+    NavDestinationItem("search", "Search", Icons.Rounded.Search, Icons.Outlined.Search),
+    NavDestinationItem("library", "Library", Icons.Rounded.LibraryMusic, Icons.Outlined.LibraryMusic),
+)
+
+@UnstableApi
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AriaRoot(
+    appVm: AriaAppStateViewModel,
+    dao: AriaDao,
+    initialOpenPlayer: Boolean,
+) {
+    val navController = rememberNavController()
+    val backStack by navController.currentBackStackEntryAsState()
+    val currentRoute = backStack?.destination?.route ?: "home"
+    val showBottomChrome = currentRoute in setOf("home", "search", "library") ||
+        currentRoute.startsWith("album/") ||
+        currentRoute.startsWith("artist/") ||
+        currentRoute.startsWith("playlist/") ||
+        currentRoute.startsWith("local_playlist/") ||
+        currentRoute.startsWith("browse/")
+
+    val settings by appVm.settings.collectAsState()
+    val account by appVm.account.collectAsState()
+    val likedSongs by appVm.likedSongs.collectAsState()
+    val likedIds by appVm.likedSongIds.collectAsState()
+    val playlists by appVm.playlists.collectAsState()
+    val remotePlaylists by appVm.remotePlaylists.collectAsState()
+    val savedAlbums by appVm.savedAlbums.collectAsState()
+    val followedArtists by appVm.followedArtists.collectAsState()
+    val recentlyPlayed by appVm.recentlyPlayed.collectAsState()
+    val history by appVm.history.collectAsState()
+    val pinnedItems by appVm.pinnedItems.collectAsState()
+    val currentLyrics by appVm.currentLyrics.collectAsState()
+    val lyricsLoading by appVm.lyricsLoading.collectAsState()
+    val cacheUsageBytes by appVm.cacheUsageBytes.collectAsState()
+    val playbackLogs by appVm.playbackLogs.collectAsState()
+
+    val controller = appVm.playerController
+    val currentTrack by controller.currentTrack.collectAsState()
+    val queue by controller.queue.collectAsState()
+    val currentIndex by controller.currentIndex.collectAsState()
+    val isPlaying by controller.isPlaying.collectAsState()
+    val isBuffering by controller.isBuffering.collectAsState()
+    val positionMs by controller.positionMs.collectAsState()
+    val durationMs by controller.durationMs.collectAsState()
+    val shuffle by controller.shuffleEnabled.collectAsState()
+    val repeat by controller.repeatMode.collectAsState()
+    val speed by controller.playbackSpeed.collectAsState()
+    val pitch by controller.playbackPitch.collectAsState()
+    val streamStats by controller.currentStreamStats.collectAsState()
+    val sleepMs by controller.sleepTimerRemainingMs.collectAsState()
+    val sleepEndOfTrack by controller.sleepAfterCurrentTrack.collectAsState()
+    val cachedIds by controller.cachedTrackIds.collectAsState()
+    val playbackError by controller.lastError.collectAsState()
+
+    var playerExpanded by remember { mutableStateOf(initialOpenPlayer) }
+    var showEqSheet by remember { mutableStateOf(false) }
+    var actionTrack by remember { mutableStateOf<MediaMetadata?>(null) }
+    var playlistPickerTrack by remember { mutableStateOf<MediaMetadata?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(playbackError) {
+        val msg = playbackError ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
+        controller.clearError()
+    }
+
+    BackHandler(enabled = playerExpanded) { playerExpanded = false }
+
+    val floatingPadding = PaddingValues(
+        bottom = when {
+            !showBottomChrome -> 16.dp
+            currentTrack != null -> 158.dp
+            else -> 88.dp
+        },
+    )
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbarHostState, modifier = Modifier.padding(bottom = floatingPadding.calculateBottomPadding())) },
+        ) { _ ->
+            NavHost(
+                navController = navController,
+                startDestination = "home",
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                composable("home") {
+                    val homeVm: HomeViewModel = hiltViewModel()
+                    HomeScreen(
+                        homeViewModel = homeVm,
+                        account = account,
+                        pinnedItems = pinnedItems,
+                        recentlyPlayed = recentlyPlayed.map { it.toMediaMetadata() },
+                        bottomPadding = floatingPadding,
+                        onPlayTrack = { controller.playSingle(it) },
+                        onOpenAlbum = { navController.navigate("album/${enc(it)}") },
+                        onOpenArtist = { navController.navigate("artist/${enc(it)}") },
+                        onOpenPlaylist = { navController.navigate("playlist/${enc(it)}") },
+                        onOpenStats = { navController.navigate("stats") },
+                        onOpenSettings = { navController.navigate("settings") },
+                        onOpenSignIn = { navController.navigate("login") },
+                        onTrackMore = { actionTrack = it },
+                    )
+                }
+
+                composable("search") {
+                    val searchVm: SearchViewModel = hiltViewModel()
+                    SearchScreen(
+                        searchViewModel = searchVm,
+                        currentTrackId = currentTrack?.id,
+                        isPlaying = isPlaying,
+                        cachedIds = cachedIds,
+                        bottomPadding = floatingPadding,
+                        onPlayTrack = { controller.playSingle(it) },
+                        onOpenAlbum = { navController.navigate("album/${enc(it)}") },
+                        onOpenArtist = { navController.navigate("artist/${enc(it)}") },
+                        onOpenPlaylist = { navController.navigate("playlist/${enc(it)}") },
+                        onOpenBrowse = { bid, p -> navController.navigate("browse/${enc(bid)}?params=${enc(p.orEmpty())}") },
+                        onTrackMore = { actionTrack = it },
+                    )
+                }
+
+                composable("library") {
+                    LibraryScreen(
+                        account = account,
+                        likedSongs = likedSongs,
+                        playlists = playlists,
+                        remotePlaylists = remotePlaylists,
+                        savedAlbums = savedAlbums,
+                        followedArtists = followedArtists,
+                        history = history,
+                        currentTrackId = currentTrack?.id,
+                        isPlaying = isPlaying,
+                        cachedIds = cachedIds,
+                        bottomPadding = floatingPadding,
+                        onPlayTracks = { tracks, idx, shuf -> controller.playTracks(tracks, idx, shuf) },
+                        onOpenLocalPlaylist = { navController.navigate("local_playlist/${enc(it)}") },
+                        onOpenRemotePlaylist = { navController.navigate("playlist/${enc(it)}") },
+                        onOpenAlbum = { navController.navigate("album/${enc(it)}") },
+                        onOpenArtist = { navController.navigate("artist/${enc(it)}") },
+                        onCreatePlaylist = { n, d -> appVm.createPlaylist(n, d) },
+                        onTrackMore = { actionTrack = it },
+                    )
+                }
+
+                composable("album/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+                    val id = dec(entry.arguments?.getString("id").orEmpty())
+                    val detailVm: DetailViewModel = hiltViewModel()
+                    AlbumDetailScreen(
+                        browseId = id,
+                        viewModel = detailVm,
+                        isSaved = savedAlbums.any { it.id == id },
+                        isPinned = pinnedItems.any { it.id == id },
+                        currentTrackId = currentTrack?.id,
+                        isPlaying = isPlaying,
+                        cachedIds = cachedIds,
+                        bottomPadding = floatingPadding,
+                        onBack = { navController.popBackStack() },
+                        onPlayTracks = { tracks, idx, shuf -> controller.playTracks(tracks, idx, shuf) },
+                        onToggleSave = { title, artist, artistId, year, thumb -> appVm.toggleSaveAlbum(id, title, artist, artistId, year, thumb) },
+                        onTogglePin = { title, sub, thumb -> appVm.togglePin(id, "album", title, sub, thumb) },
+                        onOpenArtist = { navController.navigate("artist/${enc(it)}") },
+                        onTrackMore = { actionTrack = it },
+                    )
+                }
+
+                composable("artist/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+                    val id = dec(entry.arguments?.getString("id").orEmpty())
+                    val detailVm: DetailViewModel = hiltViewModel()
+                    ArtistDetailScreen(
+                        browseId = id,
+                        viewModel = detailVm,
+                        isFollowed = followedArtists.any { it.id == id },
+                        isPinned = pinnedItems.any { it.id == id },
+                        currentTrackId = currentTrack?.id,
+                        isPlaying = isPlaying,
+                        cachedIds = cachedIds,
+                        bottomPadding = floatingPadding,
+                        onBack = { navController.popBackStack() },
+                        onPlayTracks = { tracks, idx, shuf -> controller.playTracks(tracks, idx, shuf) },
+                        onToggleFollow = { name, thumb -> appVm.toggleFollowArtist(id, name, thumb) },
+                        onTogglePin = { name, thumb -> appVm.togglePin(id, "artist", name, "Artist", thumb) },
+                        onOpenAlbum = { navController.navigate("album/${enc(it)}") },
+                        onOpenArtist = { navController.navigate("artist/${enc(it)}") },
+                        onOpenPlaylist = { navController.navigate("playlist/${enc(it)}") },
+                        onTrackMore = { actionTrack = it },
+                    )
+                }
+
+                composable("playlist/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+                    val id = dec(entry.arguments?.getString("id").orEmpty())
+                    val detailVm: DetailViewModel = hiltViewModel()
+                    RemotePlaylistDetailScreen(
+                        playlistId = id,
+                        viewModel = detailVm,
+                        isPinned = pinnedItems.any { it.id == id },
+                        currentTrackId = currentTrack?.id,
+                        isPlaying = isPlaying,
+                        cachedIds = cachedIds,
+                        bottomPadding = floatingPadding,
+                        onBack = { navController.popBackStack() },
+                        onPlayTracks = { tracks, idx, shuf -> controller.playTracks(tracks, idx, shuf) },
+                        onTogglePin = { title, sub, thumb -> appVm.togglePin(id, "playlist", title, sub, thumb) },
+                        onTrackMore = { actionTrack = it },
+                    )
+                }
+
+                composable("local_playlist/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+                    val id = dec(entry.arguments?.getString("id").orEmpty())
+                    val pl by dao.observePlaylist(id).collectAsState(initial = null)
+                    val songs by dao.observePlaylistSongs(id).collectAsState(initial = emptyList())
+                    LocalPlaylistDetailScreen(
+                        playlist = pl,
+                        songs = songs,
+                        currentTrackId = currentTrack?.id,
+                        isPlaying = isPlaying,
+                        cachedIds = cachedIds,
+                        bottomPadding = floatingPadding,
+                        onBack = { navController.popBackStack() },
+                        onPlayTracks = { tracks, idx, shuf -> controller.playTracks(tracks, idx, shuf) },
+                        onDeletePlaylist = { appVm.deletePlaylist(id) },
+                        onTrackMore = { actionTrack = it },
+                    )
+                }
+
+                composable(
+                    "browse/{id}?params={params}",
+                    arguments = listOf(
+                        navArgument("id") { type = NavType.StringType },
+                        navArgument("params") { type = NavType.StringType; defaultValue = "" },
+                    ),
+                ) { entry ->
+                    val bid = dec(entry.arguments?.getString("id").orEmpty())
+                    val params = dec(entry.arguments?.getString("params").orEmpty()).takeIf { it.isNotBlank() }
+                    val detailVm: DetailViewModel = hiltViewModel()
+                    BrowseMoodScreen(
+                        browseId = bid,
+                        params = params,
+                        viewModel = detailVm,
+                        bottomPadding = floatingPadding,
+                        onBack = { navController.popBackStack() },
+                        onPlayTrack = { controller.playSingle(it) },
+                        onOpenAlbum = { navController.navigate("album/${enc(it)}") },
+                        onOpenArtist = { navController.navigate("artist/${enc(it)}") },
+                        onOpenPlaylist = { navController.navigate("playlist/${enc(it)}") },
+                    )
+                }
+
+                composable("stats") {
+                    val statsVm: StatsViewModel = hiltViewModel()
+                    StatsAndRewindScreen(
+                        statsViewModel = statsVm,
+                        bottomPadding = PaddingValues(bottom = 24.dp),
+                        onBack = { navController.popBackStack() },
+                        onOpenArtist = { navController.navigate("artist/${enc(it)}") },
+                    )
+                }
+
+                composable("settings") {
+                    SettingsScreen(
+                        settings = settings,
+                        account = account,
+                        cacheUsageBytes = cacheUsageBytes,
+                        playbackLogs = playbackLogs,
+                        bottomPadding = PaddingValues(bottom = 24.dp),
+                        onBack = { navController.popBackStack() },
+                        onOpenSignIn = { navController.navigate("login") },
+                        onSignOut = { appVm.signOutYouTube() },
+                        onRotateGuestSession = { appVm.rotateGuestSession() },
+                        onUpdatePref = { k, v -> appVm.updatePref(k, v) },
+                        onMoveLyricsProvider = { p, d -> appVm.moveLyricsProvider(p, d) },
+                        onToggleLyricsProvider = { p -> appVm.toggleLyricsProvider(p) },
+                        onClearMediaCache = { appVm.clearMediaCache() },
+                        onClearImageCache = { appVm.clearImageCache() },
+                        onClearHistory = { appVm.clearHistory() },
+                        onClearLogs = { appVm.clearPlaybackLogs() },
+                    )
+                }
+
+                composable("login") {
+                    YouTubeLoginScreen(
+                        onSignedIn = {
+                            appVm.loadRemotePlaylists()
+                            navController.popBackStack()
+                        },
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+            }
+        }
+
+        // Floating Mini Player + Pill Navigation Bar (Mornye-inspired stack!)
+        if (showBottomChrome) {
+            FloatingBottomScrim(modifier = Modifier.align(Alignment.BottomCenter)) {
+                val track = currentTrack
+                if (track != null) {
+                    val progress = (positionMs.toFloat() / durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+                    ExpressiveMiniPlayer(
+                        track = track,
+                        playing = isPlaying,
+                        buffering = isBuffering,
+                        progress = progress,
+                        blurEnabled = settings.floatingBlur,
+                        onOpenPlayer = { playerExpanded = true },
+                        onTogglePlay = { controller.togglePlayPause() },
+                        onNext = { controller.skipNext() },
+                        onPrevious = { controller.skipPrevious() },
+                    )
+                }
+                ExpressiveFloatingNavBar(
+                    items = TopNavItems,
+                    selectedRoute = when {
+                        currentRoute.startsWith("search") -> "search"
+                        currentRoute.startsWith("library") -> "library"
+                        else -> "home"
+                    },
+                    blurEnabled = settings.floatingBlur,
+                    onSelect = { route ->
+                        navController.navigate(route) {
+                            popUpTo("home") { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                )
+            }
+        }
+
+        // Full-screen Spring-Animated Now Playing Sheet
+        AnimatedVisibility(
+            visible = playerExpanded && currentTrack != null,
+            enter = slideInVertically(animationSpec = AriaMotion.spatialSlow()) { it } + fadeIn(),
+            exit = slideOutVertically(animationSpec = AriaMotion.spatialDefault()) { it } + fadeOut(),
+        ) {
+            currentTrack?.let { track ->
+                NowPlayingScreen(
+                    track = track,
+                    queue = queue,
+                    currentIndex = currentIndex,
+                    playing = isPlaying,
+                    buffering = isBuffering,
+                    positionMs = positionMs,
+                    durationMs = durationMs,
+                    shuffleEnabled = shuffle,
+                    repeatMode = repeat,
+                    playbackSpeed = speed,
+                    playbackPitch = pitch,
+                    isLiked = track.id in likedIds,
+                    streamStats = streamStats,
+                    sleepTimerRemainingMs = sleepMs,
+                    sleepAfterTrack = sleepEndOfTrack,
+                    lyrics = currentLyrics,
+                    lyricsLoading = lyricsLoading,
+                    settings = settings,
+                    onDismiss = { playerExpanded = false },
+                    onTogglePlay = { controller.togglePlayPause() },
+                    onSeek = { controller.seekTo(it) },
+                    onPrevious = { controller.skipPrevious() },
+                    onNext = { controller.skipNext() },
+                    onToggleShuffle = { controller.toggleShuffle() },
+                    onCycleRepeat = { controller.cycleRepeatMode() },
+                    onToggleLike = { appVm.toggleLike(track) },
+                    onStartRadio = { appVm.startRadioFrom(track) },
+                    onAddToPlaylist = { playlistPickerTrack = track },
+                    onOpenArtist = {
+                        playerExpanded = false
+                        navController.navigate("artist/${enc(it)}")
+                    },
+                    onOpenAlbum = {
+                        playerExpanded = false
+                        navController.navigate("album/${enc(it)}")
+                    },
+                    onRefreshLyrics = { appVm.fetchLyrics(track, force = true) },
+                    onQueueSelect = { controller.skipToQueueIndex(it) },
+                    onQueueMove = { f, t -> controller.moveQueueItem(f, t) },
+                    onQueueRemove = { controller.removeQueueItem(it) },
+                    onQueueClear = { controller.clearQueue() },
+                    onSetSleepMinutes = { controller.setSleepTimerMinutes(it) },
+                    onSleepAfterTrack = { controller.sleepAfterTrack() },
+                    onCancelSleep = { controller.cancelSleepTimer() },
+                    onSetSpeedPitch = { s, p -> controller.setPlaybackParameters(s, p) },
+                    onOpenEqualizer = { showEqSheet = true },
+                )
+            }
+        }
+    }
+
+    // Equalizer Sheet
+    if (showEqSheet) {
+        AudioEffectsSheet(
+            settings = settings,
+            onToggleEnabled = { appVm.updatePref(EqEnabledKey, it) },
+            onSelectPreset = { preset ->
+                appVm.updatePref(EqPresetKey, preset.id)
+                appVm.updatePref(EqBandLevelsKey, preset.levelsMillibels.joinToString(","))
+            },
+            onBandLevelChange = { idx, mb ->
+                val levels = settings.eqBandLevels.toMutableList()
+                while (levels.size < 5) levels.add(0)
+                levels[idx] = mb
+                appVm.updatePref(EqPresetKey, "custom")
+                appVm.updatePref(EqBandLevelsKey, levels.joinToString(","))
+            },
+            onBassBoostChange = { appVm.updatePref(BassBoostKey, it) },
+            onVirtualizerChange = { appVm.updatePref(VirtualizerKey, it) },
+            onDismiss = { showEqSheet = false },
+        )
+    }
+
+    // Reusable Song Action Sheet
+    actionTrack?.let { track ->
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        ModalBottomSheet(onDismissRequest = { actionTrack = null }) {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 14.dp)) {
+                    ArtImage(track.thumbnailUrl, track.title, shape = RoundedCornerShape(12.dp), modifier = Modifier.size(48.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(track.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(track.artistText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    }
+                }
+                val liked = track.id in likedIds
+                ActionSheetRow(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (liked) "Remove from Liked" else "Like song") {
+                    appVm.toggleLike(track); actionTrack = null
+                }
+                ActionSheetRow(Icons.Rounded.QueuePlayNext, "Play next") {
+                    controller.playNext(track); actionTrack = null
+                }
+                ActionSheetRow(Icons.Rounded.QueueMusic, "Add to queue") {
+                    controller.addToQueue(track); actionTrack = null
+                }
+                ActionSheetRow(Icons.Rounded.Radio, "Start radio mix") {
+                    appVm.startRadioFrom(track); actionTrack = null
+                }
+                ActionSheetRow(Icons.Rounded.PlaylistAdd, "Add to playlist") {
+                    playlistPickerTrack = track; actionTrack = null
+                }
+                ActionSheetRow(Icons.Rounded.Share, "Share link") {
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, "${track.title} — ${track.artistText}\nhttps://music.youtube.com/watch?v=${track.id}")
+                    }
+                    ctx.startActivity(Intent.createChooser(intent, "Share song"))
+                    actionTrack = null
+                }
+            }
+        }
+    }
+
+    // Add to Playlist Picker Sheet
+    playlistPickerTrack?.let { track ->
+        ModalBottomSheet(onDismissRequest = { playlistPickerTrack = null }) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Add to playlist", style = MaterialTheme.typography.titleLarge)
+                if (playlists.isEmpty()) {
+                    Text("Create a local playlist in Library first.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 12.dp))
+                } else {
+                    playlists.forEach { pw ->
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            onClick = {
+                                appVm.addTrackToPlaylist(pw.playlist.id, track)
+                                playlistPickerTrack = null
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(modifier = Modifier.padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(pw.playlist.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                Text("${pw.songCount} tracks", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionSheetRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 13.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(16.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
+private fun dec(s: String): String = URLDecoder.decode(s, "UTF-8")

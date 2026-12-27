@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Aria</string>
+    <string name="yt_login_title">Sign in to YouTube Music</string>
+    <string name="yt_login_failed">Could not save your YouTube Music session. Please try again.</string>
+    <string name="notification_channel_playback">Playback</string>
+    <string name="notification_channel_playback_desc">Active music playback controls</string>
+</resources>

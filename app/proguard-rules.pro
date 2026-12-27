@@ -1,0 +1,9 @@
+-keep class com.music.innertube.** { *; }
+-keep class com.metrolist.innertubex.** { *; }
+-keep class org.schabi.newpipe.** { *; }
+-keep class com.aria.music.youtube.** { *; }
+-keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod
+-dontwarn org.mozilla.javascript.**
+-dontwarn javax.naming.**
+-dontwarn org.slf4j.**
+-dontwarn com.google.errorprone.annotations.**

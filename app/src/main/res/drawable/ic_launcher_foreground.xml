@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Expressive Aria waveform emblem: balanced pill bars inside a subtle crescent arc -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,47 C36.2,47 38,48.8 38,51 L38,57 C38,59.2 36.2,61 34,61 C31.8,61 30,59.2 30,57 L30,51 C30,48.8 31.8,47 34,47 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M44,36 C46.2,36 48,37.8 48,40 L48,68 C48,70.2 46.2,72 44,72 C41.8,72 40,70.2 40,68 L40,40 C40,37.8 41.8,36 44,36 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,28 C56.2,28 58,29.8 58,32 L58,76 C58,78.2 56.2,80 54,80 C51.8,80 50,78.2 50,76 L50,32 C50,29.8 51.8,28 54,28 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M64,39 C66.2,39 68,40.8 68,43 L68,65 C68,67.2 66.2,69 64,69 C61.8,69 60,67.2 60,65 L60,43 C60,40.8 61.8,39 64,39 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M74,48 C76.2,48 78,49.8 78,52 L78,56 C78,58.2 76.2,60 74,60 C71.8,60 70,58.2 70,56 L70,52 C70,49.8 71.8,48 74,48 Z" />
+</vector>

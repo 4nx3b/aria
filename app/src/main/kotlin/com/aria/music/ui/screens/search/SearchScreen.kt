@@ -1,0 +1,443 @@
+package com.aria.music.ui.screens.search
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.NorthWest
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.aria.music.extensions.highResThumbnail
+import com.aria.music.extensions.toAriaMetadata
+import com.aria.music.models.MediaMetadata
+import com.aria.music.ui.components.ArtImage
+import com.aria.music.ui.components.ExpressiveSectionHeader
+import com.aria.music.ui.components.TrackRow
+import com.aria.music.ui.viewmodel.AriaSearchFilter
+import com.aria.music.ui.viewmodel.SearchViewModel
+import com.music.innertube.models.AlbumItem
+import com.music.innertube.models.ArtistItem
+import com.music.innertube.models.PlaylistItem
+import com.music.innertube.models.SongItem
+import com.music.innertube.models.YTItem
+
+private val MoodGradients = listOf(
+    listOf(Color(0xFFFF5C8A), Color(0xFFB33971)),
+    listOf(Color(0xFF7C4DFF), Color(0xFF3F51B5)),
+    listOf(Color(0xFF00BFA5), Color(0xFF00695C)),
+    listOf(Color(0xFFFF9100), Color(0xFFE65100)),
+    listOf(Color(0xFF2979FF), Color(0xFF1A237E)),
+    listOf(Color(0xFFEC407A), Color(0xFF880E4F)),
+    listOf(Color(0xFF26A69A), Color(0xFF004D40)),
+    listOf(Color(0xFFAB47BC), Color(0xFF4A148C)),
+)
+
+@Composable
+fun SearchScreen(
+    searchViewModel: SearchViewModel,
+    currentTrackId: String?,
+    isPlaying: Boolean,
+    cachedIds: Set<String>,
+    bottomPadding: PaddingValues,
+    onPlayTrack: (MediaMetadata) -> Unit,
+    onOpenAlbum: (String) -> Unit,
+    onOpenArtist: (String) -> Unit,
+    onOpenPlaylist: (String) -> Unit,
+    onOpenBrowse: (String, String?) -> Unit,
+    onTrackMore: (MediaMetadata) -> Unit,
+) {
+    val state by searchViewModel.state.collectAsState()
+    val history by searchViewModel.history.collectAsState()
+    val focusManager = LocalFocusManager.current
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.statusBars),
+    ) {
+        Text(
+            text = "Search",
+            style = MaterialTheme.typography.displayMedium,
+            modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 10.dp),
+        )
+
+        // Expressive Pill Search Bar
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 4.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .height(54.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            ) {
+                Icon(
+                    Icons.Rounded.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(12.dp))
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (state.query.isEmpty()) {
+                        Text(
+                            "Songs, artists, albums, lyrics...",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    BasicTextField(
+                        value = state.query,
+                        onValueChange = searchViewModel::onQueryChange,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                focusManager.clearFocus()
+                                searchViewModel.submitSearch()
+                            },
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (state.query.isNotEmpty()) {
+                    IconButton(onClick = { searchViewModel.onQueryChange("") }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Clear")
+                    }
+                }
+            }
+        }
+
+        // Filter Chips when searching
+        if (state.submitted || state.query.isNotBlank()) {
+            Spacer(Modifier.height(10.dp))
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(AriaSearchFilter.entries) { filter ->
+                    val selected = state.activeFilter == filter
+                    Surface(
+                        shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        onClick = { searchViewModel.setFilter(filter) },
+                    ) {
+                        Text(
+                            text = filter.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 24.dp),
+        ) {
+            when {
+                state.loading -> {
+                    item {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().height(220.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ContainedLoadingIndicator()
+                        }
+                    }
+                }
+                state.submitted && state.summary != null -> {
+                    state.summary!!.summaries.forEach { summary ->
+                        item(key = "sum_hdr_${summary.title}") {
+                            ExpressiveSectionHeader(title = summary.title)
+                        }
+                        items(summary.items, key = { "sum_${summary.title}_${it.id}" }) { item ->
+                            SearchResultItemRow(
+                                item = item,
+                                currentTrackId = currentTrackId,
+                                isPlaying = isPlaying,
+                                cachedIds = cachedIds,
+                                onPlayTrack = onPlayTrack,
+                                onOpenAlbum = onOpenAlbum,
+                                onOpenArtist = onOpenArtist,
+                                onOpenPlaylist = onOpenPlaylist,
+                                onTrackMore = onTrackMore,
+                            )
+                        }
+                    }
+                }
+                state.submitted && state.items.isNotEmpty() -> {
+                    items(state.items, key = { "res_${it.id}" }) { item ->
+                        SearchResultItemRow(
+                            item = item,
+                            currentTrackId = currentTrackId,
+                            isPlaying = isPlaying,
+                            cachedIds = cachedIds,
+                            onPlayTrack = onPlayTrack,
+                            onOpenAlbum = onOpenAlbum,
+                            onOpenArtist = onOpenArtist,
+                            onOpenPlaylist = onOpenPlaylist,
+                            onTrackMore = onTrackMore,
+                        )
+                    }
+                }
+                state.submitted && state.error != null -> {
+                    item {
+                        Text(
+                            state.error.orEmpty(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(20.dp),
+                        )
+                    }
+                }
+                state.query.isNotBlank() && state.suggestions != null -> {
+                    items(state.suggestions!!.queries) { suggestion ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    focusManager.clearFocus()
+                                    searchViewModel.submitSearch(suggestion)
+                                }
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.width(16.dp))
+                            Text(suggestion, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                            IconButton(onClick = { searchViewModel.onQueryChange(suggestion) }, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Rounded.NorthWest, contentDescription = "Fill query", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                    items(state.suggestions!!.recommendedItems, key = { "sug_${it.id}" }) { item ->
+                        SearchResultItemRow(
+                            item = item,
+                            currentTrackId = currentTrackId,
+                            isPlaying = isPlaying,
+                            cachedIds = cachedIds,
+                            onPlayTrack = onPlayTrack,
+                            onOpenAlbum = onOpenAlbum,
+                            onOpenArtist = onOpenArtist,
+                            onOpenPlaylist = onOpenPlaylist,
+                            onTrackMore = onTrackMore,
+                        )
+                    }
+                }
+                else -> {
+                    if (history.isNotEmpty()) {
+                        item {
+                            ExpressiveSectionHeader(
+                                title = "Recent searches",
+                                actionLabel = "Clear",
+                                onAction = searchViewModel::clearHistory,
+                            )
+                        }
+                        items(history, key = { it.query }) { entry ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        focusManager.clearFocus()
+                                        searchViewModel.submitSearch(entry.query)
+                                    }
+                                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Rounded.History, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(Modifier.width(14.dp))
+                                Text(entry.query, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                                IconButton(
+                                    onClick = { searchViewModel.deleteHistoryItem(entry.query) },
+                                    modifier = Modifier.size(32.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Remove", modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                    if (state.moodsAndGenres.isNotEmpty()) {
+                        item {
+                            Spacer(Modifier.height(6.dp))
+                            ExpressiveSectionHeader(title = "Explore moods & genres")
+                        }
+                        val allItems = state.moodsAndGenres.flatMap { it.items }
+                        items(allItems.chunked(2)) { pair ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                pair.forEachIndexed { idx, mood ->
+                                    val grad = MoodGradients[(mood.title.hashCode().let { if (it < 0) -it else it } + idx) % MoodGradients.size]
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(74.dp)
+                                            .clip(RoundedCornerShape(20.dp))
+                                            .background(Brush.linearGradient(grad))
+                                            .clickable {
+                                                onOpenBrowse(mood.endpoint.browseId, mood.endpoint.params)
+                                            }
+                                            .padding(14.dp),
+                                        contentAlignment = Alignment.BottomStart,
+                                    ) {
+                                        Text(
+                                            text = mood.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchResultItemRow(
+    item: YTItem,
+    currentTrackId: String?,
+    isPlaying: Boolean,
+    cachedIds: Set<String>,
+    onPlayTrack: (MediaMetadata) -> Unit,
+    onOpenAlbum: (String) -> Unit,
+    onOpenArtist: (String) -> Unit,
+    onOpenPlaylist: (String) -> Unit,
+    onTrackMore: (MediaMetadata) -> Unit,
+) {
+    when (item) {
+        is SongItem -> {
+            val meta = item.toAriaMetadata()
+            TrackRow(
+                track = meta,
+                isCurrent = meta.id == currentTrackId,
+                isPlaying = isPlaying && meta.id == currentTrackId,
+                isCached = meta.id in cachedIds,
+                onClick = { onPlayTrack(meta) },
+                onMoreClick = { onTrackMore(meta) },
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+        is AlbumItem -> {
+            EntityResultRow(
+                title = item.title,
+                subtitle = "Album · ${item.artists?.joinToString(", ") { it.name }.orEmpty()}",
+                thumbnailUrl = item.thumbnail.highResThumbnail(544),
+                isRound = false,
+                onClick = { onOpenAlbum(item.browseId) },
+            )
+        }
+        is ArtistItem -> {
+            EntityResultRow(
+                title = item.title,
+                subtitle = "Artist",
+                thumbnailUrl = item.thumbnail.highResThumbnail(544),
+                isRound = true,
+                onClick = { onOpenArtist(item.id) },
+            )
+        }
+        is PlaylistItem -> {
+            EntityResultRow(
+                title = item.title,
+                subtitle = "Playlist · ${item.author?.name.orEmpty()}",
+                thumbnailUrl = item.thumbnail.highResThumbnail(544),
+                isRound = false,
+                onClick = { onOpenPlaylist(item.id) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun EntityResultRow(
+    title: String,
+    subtitle: String,
+    thumbnailUrl: String?,
+    isRound: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ArtImage(
+            url = thumbnailUrl,
+            contentDescription = title,
+            shape = if (isRound) RoundedCornerShape(percent = 50) else RoundedCornerShape(12.dp),
+            modifier = Modifier.size(52.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}

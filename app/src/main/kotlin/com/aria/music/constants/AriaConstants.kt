@@ -1,0 +1,93 @@
+package com.aria.music.constants
+
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+
+enum class AudioQuality {
+    LOW,
+    MEDIUM,
+    HIGH,
+    AUTO,
+    LOSSLESS,
+    HI_RES_LOSSLESS,
+    DOLBY_ATMOS,
+}
+
+enum class StreamBackend {
+    INNERTUBEX,
+    DIRECT_FALLBACK,
+}
+
+enum class ThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK,
+}
+
+enum class LyricsProviderId(val displayName: String) {
+    BETTER_LYRICS("BetterLyrics (Word-synced)"),
+    LRCLIB("LRCLib"),
+    YOUTUBE_MUSIC("YouTube Music"),
+    YOUTUBE_CAPTIONS("YouTube Captions"),
+}
+
+enum class ReplayPeriod(val label: String, val days: Int?) {
+    WEEK("7 days", 7),
+    MONTH("30 days", 30),
+    ALL("All time", null),
+}
+
+// YouTube session & account preference keys (compatible with Mochy's login/streaming code)
+val InnerTubeCookieKey = stringPreferencesKey("inner_tube_cookie")
+val VisitorDataKey = stringPreferencesKey("visitor_data")
+val DataSyncIdKey = stringPreferencesKey("data_sync_id")
+val AuthUserKey = stringPreferencesKey("auth_user")
+val PageIdKey = stringPreferencesKey("page_id")
+val AccountNameKey = stringPreferencesKey("account_name")
+val AccountEmailKey = stringPreferencesKey("account_email")
+val AccountChannelHandleKey = stringPreferencesKey("account_channel_handle")
+val AccountPhotoUrlKey = stringPreferencesKey("account_photo_url")
+
+// Proxy keys required by Mochy's AppProxy.kt
+val ProxyEnabledKey = booleanPreferencesKey("proxy_enabled")
+val ProxyUrlKey = stringPreferencesKey("proxy_url")
+val ProxyTypeKey = stringPreferencesKey("proxy_type")
+val ProxyUsernameKey = stringPreferencesKey("proxy_username")
+val ProxyPasswordKey = stringPreferencesKey("proxy_password")
+
+// Playback & streaming preferences
+val AudioQualityKey = stringPreferencesKey("audio_quality")
+val StreamBackendKey = stringPreferencesKey("stream_backend")
+val DataSaverKey = booleanPreferencesKey("data_saver")
+val AudioNormalizationKey = booleanPreferencesKey("audio_normalization")
+val SkipSilenceKey = booleanPreferencesKey("skip_silence")
+val AutoPlayRadioKey = booleanPreferencesKey("auto_play_radio")
+val PersistentQueueKey = booleanPreferencesKey("persistent_queue")
+val CacheMaxMbKey = intPreferencesKey("cache_max_mb")
+val ReportPlaysToYouTubeKey = booleanPreferencesKey("report_plays_to_youtube")
+
+// Appearance & Material 3 Expressive preferences (inspired by Mornye)
+val ThemeModeKey = stringPreferencesKey("theme_mode")
+val DynamicColorKey = booleanPreferencesKey("dynamic_color")
+val SeedColorKey = intPreferencesKey("seed_color")
+val AmoledDarkKey = booleanPreferencesKey("amoled_dark")
+val SofterLightKey = booleanPreferencesKey("softer_light")
+val FloatingBlurKey = booleanPreferencesKey("floating_blur")
+val ExpressiveMotionKey = booleanPreferencesKey("expressive_motion")
+val ArtworkPlayerThemeKey = booleanPreferencesKey("artwork_player_theme")
+
+// Lyrics preferences
+val LyricsProviderOrderKey = stringPreferencesKey("lyrics_provider_order")
+val DisabledLyricsProvidersKey = stringPreferencesKey("disabled_lyrics_providers")
+val LyricsWordSweepKey = booleanPreferencesKey("lyrics_word_sweep")
+val LyricsKeepScreenOnKey = booleanPreferencesKey("lyrics_keep_screen_on")
+val LyricsFontScaleKey = floatPreferencesKey("lyrics_font_scale")
+
+// Equalizer preferences
+val EqEnabledKey = booleanPreferencesKey("eq_enabled")
+val EqPresetKey = stringPreferencesKey("eq_preset")
+val EqBandLevelsKey = stringPreferencesKey("eq_band_levels")
+val BassBoostKey = intPreferencesKey("bass_boost")
+val VirtualizerKey = intPreferencesKey("virtualizer")

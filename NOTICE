@@ -1,0 +1,20 @@
+Aria — Third-Party Notices & Attribution
+
+1. Mochy-Music (https://github.com/realidkroo/Mochy-Music)
+   License: GPL-3.0
+   Aria directly ports Mochy-Music's YouTube Music InnerTube module (:innertube),
+   streaming resolver (YTPlayerUtils, InnerTubeXStreams, BotDetectionMitigator,
+   cipher, potoken, sabr, po_token.html, YouTubePlayReporter), and WebView login
+   implementation (YouTubeLoginScreen + cookie/brand-account helpers).
+
+2. Mornye (https://github.com/mornyeapp/Mornye)
+   License: LGPL-3.0-only
+   Used as a design and feature reference for Aria's Material 3 Expressive tokens,
+   spring presets, wavy seek bar, connected morphing playback transport, floating
+   chrome layout, grayscale-safe artwork palette extraction, equalizer curve,
+   shareable lyric cards, listening stats & Rewind recap. Aria's UI layer is
+   implemented from scratch in Kotlin and Jetpack Compose.
+
+3. Open-source dependencies include AndroidX / Jetpack Compose, Media3,
+   Material Kolor, Room, Hilt, Ktor, OkHttp, Coil 3, NewPipeExtractor,
+   InnerTubeX, Brotli, and Timber under their respective licenses.

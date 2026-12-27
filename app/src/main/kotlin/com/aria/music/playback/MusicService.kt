@@ -1,0 +1,530 @@
+package com.aria.music.playback
+
+import android.app.PendingIntent
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Uri
+import android.os.Bundle
+import android.os.SystemClock
+import androidx.core.content.getSystemService
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.aria.music.MainActivity
+import com.aria.music.data.db.AriaDao
+import com.aria.music.data.db.PlayEventEntity
+import com.aria.music.data.db.SongEntity
+import com.aria.music.data.preferences.AriaPreferencesRepository
+import com.aria.music.extensions.toAriaMetadata
+import com.aria.music.extensions.toMediaItem
+import com.aria.music.models.AriaSettings
+import com.aria.music.models.MediaMetadata
+import com.aria.music.models.StreamStats
+import com.aria.music.youtube.AppProxy
+import com.aria.music.youtube.PlaybackLogLevel
+import com.aria.music.youtube.PlaybackLogManager
+import com.aria.music.youtube.YTPlayerUtils
+import com.aria.music.youtube.reportException
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import com.music.innertube.YouTube
+import com.music.innertube.models.WatchEndpoint
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import timber.log.Timber
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import javax.inject.Inject
+
+/**
+ * Aria's Media3 background playback service powered directly by Mochy-Music's
+ * YTPlayerUtils (InnerTubeX + multi-client fallback + BotGuard PoToken + Cipher
+ * deobfuscation), YouTubePlayReporter, SimpleCache, DSP EQ, and Room history.
+ */
+@UnstableApi
+@AndroidEntryPoint
+class MusicService : MediaLibraryService() {
+    @Inject lateinit var playerCache: SimpleCache
+    @Inject lateinit var preferences: AriaPreferencesRepository
+    @Inject lateinit var dao: AriaDao
+    @Inject lateinit var effectsManager: AudioEffectsManager
+    @Inject lateinit var stateBus: PlaybackStateBus
+
+    private lateinit var player: ExoPlayer
+    private var mediaSession: MediaLibrarySession? = null
+    private lateinit var connectivityManager: ConnectivityManager
+    private lateinit var playReporter: YouTubePlayReporter
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val json = Json { ignoreUnknownKeys = true }
+
+    // Cached resolved stream URLs with expiry timestamps so seeking/reopening stays instant
+    private val resolvedUrls = ConcurrentHashMap<String, CachedStream>()
+    private val headerOverrides = ConcurrentHashMap<String, Map<String, String>>()
+
+    @Volatile
+    private var currentSettings = AriaSettings()
+    private var activeListenStartElapsed = 0L
+    private var activeListenMeta: MediaMetadata? = null
+    private var sleepJob: Job? = null
+    private var radioLoading = false
+
+    private data class CachedStream(
+        val url: String,
+        val expiresAtElapsedMs: Long,
+        val stats: StreamStats,
+    )
+
+    override fun onCreate() {
+        super.onCreate()
+        connectivityManager = getSystemService()!!
+        playReporter = YouTubePlayReporter(
+            scope = { serviceScope },
+            positionMs = { if (::player.isInitialized) player.currentPosition else 0L },
+        )
+
+        val okHttpFactory = OkHttpDataSource.Factory(AppProxy.sharedClient)
+        val upstreamFactory = DefaultDataSource.Factory(this, okHttpFactory)
+        val cacheFactory = CacheDataSource.Factory()
+            .setCache(playerCache)
+            .setUpstreamDataSourceFactory(upstreamFactory)
+            .setCacheWriteDataSinkFactory(
+                androidx.media3.datasource.cache.CacheDataSink.Factory()
+                    .setCache(playerCache)
+                    .setFragmentSize(5L * 1024L * 1024L),
+            )
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+
+        val resolvingFactory = ResolvingDataSource.Factory(cacheFactory) { dataSpec ->
+            val mediaId = dataSpec.key ?: dataSpec.uri.toString()
+            if (isResolvedUrlCacheKey(mediaId)) {
+                return@Factory dataSpec
+            }
+            // If ExoPlayer already cached the start of this song, skip network resolution
+            val cachedBytes = playerCache.getCachedBytes(mediaId, dataSpec.position, 1)
+            if (cachedBytes > 0 && dataSpec.position > 0) {
+                stateBus.markCached(mediaId)
+            }
+
+            val existing = resolvedUrls[mediaId]
+            if (existing != null && SystemClock.elapsedRealtime() < existing.expiresAtElapsedMs) {
+                val headers = headerOverrides[mediaId].orEmpty()
+                return@Factory dataSpec.withUri(Uri.parse(existing.url)).withAdditionalHeaders(headers)
+            }
+
+            val playbackData = runBlocking(Dispatchers.IO) {
+                YTPlayerUtils.playerResponseForPlayback(
+                    videoId = mediaId,
+                    audioQuality = currentSettings.audioQuality,
+                    connectivityManager = connectivityManager,
+                )
+            }.getOrElse { err ->
+                reportException(err)
+                stateBus.postError(err.message ?: "Could not load stream")
+                throw IOException(err.message ?: "Could not resolve YouTube stream for $mediaId", err)
+            }
+
+            val stats = buildStreamStats(mediaId, playbackData)
+            val expiresAt = SystemClock.elapsedRealtime() +
+                (playbackData.streamExpiresInSeconds - 60).coerceAtLeast(30) * 1000L
+            resolvedUrls[mediaId] = CachedStream(playbackData.streamUrl, expiresAt, stats)
+            if (playbackData.streamHeaders.isNotEmpty()) {
+                headerOverrides[mediaId] = playbackData.streamHeaders
+            }
+            stateBus.recordStreamStats(stats)
+            stateBus.postError(null)
+            playReporter.offerTracking(mediaId, playbackData.playbackTracking)
+
+            PlaybackLogManager.log(
+                PlaybackLogLevel.INFO,
+                "Resolved $mediaId",
+                "${stats.shortBadge} via ${stats.sourceClient} (${stats.backendName})",
+            )
+
+            serviceScope.launch(Dispatchers.Main.immediate) {
+                if (player.currentMediaItem?.mediaId == mediaId) {
+                    effectsManager.applyNormalization(stats.loudnessDb)
+                }
+            }
+
+            dataSpec
+                .withUri(Uri.parse(playbackData.streamUrl))
+                .withAdditionalHeaders(playbackData.streamHeaders)
+        }
+
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(20_000, 90_000, 1_500, 3_000)
+            .build()
+
+        player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(resolvingFactory))
+            .setLoadControl(loadControl)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .setUsage(C.USAGE_MEDIA)
+                    .build(),
+                /* handleAudioFocus = */ true,
+            )
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .build()
+
+        player.addListener(playerListener)
+        effectsManager.attachToSession(player.audioSessionId)
+
+        val openAppIntent = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra("open_player", true)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        mediaSession = MediaLibrarySession.Builder(this, player, sessionCallback)
+            .setSessionActivity(openAppIntent)
+            .build()
+
+        serviceScope.launch {
+            preferences.settingsFlow.collect { settings ->
+                currentSettings = settings
+                player.skipSilenceEnabled = settings.skipSilence
+                playReporter.isEnabled = settings.reportPlaysToYouTube
+                effectsManager.applySettings(settings)
+            }
+        }
+
+        serviceScope.launch(Dispatchers.IO) {
+            refreshCachedTrackIds()
+            val settings = preferences.settingsFlow.first()
+            if (settings.persistentQueue) {
+                restoreQueue()
+            }
+        }
+    }
+
+    private fun buildStreamStats(videoId: String, data: YTPlayerUtils.PlaybackData): StreamStats {
+        val mime = data.format.mimeType
+        val codec = when {
+            mime.contains("opus", ignoreCase = true) -> "OPUS"
+            mime.contains("mp4a", ignoreCase = true) || mime.contains("aac", ignoreCase = true) -> "AAC"
+            mime.contains("vorbis", ignoreCase = true) -> "VORBIS"
+            mime.contains("flac", ignoreCase = true) -> "FLAC"
+            else -> mime.substringAfter('/').substringBefore(';').uppercase()
+        }
+        val bitrateKbps = ((data.format.averageBitrate ?: data.format.bitrate) / 1000).coerceAtLeast(0)
+        return StreamStats(
+            videoId = videoId,
+            itag = data.format.itag,
+            mimeType = mime,
+            codec = codec,
+            bitrateKbps = bitrateKbps,
+            sampleRateHz = data.format.audioSampleRate,
+            loudnessDb = data.audioConfig?.loudnessDb ?: data.format.loudnessDb,
+            sourceClient = data.streamClient,
+            backendName = currentSettings.streamBackend.name,
+            expiresInSeconds = data.streamExpiresInSeconds,
+            contentLengthBytes = data.format.contentLength,
+        )
+    }
+
+    private val playerListener = object : Player.Listener {
+        override fun onAudioSessionIdChanged(audioSessionId: Int) {
+            effectsManager.attachToSession(audioSessionId)
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            commitActiveListen()
+            val meta = mediaItem?.toAriaMetadata()
+            activeListenMeta = meta
+            activeListenStartElapsed = if (player.isPlaying) SystemClock.elapsedRealtime() else 0L
+            stateBus.setActiveVideo(mediaItem?.mediaId)
+            val cachedStats = mediaItem?.mediaId?.let { stateBus.getStats(it) }
+            effectsManager.applyNormalization(cachedStats?.loudnessDb)
+            playReporter.onSongStart(meta, player.duration.coerceAtLeast(0L))
+
+            // Sleep after current track
+            if (stateBus.sleepAfterCurrentTrack.value && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                stateBus.setSleepAfterCurrentTrack(false)
+                player.pause()
+            }
+
+            // Persist queue
+            persistQueue()
+
+            // Autoplay radio when near end of queue
+            if (currentSettings.autoPlayRadio && player.mediaItemCount > 0 &&
+                player.currentMediaItemIndex >= player.mediaItemCount - 2 &&
+                mediaItem != null
+            ) {
+                loadRadioRecommendations(mediaItem.mediaId)
+            }
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            val now = SystemClock.elapsedRealtime()
+            if (isPlaying) {
+                if (activeListenMeta == null) {
+                    activeListenMeta = player.currentMediaItem?.toAriaMetadata()
+                }
+                if (activeListenStartElapsed == 0L) activeListenStartElapsed = now
+            } else {
+                commitActiveListen(keepCurrent = true)
+            }
+            playReporter.onPlayingChanged(
+                isPlaying = isPlaying,
+                metadata = player.currentMediaItem?.toAriaMetadata(),
+                durationMs = player.duration.coerceAtLeast(0L),
+            )
+            persistQueue()
+        }
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            playReporter.onJump(
+                fromMs = oldPosition.positionMs,
+                toMs = newPosition.positionMs,
+                sameSong = oldPosition.mediaItemIndex == newPosition.mediaItemIndex,
+            )
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            reportException(error)
+            val failedId = player.currentMediaItem?.mediaId
+            if (failedId != null) {
+                // Invalidate cached URL so a retry fetches a fresh signed URL
+                resolvedUrls.remove(failedId)
+            }
+            stateBus.postError(error.localizedMessage ?: "Playback failed")
+            if (player.hasNextMediaItem()) {
+                player.seekToNextMediaItem()
+                player.prepare()
+                player.play()
+            }
+        }
+    }
+
+    private fun commitActiveListen(keepCurrent: Boolean = false) {
+        val meta = activeListenMeta ?: return
+        val started = activeListenStartElapsed
+        activeListenStartElapsed = 0L
+        if (!keepCurrent) activeListenMeta = null
+        if (started == 0L) return
+        val playedMs = (SystemClock.elapsedRealtime() - started).coerceAtLeast(0L)
+        if (playedMs < 5_000L) return // Ignore accidental taps
+        serviceScope.launch(Dispatchers.IO) {
+            dao.insertSongIgnore(SongEntity.fromMetadata(meta))
+            dao.recordSongPlay(meta.id, playedMs, System.currentTimeMillis())
+            dao.insertPlayEvent(
+                PlayEventEntity(
+                    songId = meta.id,
+                    title = meta.title,
+                    artistName = meta.artistText,
+                    artistId = meta.primaryArtistId,
+                    albumId = meta.album?.id,
+                    albumTitle = meta.album?.title,
+                    thumbnailUrl = meta.thumbnailUrl,
+                    durationPlayedMs = playedMs,
+                    timestampMs = System.currentTimeMillis(),
+                ),
+            )
+            stateBus.markCached(meta.id)
+        }
+    }
+
+    private fun loadRadioRecommendations(seedVideoId: String) {
+        if (radioLoading) return
+        radioLoading = true
+        serviceScope.launch(Dispatchers.IO) {
+            try {
+                val next = YouTube.next(WatchEndpoint(videoId = seedVideoId)).getOrNull() ?: return@launch
+                val existingIds = withContext(Dispatchers.Main.immediate) {
+                    (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
+                }
+                val newItems = next.items
+                    .filterNot { it.id in existingIds }
+                    .take(15)
+                    .map { it.toAriaMetadata().toMediaItem() }
+                if (newItems.isNotEmpty()) {
+                    withContext(Dispatchers.Main.immediate) {
+                        player.addMediaItems(newItems)
+                    }
+                }
+            } catch (e: Exception) {
+                Timber.w(e, "Autoplay radio lookup failed")
+            } finally {
+                radioLoading = false
+            }
+        }
+    }
+
+    private val sessionCallback = object : MediaLibrarySession.Callback {
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult {
+            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+                .add(SessionCommand(CMD_SET_SLEEP_TIMER, Bundle.EMPTY))
+                .add(SessionCommand(CMD_CANCEL_SLEEP_TIMER, Bundle.EMPTY))
+                .add(SessionCommand(CMD_SLEEP_END_OF_TRACK, Bundle.EMPTY))
+                .build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(commands)
+                .build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            when (customCommand.customAction) {
+                CMD_SET_SLEEP_TIMER -> startSleepTimer(args.getLong("duration_ms", 0L))
+                CMD_CANCEL_SLEEP_TIMER -> cancelSleepTimer()
+                CMD_SLEEP_END_OF_TRACK -> {
+                    cancelSleepTimer()
+                    stateBus.setSleepAfterCurrentTrack(true)
+                }
+            }
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+    }
+
+    private fun startSleepTimer(durationMs: Long) {
+        cancelSleepTimer()
+        if (durationMs <= 0L) return
+        stateBus.setSleepAfterCurrentTrack(false)
+        sleepJob = serviceScope.launch {
+            val endAt = SystemClock.elapsedRealtime() + durationMs
+            while (true) {
+                val left = endAt - SystemClock.elapsedRealtime()
+                if (left <= 0L) {
+                    stateBus.updateSleepTimer(null)
+                    player.pause()
+                    break
+                }
+                stateBus.updateSleepTimer(left)
+                delay(1_000L)
+            }
+        }
+    }
+
+    private fun cancelSleepTimer() {
+        sleepJob?.cancel()
+        sleepJob = null
+        stateBus.updateSleepTimer(null)
+        stateBus.setSleepAfterCurrentTrack(false)
+    }
+
+    private fun queueFile(): File = File(filesDir, "aria_queue.json")
+
+    private fun persistQueue() {
+        if (!currentSettings.persistentQueue || !::player.isInitialized) return
+        val items = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).toAriaMetadata() }
+        val index = player.currentMediaItemIndex.coerceAtLeast(0)
+        val pos = player.currentPosition.coerceAtLeast(0L)
+        serviceScope.launch(Dispatchers.IO) {
+            runCatching {
+                val payload = PersistedQueueState(items, index, pos)
+                queueFile().writeText(json.encodeToString(payload))
+            }
+        }
+    }
+
+    private suspend fun restoreQueue() {
+        val file = queueFile()
+        if (!file.exists()) return
+        val state = runCatching { json.decodeFromString<PersistedQueueState>(file.readText()) }.getOrNull() ?: return
+        if (state.items.isEmpty()) return
+        withContext(Dispatchers.Main.immediate) {
+            if (player.mediaItemCount == 0) {
+                player.setMediaItems(
+                    state.items.map { it.toMediaItem() },
+                    state.index.coerceIn(0, state.items.lastIndex),
+                    state.positionMs.coerceAtLeast(0L),
+                )
+                player.prepare()
+                stateBus.setActiveVideo(state.items.getOrNull(state.index)?.id)
+            }
+        }
+    }
+
+    private fun refreshCachedTrackIds() {
+        runCatching {
+            val keys = playerCache.keys.filterNot { isResolvedUrlCacheKey(it) }.toSet()
+            stateBus.updateCachedIds(keys)
+        }
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = mediaSession
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val player = mediaSession?.player
+        if (player == null || !player.playWhenReady || player.mediaItemCount == 0) {
+            stopSelf()
+        }
+    }
+
+    override fun onDestroy() {
+        commitActiveListen()
+        playReporter.onSongStop()
+        persistQueue()
+        cancelSleepTimer()
+        effectsManager.release()
+        serviceScope.cancel()
+        mediaSession?.run {
+            player.removeListener(playerListener)
+            player.release()
+            release()
+        }
+        mediaSession = null
+        super.onDestroy()
+    }
+
+    companion object {
+        const val CMD_SET_SLEEP_TIMER = "com.aria.music.SET_SLEEP_TIMER"
+        const val CMD_CANCEL_SLEEP_TIMER = "com.aria.music.CANCEL_SLEEP_TIMER"
+        const val CMD_SLEEP_END_OF_TRACK = "com.aria.music.SLEEP_END_OF_TRACK"
+    }
+}
+
+@kotlinx.serialization.Serializable
+private data class PersistedQueueState(
+    val items: List<MediaMetadata>,
+    val index: Int,
+    val positionMs: Long,
+)

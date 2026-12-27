@@ -1,0 +1,320 @@
+package com.aria.music.ui.viewmodel
+
+import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.cache.SimpleCache
+import com.aria.music.constants.LyricsProviderId
+import com.aria.music.data.db.AriaDao
+import com.aria.music.data.db.FollowedArtistEntity
+import com.aria.music.data.db.PinnedItemEntity
+import com.aria.music.data.db.PlayEventEntity
+import com.aria.music.data.db.PlaylistEntity
+import com.aria.music.data.db.PlaylistWithCount
+import com.aria.music.data.db.SavedAlbumEntity
+import com.aria.music.data.db.SongEntity
+import com.aria.music.data.preferences.AriaPreferencesRepository
+import com.aria.music.lyrics.AriaLyricsRepository
+import com.aria.music.models.AccountProfile
+import com.aria.music.models.AriaSettings
+import com.aria.music.models.LyricsData
+import com.aria.music.models.MediaMetadata
+import com.aria.music.playback.AudioEffectsManager
+import com.aria.music.playback.PlayerController
+import com.aria.music.youtube.BotDetectionMitigator
+import com.aria.music.youtube.PlaybackLogManager
+import com.music.innertube.YouTube
+import com.music.innertube.models.PlaylistItem
+import com.music.innertube.models.WatchEndpoint
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.io.File
+import java.util.UUID
+import javax.inject.Inject
+
+@UnstableApi
+@HiltViewModel
+class AriaAppStateViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
+    val preferences: AriaPreferencesRepository,
+    val playerController: PlayerController,
+    val effectsManager: AudioEffectsManager,
+    private val dao: AriaDao,
+    private val lyricsRepository: AriaLyricsRepository,
+    private val playerCache: SimpleCache,
+) : ViewModel() {
+
+    val settings: StateFlow<AriaSettings> = preferences.settingsFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AriaSettings())
+
+    val account: StateFlow<AccountProfile> = preferences.accountFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AccountProfile())
+
+    val likedSongs: StateFlow<List<SongEntity>> = dao.observeLikedSongs()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val likedSongIds: StateFlow<Set<String>> = likedSongs
+        .map { list -> list.mapTo(HashSet()) { it.id } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    val playlists: StateFlow<List<PlaylistWithCount>> = dao.observePlaylists()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val savedAlbums: StateFlow<List<SavedAlbumEntity>> = dao.observeSavedAlbums()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val followedArtists: StateFlow<List<FollowedArtistEntity>> = dao.observeFollowedArtists()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val recentlyPlayed: StateFlow<List<SongEntity>> = dao.observeRecentlyPlayed(30)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val history: StateFlow<List<PlayEventEntity>> = dao.observeHistory(200)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val pinnedItems: StateFlow<List<PinnedItemEntity>> = dao.observePinnedItems()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _remotePlaylists = MutableStateFlow<List<PlaylistItem>>(emptyList())
+    val remotePlaylists: StateFlow<List<PlaylistItem>> = _remotePlaylists.asStateFlow()
+
+    private val _currentLyrics = MutableStateFlow<LyricsData?>(null)
+    val currentLyrics: StateFlow<LyricsData?> = _currentLyrics.asStateFlow()
+
+    private val _lyricsLoading = MutableStateFlow(false)
+    val lyricsLoading: StateFlow<Boolean> = _lyricsLoading.asStateFlow()
+
+    private val _cacheUsageBytes = MutableStateFlow(0L)
+    val cacheUsageBytes: StateFlow<Long> = _cacheUsageBytes.asStateFlow()
+
+    val playbackLogs = PlaybackLogManager.logs
+
+    private var lastLyricsVideoId: String? = null
+
+    init {
+        viewModelScope.launch {
+            playerController.currentTrack.collect { track ->
+                if (track != null && track.id != lastLyricsVideoId) {
+                    lastLyricsVideoId = track.id
+                    fetchLyrics(track, force = false)
+                } else if (track == null) {
+                    lastLyricsVideoId = null
+                    _currentLyrics.value = null
+                }
+            }
+        }
+        viewModelScope.launch {
+            account.collect { acc ->
+                if (acc.signedIn) loadRemotePlaylists() else _remotePlaylists.value = emptyList()
+            }
+        }
+        refreshCacheUsage()
+    }
+
+    fun fetchLyrics(track: MediaMetadata, force: Boolean = false) {
+        viewModelScope.launch {
+            _lyricsLoading.value = true
+            val s = settings.value
+            val data = lyricsRepository.getLyrics(
+                metadata = track,
+                providerOrder = s.lyricsProviderOrder,
+                disabledProviders = s.disabledLyricsProviders,
+                forceRefresh = force,
+            )
+            if (lastLyricsVideoId == track.id) {
+                _currentLyrics.value = data
+            }
+            _lyricsLoading.value = false
+        }
+    }
+
+    fun toggleLike(track: MediaMetadata) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.insertSongIgnore(SongEntity.fromMetadata(track))
+            val currentlyLiked = dao.getSong(track.id)?.liked == true
+            val next = !currentlyLiked
+            dao.setLiked(track.id, next, if (next) System.currentTimeMillis() else null)
+            if (!YouTube.cookie.isNullOrBlank()) {
+                runCatching { YouTube.likeVideo(track.id, next) }
+            }
+        }
+    }
+
+    fun startRadioFrom(track: MediaMetadata) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val next = YouTube.next(WatchEndpoint(videoId = track.id)).getOrNull()
+            val queue = buildList {
+                add(track)
+                next?.items?.filterNot { it.id == track.id }?.forEach { item ->
+                    add(
+                        MediaMetadata(
+                            id = item.id,
+                            title = item.title,
+                            artists = item.artists.map { MediaMetadata.Artist(it.id, it.name) },
+                            duration = item.duration ?: 0,
+                            thumbnailUrl = item.thumbnail,
+                            album = item.album?.let { MediaMetadata.Album(it.id, it.name) },
+                            explicit = item.explicit,
+                        ),
+                    )
+                }
+            }
+            kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
+                playerController.playTracks(queue, 0)
+            }
+        }
+    }
+
+    fun createPlaylist(name: String, description: String = "") {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertPlaylist(
+                PlaylistEntity(
+                    id = "local_${UUID.randomUUID()}",
+                    name = trimmed,
+                    description = description.trim(),
+                ),
+            )
+        }
+    }
+
+    fun deletePlaylist(playlistId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.deletePlaylist(playlistId)
+        }
+    }
+
+    fun addTrackToPlaylist(playlistId: String, track: MediaMetadata) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.addSongToPlaylist(playlistId, SongEntity.fromMetadata(track))
+        }
+    }
+
+    fun togglePin(id: String, type: String, title: String, subtitle: String, thumbnailUrl: String?) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val exists = pinnedItems.value.any { it.id == id }
+            if (exists) {
+                dao.unpinItem(id)
+            } else {
+                dao.pinItem(PinnedItemEntity(id, type, title, subtitle, thumbnailUrl))
+            }
+        }
+    }
+
+    fun toggleSaveAlbum(id: String, title: String, artistName: String, artistId: String?, year: Int?, thumbnailUrl: String?) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (savedAlbums.value.any { it.id == id }) {
+                dao.removeSavedAlbum(id)
+            } else {
+                dao.saveAlbum(SavedAlbumEntity(id, title, artistName, artistId, year, thumbnailUrl))
+            }
+        }
+    }
+
+    fun toggleFollowArtist(id: String, name: String, thumbnailUrl: String?) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val exists = followedArtists.value.any { it.id == id }
+            if (exists) {
+                dao.unfollowArtist(id)
+            } else {
+                dao.followArtist(FollowedArtistEntity(id, name, thumbnailUrl))
+            }
+            if (!YouTube.cookie.isNullOrBlank()) {
+                runCatching { YouTube.subscribeChannel(id, !exists) }
+            }
+        }
+    }
+
+    fun loadRemotePlaylists() {
+        if (YouTube.cookie.isNullOrBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            YouTube.library("FEmusic_liked_playlists").onSuccess { page ->
+                _remotePlaylists.value = page.items.filterIsInstance<PlaylistItem>()
+            }
+        }
+    }
+
+    fun signOutYouTube() {
+        viewModelScope.launch(Dispatchers.IO) {
+            preferences.signOutYouTube()
+        }
+    }
+
+    fun rotateGuestSession() {
+        viewModelScope.launch(Dispatchers.IO) {
+            BotDetectionMitigator.rotateGuestSession()
+        }
+    }
+
+    fun <T> updatePref(key: androidx.datastore.preferences.core.Preferences.Key<T>, value: T) {
+        viewModelScope.launch(Dispatchers.IO) {
+            preferences.set(key, value)
+        }
+    }
+
+    fun moveLyricsProvider(provider: LyricsProviderId, delta: Int) {
+        val current = settings.value.lyricsProviderOrder.toMutableList()
+        val idx = current.indexOf(provider)
+        if (idx == -1) return
+        val target = (idx + delta).coerceIn(0, current.lastIndex)
+        if (target == idx) return
+        current.removeAt(idx)
+        current.add(target, provider)
+        updatePref(com.aria.music.constants.LyricsProviderOrderKey, current.joinToString(",") { it.name })
+    }
+
+    fun toggleLyricsProvider(provider: LyricsProviderId) {
+        val disabled = settings.value.disabledLyricsProviders.toMutableSet()
+        if (!disabled.add(provider)) disabled.remove(provider)
+        updatePref(com.aria.music.constants.DisabledLyricsProvidersKey, disabled.joinToString(",") { it.name })
+    }
+
+    fun refreshCacheUsage() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val mediaSize = directorySize(File(context.cacheDir, "aria_media_cache"))
+            val imgSize = directorySize(File(context.cacheDir, "aria_image_cache"))
+            _cacheUsageBytes.value = mediaSize + imgSize
+        }
+    }
+
+    fun clearMediaCache() {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                playerCache.keys.toList().forEach { playerCache.removeResource(it) }
+            }
+            refreshCacheUsage()
+        }
+    }
+
+    fun clearImageCache() {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { File(context.cacheDir, "aria_image_cache").deleteRecursively() }
+            refreshCacheUsage()
+        }
+    }
+
+    fun clearHistory() {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.clearHistory()
+        }
+    }
+
+    fun clearPlaybackLogs() {
+        PlaybackLogManager.clearLogs()
+    }
+
+    private fun directorySize(dir: File): Long {
+        if (!dir.exists()) return 0L
+        return dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    }
+}

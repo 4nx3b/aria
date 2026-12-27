@@ -1,0 +1,492 @@
+package com.aria.music.ui.screens.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Logout
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.aria.music.constants.AmoledDarkKey
+import com.aria.music.constants.ArtworkPlayerThemeKey
+import com.aria.music.constants.AudioNormalizationKey
+import com.aria.music.constants.AudioQuality
+import com.aria.music.constants.AudioQualityKey
+import com.aria.music.constants.AutoPlayRadioKey
+import com.aria.music.constants.DataSaverKey
+import com.aria.music.constants.DynamicColorKey
+import com.aria.music.constants.ExpressiveMotionKey
+import com.aria.music.constants.FloatingBlurKey
+import com.aria.music.constants.LyricsFontScaleKey
+import com.aria.music.constants.LyricsKeepScreenOnKey
+import com.aria.music.constants.LyricsProviderId
+import com.aria.music.constants.LyricsWordSweepKey
+import com.aria.music.constants.PersistentQueueKey
+import com.aria.music.constants.ReportPlaysToYouTubeKey
+import com.aria.music.constants.SeedColorKey
+import com.aria.music.constants.SkipSilenceKey
+import com.aria.music.constants.SofterLightKey
+import com.aria.music.constants.StreamBackend
+import com.aria.music.constants.StreamBackendKey
+import com.aria.music.constants.ThemeMode
+import com.aria.music.constants.ThemeModeKey
+import com.aria.music.models.AccountProfile
+import com.aria.music.models.AriaSettings
+import com.aria.music.models.CuratedSeedPalette
+import com.aria.music.ui.components.ArtImage
+import com.aria.music.ui.components.groupedItemShape
+import com.aria.music.youtube.PlaybackLogEntry
+
+@Composable
+fun SettingsScreen(
+    settings: AriaSettings,
+    account: AccountProfile,
+    cacheUsageBytes: Long,
+    playbackLogs: List<PlaybackLogEntry>,
+    bottomPadding: PaddingValues,
+    onBack: () -> Unit,
+    onOpenSignIn: () -> Unit,
+    onSignOut: () -> Unit,
+    onRotateGuestSession: () -> Unit,
+    onUpdatePref: (androidx.datastore.preferences.core.Preferences.Key<Any>, Any) -> Unit,
+    onMoveLyricsProvider: (LyricsProviderId, Int) -> Unit,
+    onToggleLyricsProvider: (LyricsProviderId) -> Unit,
+    onClearMediaCache: () -> Unit,
+    onClearImageCache: () -> Unit,
+    onClearHistory: () -> Unit,
+    onClearLogs: () -> Unit,
+) {
+    @Suppress("UNCHECKED_CAST")
+    fun <T : Any> setPref(key: androidx.datastore.preferences.core.Preferences.Key<T>, value: T) {
+        onUpdatePref(key as androidx.datastore.preferences.core.Preferences.Key<Any>, value)
+    }
+
+    var showLogsDialog by remember { mutableStateOf(false) }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.statusBars),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            bottom = bottomPadding.calculateBottomPadding() + 28.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
+                Text("Settings", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        // ACCOUNT
+        item { GroupHeader("YouTube Music Account") }
+        item {
+            Surface(
+                shape = groupedItemShape(0, 2),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clickable { if (!account.signedIn) onOpenSignIn() }
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (account.signedIn && account.photoUrl.isNotBlank()) {
+                        ArtImage(account.photoUrl, account.name, shape = CircleShape, modifier = Modifier.size(48.dp))
+                    } else {
+                        Box(
+                            modifier = Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.Person, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                        }
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            if (account.signedIn) account.name.ifBlank { "YouTube Music Account" } else "Not signed in",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            if (account.signedIn) listOfNotNull(account.channelHandle.ifBlank { null }, account.email.ifBlank { null }).joinToString(" · ").ifBlank { "Signed in via Mochy login" }
+                            else "Tap to sign in securely with Google",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (account.signedIn) {
+                        IconButton(onClick = onSignOut) {
+                            Icon(Icons.Rounded.Logout, contentDescription = "Sign out", tint = MaterialTheme.colorScheme.error)
+                        }
+                    } else {
+                        Button(onClick = onOpenSignIn, shape = CircleShape) { Text("Sign in") }
+                    }
+                }
+            }
+        }
+        item {
+            SettingsActionRow(
+                title = "Rotate guest session",
+                subtitle = "Refresh visitorData if playback hits bot checks",
+                index = 1,
+                count = 2,
+                icon = Icons.Rounded.Refresh,
+                onClick = onRotateGuestSession,
+            )
+        }
+
+        // APPEARANCE (Mornye + Material 3 Expressive)
+        item { GroupHeader("Appearance & Material 3 Expressive") }
+        item {
+            Surface(
+                shape = groupedItemShape(0, 8),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Theme mode", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThemeMode.entries.forEach { mode ->
+                            val selected = settings.themeMode == mode
+                            Surface(
+                                shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
+                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                onClick = { setPref(ThemeModeKey, mode.name) },
+                            ) {
+                                Text(mode.name.lowercase().replaceFirstChar(Char::uppercase), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item { SettingsSwitchRow("Dynamic wallpaper colors", "Use Material You palette on Android 12+", settings.dynamicColor, 1, 8) { setPref(DynamicColorKey, it) } }
+        item {
+            Surface(
+                shape = groupedItemShape(2, 8),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Curated seed palette", style = MaterialTheme.typography.titleSmall)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(CuratedSeedPalette.all, key = { it.name }) { pal ->
+                            val selected = settings.seedColorArgb == pal.colorArgb && !settings.dynamicColor
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(pal.colorArgb))
+                                    .then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
+                                    .clickable {
+                                        setPref(DynamicColorKey, false)
+                                        setPref(SeedColorKey, pal.colorArgb)
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item { SettingsSwitchRow("AMOLED pure black", "True black surfaces in dark mode", settings.amoledDark, 3, 8) { setPref(AmoledDarkKey, it) } }
+        item { SettingsSwitchRow("Softer light background", "Subtle tinted surfaces in light mode", settings.softerLight, 4, 8) { setPref(SofterLightKey, it) } }
+        item { SettingsSwitchRow("Artwork player theme", "Tint Now Playing to match album cover", settings.artworkPlayerTheme, 5, 8) { setPref(ArtworkPlayerThemeKey, it) } }
+        item { SettingsSwitchRow("Frosted floating chrome", "Translucent floating bar & mini player", settings.floatingBlur, 6, 8) { setPref(FloatingBlurKey, it) } }
+        item { SettingsSwitchRow("Expressive motion & springs", "Wavy seek bar, button squish, morphing shapes", settings.expressiveMotion, 7, 8) { setPref(ExpressiveMotionKey, it) } }
+
+        // PLAYBACK & STREAMING
+        item { GroupHeader("Playback & Streaming (Mochy Engine)") }
+        item {
+            Surface(
+                shape = groupedItemShape(0, 7),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Audio quality", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(AudioQuality.LOW, AudioQuality.MEDIUM, AudioQuality.HIGH, AudioQuality.AUTO).forEach { q ->
+                            val selected = settings.audioQuality == q
+                            Surface(
+                                shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
+                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                onClick = { setPref(AudioQualityKey, q.name) },
+                            ) {
+                                Text(q.name.lowercase().replaceFirstChar(Char::uppercase), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Surface(
+                shape = groupedItemShape(1, 7),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Stream resolver backend", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            StreamBackend.INNERTUBEX to "InnerTubeX + Fallback",
+                            StreamBackend.DIRECT_FALLBACK to "Direct Multi-Client",
+                        ).forEach { (b, label) ->
+                            val selected = settings.streamBackend == b
+                            Surface(
+                                shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
+                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                onClick = { setPref(StreamBackendKey, b.name) },
+                            ) {
+                                Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item { SettingsSwitchRow("Data saver on metered networks", "Prefer lower-bitrate Opus streams on cellular", settings.dataSaver, 2, 7) { setPref(DataSaverKey, it) } }
+        item { SettingsSwitchRow("Audio normalization", "Balance loudness across songs using loudnessDb", settings.audioNormalization, 3, 7) { setPref(AudioNormalizationKey, it) } }
+        item { SettingsSwitchRow("Skip silence", "Automatically trim quiet gaps", settings.skipSilence, 4, 7) { setPref(SkipSilenceKey, it) } }
+        item { SettingsSwitchRow("Autoplay radio", "Keep playing similar songs when queue ends", settings.autoPlayRadio, 5, 7) { setPref(AutoPlayRadioKey, it) } }
+        item { SettingsSwitchRow("Report plays to YouTube", "Sync watch history when signed in", settings.reportPlaysToYouTube, 6, 7) { setPref(ReportPlaysToYouTubeKey, it) } }
+
+        // LYRICS
+        item { GroupHeader("Lyrics") }
+        item { SettingsSwitchRow("Word-by-word highlight sweep", "Smooth word timing when provider supports it", settings.lyricsWordSweep, 0, 3) { setPref(LyricsWordSweepKey, it) } }
+        item { SettingsSwitchRow("Keep screen awake on lyrics", "Prevent dimming while reading synced lyrics", settings.lyricsKeepScreenOn, 1, 3) { setPref(LyricsKeepScreenOnKey, it) } }
+        item {
+            Surface(
+                shape = groupedItemShape(2, 3),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("Lyrics text size (${String.format("%.1fx", settings.lyricsFontScale)})", style = MaterialTheme.typography.titleSmall)
+                    Slider(
+                        value = settings.lyricsFontScale,
+                        onValueChange = { setPref(LyricsFontScaleKey, it) },
+                        valueRange = 0.8f..1.4f,
+                    )
+                }
+            }
+        }
+        item { GroupHeader("Lyrics Provider Priority") }
+        settings.lyricsProviderOrder.forEachIndexed { idx, provider ->
+            val enabled = provider !in settings.disabledLyricsProviders
+            item(key = "lp_${provider.name}") {
+                Surface(
+                    shape = groupedItemShape(idx, settings.lyricsProviderOrder.size),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("${idx + 1}. ${provider.displayName}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { onMoveLyricsProvider(provider, -1) }, enabled = idx > 0, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move up", modifier = Modifier.size(16.dp))
+                        }
+                        IconButton(onClick = { onMoveLyricsProvider(provider, 1) }, enabled = idx < settings.lyricsProviderOrder.lastIndex, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move down", modifier = Modifier.size(16.dp))
+                        }
+                        Switch(checked = enabled, onCheckedChange = { onToggleLyricsProvider(provider) })
+                    }
+                }
+            }
+        }
+
+        // STORAGE & DIAGNOSTICS
+        item { GroupHeader("Storage & Diagnostics") }
+        item {
+            val mb = String.format("%.1f MB", cacheUsageBytes / (1024.0 * 1024.0))
+            SettingsActionRow("Clear audio cache", "Currently using $mb total (audio + art)", 0, 4, Icons.Rounded.Storage, onClearMediaCache)
+        }
+        item { SettingsActionRow("Clear artwork cache", "Remove cached album covers", 1, 4, Icons.Rounded.DeleteSweep, onClearImageCache) }
+        item { SettingsActionRow("Clear listening history", "Reset Room stats & Rewind data", 2, 4, Icons.Rounded.DeleteSweep, onClearHistory) }
+        item { SettingsActionRow("Playback diagnostics log", "${playbackLogs.size} events captured", 3, 4, Icons.Rounded.BugReport) { showLogsDialog = true } }
+
+        // ABOUT
+        item { GroupHeader("About Aria") }
+        item {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Rounded.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text("Aria 1.0.0 · GPL-3.0", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+                    Text(
+                        "Material 3 Expressive YouTube Music client for Android.\n\n" +
+                            "• YouTube Music InnerTube, streaming resolver, BotGuard PoToken, Cipher deobfuscation & WebView login ported directly from Mochy-Music (GPL-3.0).\n" +
+                            "• Design language, motion curves, equalizer & feature concepts inspired by Mornye (LGPL-3.0).\n" +
+                            "• Lyrics powered by BetterLyrics, LRCLib, YouTube Music & YouTube Captions.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+
+    if (showLogsDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogsDialog = false },
+            title = { Text("Playback diagnostics") },
+            text = {
+                LazyColumn(modifier = Modifier.height(340.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (playbackLogs.isEmpty()) {
+                        item { Text("No playback events logged yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    } else {
+                        items(playbackLogs.reversed()) { entry ->
+                            Text(
+                                "[${entry.timestamp}] ${entry.level}: ${entry.message}${entry.details?.let { "\n  $it" }.orEmpty()}",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showLogsDialog = false }) { Text("Close") } },
+            dismissButton = { TextButton(onClick = onClearLogs) { Text("Clear") } },
+        )
+    }
+}
+
+@Composable
+private fun GroupHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 8.dp, top = 16.dp, bottom = 6.dp),
+    )
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    index: Int,
+    count: Int,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Surface(
+        shape = groupedItemShape(index, count),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        onClick = { onCheckedChange(!checked) },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.width(12.dp))
+            Switch(checked = checked, onCheckedChange = onCheckedChange)
+        }
+    }
+}
+
+@Composable
+private fun SettingsActionRow(
+    title: String,
+    subtitle: String,
+    index: Int,
+    count: Int,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = groupedItemShape(index, count),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}

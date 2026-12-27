@@ -256,6 +256,8 @@ data class AriaSettings(
     val peqProfileJson: String = "",
     val deviceAudioProfilesJson: String = "",
     val autoSwitchDeviceProfile: Boolean = false,
+    // Sora Wave 6: TV / D-Pad Focus Layout Mode
+    val tvFocusMode: Boolean = false,
 ) {
     companion object {
         /** Smoothly resamples 5-band EQ levels to 10-band or vice-versa. */

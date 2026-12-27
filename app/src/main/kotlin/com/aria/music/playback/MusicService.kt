@@ -775,6 +775,8 @@ class MusicService : MediaLibraryService() {
                     autoFolder("auto_liked", "Liked Songs"),
                     autoFolder("auto_recent", "Recently Played"),
                     autoFolder("auto_playlists", "Playlists"),
+                    autoFolder("auto_albums", "Saved Albums"),
+                    autoFolder("auto_artists", "Followed Artists"),
                 )
                 "auto_liked" -> runBlocking(Dispatchers.IO) {
                     dao.observeLikedSongs().first().take(50).map { it.toMediaMetadata().toMediaItem() }
@@ -787,6 +789,16 @@ class MusicService : MediaLibraryService() {
                         autoFolder("auto_pl_${pw.playlist.id}", "${pw.playlist.name} (${pw.songCount})")
                     }
                 }
+                "auto_albums" -> runBlocking(Dispatchers.IO) {
+                    dao.observeSavedAlbums().first().take(40).map { a ->
+                        autoFolder("auto_alb_${a.id}", a.title)
+                    }
+                }
+                "auto_artists" -> runBlocking(Dispatchers.IO) {
+                    dao.observeFollowedArtists().first().take(40).map { a ->
+                        autoFolder("auto_art_${a.id}", a.name)
+                    }
+                }
                 else -> if (parentId.startsWith("auto_pl_")) {
                     val plId = parentId.removePrefix("auto_pl_")
                     runBlocking(Dispatchers.IO) {
@@ -797,6 +809,39 @@ class MusicService : MediaLibraryService() {
             return Futures.immediateFuture(
                 androidx.media3.session.LibraryResult.ofItemList(
                     com.google.common.collect.ImmutableList.copyOf(items),
+                    params,
+                ),
+            )
+        }
+
+        override fun onSearch(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            params: LibraryParams?,
+        ): ListenableFuture<androidx.media3.session.LibraryResult<Void>> {
+            session.notifySearchResultChanged(browser, query, 1, params)
+            return Futures.immediateFuture(androidx.media3.session.LibraryResult.ofVoid(params))
+        }
+
+        override fun onGetSearchResult(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<androidx.media3.session.LibraryResult<com.google.common.collect.ImmutableList<MediaItem>>> {
+            val q = query.trim().lowercase()
+            val matches = if (q.isEmpty()) emptyList() else runBlocking(Dispatchers.IO) {
+                dao.observeAllSongs().first()
+                    .filter { it.title.lowercase().contains(q) || it.artistsJson.lowercase().contains(q) }
+                    .take(25)
+                    .map { it.toMediaMetadata().toMediaItem() }
+            }
+            return Futures.immediateFuture(
+                androidx.media3.session.LibraryResult.ofItemList(
+                    com.google.common.collect.ImmutableList.copyOf(matches),
                     params,
                 ),
             )

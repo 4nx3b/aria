@@ -311,3 +311,11 @@ Complete the final items (#34–#49) of the 49-item `4nx3b/ArchiveTune` porting 
   - **Per-Device Audio Profiles** (`DeviceAudioProfiles.kt`, `MusicService.kt`): saves/applies DSP profiles per output class (`Speaker`, `Wired`, `Bluetooth`, `USB DAC`) with optional auto-switch on track transitions.
   - **Audio Lab Hub** (`AudioLabScreen.kt`): live L/R meters + approx LUFS + 16-bar FFT spectrum, Pro FX sliders, AutoEQ importer + 3 built-in presets, Per-Device Profiles, linked from Settings → Playback.
 - **Commit / CI / Release**: `6d1930c` → Run `52115496663` ✅ **GREEN** (first shot!) → **`v1.0.23`** (`Aria-v1.0.23.apk`, `7,289,370+` B, 16 KB `align 2**14`, V2 SHA-256 `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`).
+
+---
+
+## Round 14 — Sora Port Waves 3 & 4: Lyrics, Overlay, Library Tools & Multi-Profile (`v1.0.25`, 2026-12-27)
+
+- **Wave 3 Items Shipped (#13–#17)**: NetEase Cloud Music & LrcRed providers (**12 total**), `LocalLyricsLoader` (`.lrc` sidecar + bounded 256 KB ID3v2 `USLT` / Vorbis `LYRICS=` scanner), Tap-to-Sync offset inside `LyricsSyncOffsetDialog`, lightweight opt-in `FloatingLyricsService` (`WindowManager` pill guarded by `Settings.canDrawOverlays`), and Lyrics Customizer (center-align, API 31+ inactive GPU blur, line spacing).
+- **Wave 4 Items Shipped (#18–#23)**: `SongOverrideStore` (non-destructive title/artist/album/cover/custom-lyrics JSON store), `PlaylistCoverGenerator` (2×2 mosaic + gradient monogram PNGs), `MixItEngine` smart DJ queue builder with artist-spread pass, `ProfileSpaceManager` local spaces with salted SHA-256 PIN lock, `CacheExporter` (granular inspection + export to `Downloads/AriaMusic/`), and `CsvAndSoundCloudImporter` (Spotify/Exportify CSV + SoundCloud link metadata + non-music filter).
+- **Commits / CI / Release**: `a207b49` (`floatingActive` `remember` inside `LazyListScope` caught in CI `52116575272`) → `82c8ef0` → Run `52117353256` ✅ **GREEN** → **`v1.0.25`** (`Aria-v1.0.25.apk`, verified persistent V2 SHA-256 `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`).

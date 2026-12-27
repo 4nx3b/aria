@@ -166,7 +166,12 @@ class MainActivity : ComponentActivity() {
         }
 
         val initialOpenPlayer = intent?.getBooleanExtra("open_player", false) == true
-        pendingDeepLink = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data
+        val voiceQuery = intent?.getStringExtra("voice_play_query")?.takeIf { it.isNotBlank() }
+        pendingDeepLink = when {
+            intent?.action == Intent.ACTION_VIEW -> intent.data
+            voiceQuery != null -> android.net.Uri.parse("https://music.youtube.com/search?q=${URLEncoder.encode(voiceQuery, "UTF-8")}")
+            else -> null
+        }
 
         setContent {
             val appVm: AriaAppStateViewModel = hiltViewModel()
@@ -199,6 +204,9 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         if (intent.action == Intent.ACTION_VIEW && intent.data != null) {
             pendingDeepLink = intent.data
+        }
+        intent.getStringExtra("voice_play_query")?.takeIf { it.isNotBlank() }?.let { q ->
+            pendingDeepLink = android.net.Uri.parse("https://music.youtube.com/search?q=${URLEncoder.encode(q, "UTF-8")}")
         }
     }
 }
@@ -311,6 +319,11 @@ private fun AriaRoot(
     var showMixItDialog by remember { mutableStateOf(false) }
     var showProfileSpacesDialog by remember { mutableStateOf(false) }
     var showStorageCacheSheet by remember { mutableStateOf(false) }
+    var showGestureStudio by remember { mutableStateOf(false) }
+    var showLanRemoteDialog by remember { mutableStateOf(false) }
+    var showDlnaDialog by remember { mutableStateOf(false) }
+    var showUpdaterDialog by remember { mutableStateOf(false) }
+    var showPresetPackDialog by remember { mutableStateOf(false) }
     var actionTrack by remember { mutableStateOf<MediaMetadata?>(null) }
     var playlistPickerTrack by remember { mutableStateOf<MediaMetadata?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -347,6 +360,13 @@ private fun AriaRoot(
                 playerExpanded = true
             }
             !listId.isNullOrBlank() -> navController.navigate("playlist/${enc(listId)}")
+            uri.path?.startsWith("/search") == true -> {
+                val q = uri.getQueryParameter("q")
+                if (!q.isNullOrBlank()) {
+                    navController.navigate("search")
+                    appVm.playerController.clearError()
+                }
+            }
             uri.path?.startsWith("/browse/") == true -> {
                 val bid = uri.lastPathSegment
                 if (!bid.isNullOrBlank()) {
@@ -651,6 +671,13 @@ private fun AriaRoot(
                         onOpenProfileSpaces = { showProfileSpacesDialog = true },
                         onOpenStorageManager = { showStorageCacheSheet = true },
                         onImportCsvPlaylist = { csvImportLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "*/*")) },
+                        onOpenRewrap = { navController.navigate("rewrap") },
+                        onOpenDevSpace = { navController.navigate("dev_space") },
+                        onOpenGestureStudio = { showGestureStudio = true },
+                        onOpenLanRemote = { showLanRemoteDialog = true },
+                        onOpenDlnaScanner = { showDlnaDialog = true },
+                        onCheckUpdates = { showUpdaterDialog = true },
+                        onOpenPresetPacks = { showPresetPackDialog = true },
                         onReplayOnboarding = { navController.navigate("onboarding") },
                         savedAccounts = savedAccounts,
                         onSaveAccountSlot = { appVm.saveCurrentAccountSlot() },
@@ -677,6 +704,20 @@ private fun AriaRoot(
                         onApplyDeviceProfile = { appVm.applyDeviceAudioProfile(it) },
                         onToggleAutoSwitchDeviceProfile = { appVm.updatePref(com.aria.music.constants.AutoSwitchDeviceProfileKey, it) },
                         onSetBitPerfect = { appVm.updatePref(BitPerfectModeKey, it) },
+                    )
+                }
+
+                composable("rewrap") {
+                    com.aria.music.ui.screens.recap.RewrapStoryScreen(
+                        history = history,
+                        onClose = { navController.popBackStack() },
+                    )
+                }
+
+                composable("dev_space") {
+                    com.aria.music.ui.screens.devspace.DevSpaceScreen(
+                        bottomPadding = PaddingValues(bottom = 24.dp),
+                        onBack = { navController.popBackStack() },
                     )
                 }
 
@@ -988,6 +1029,70 @@ private fun AriaRoot(
                 cachedList = cachedList.filterNot { it.mediaId == id }
             },
             onDismiss = { showStorageCacheSheet = false },
+        )
+    }
+
+    // Sora Waves 5 & 6 Dialogs
+    if (showGestureStudio) {
+        com.aria.music.ui.screens.gesture.GestureStudioDialog(
+            currentDoubleTap = settings.playerDoubleTapAction,
+            swipeEnabled = settings.swipeActionsEnabled,
+            onSelectDoubleTap = { appVm.updatePref(com.aria.music.constants.PlayerDoubleTapActionKey, it.name) },
+            onToggleSwipe = { appVm.updatePref(com.aria.music.constants.SwipeActionsEnabledKey, it) },
+            onDismiss = { showGestureStudio = false },
+        )
+    }
+
+    if (showLanRemoteDialog) {
+        com.aria.music.ui.screens.wave56.LanRemoteDialog(
+            snapshotProvider = {
+                com.aria.music.link.LanRemoteServer.RemoteSnapshot(
+                    title = currentTrack?.title ?: "Aria",
+                    artist = currentTrack?.artistText.orEmpty(),
+                    isPlaying = isPlaying,
+                )
+            },
+            onPlayPause = { controller.togglePlayPause() },
+            onNext = { controller.skipNext() },
+            onPrev = { controller.skipPrevious() },
+            onDismiss = { showLanRemoteDialog = false },
+        )
+    }
+
+    if (showDlnaDialog) {
+        com.aria.music.ui.screens.wave56.DlnaScannerDialog(onDismiss = { showDlnaDialog = false })
+    }
+
+    if (showUpdaterDialog) {
+        com.aria.music.ui.screens.wave56.UpdaterDialog(onDismiss = { showUpdaterDialog = false })
+    }
+
+    if (showPresetPackDialog) {
+        com.aria.music.ui.screens.wave56.PresetPackDialog(
+            settings = settings,
+            onExportJson = { name, body ->
+                pendingExportText = body
+                pendingExportLabel = name
+                exportTextLauncher.launch(name)
+            },
+            onImportPack = { pack ->
+                appVm.updatePref(AppFontKey, pack.appFont)
+                appVm.updatePref(com.aria.music.constants.ThemeModeKey, pack.themeMode)
+                appVm.updatePref(DynamicColorKey, false)
+                appVm.updatePref(SeedColorKey, pack.seedColorArgb)
+                appVm.updatePref(AmoledDarkKey, pack.amoledDark)
+                appVm.updatePref(com.aria.music.constants.PlayerStyleKey, pack.playerStyle)
+                appVm.updatePref(com.aria.music.constants.PlayerBackdropStyleKey, pack.playerBackdropStyle)
+                appVm.updatePref(com.aria.music.constants.SeekBarStyleKey, pack.seekBarStyle)
+                appVm.updatePref(com.aria.music.constants.ArtworkRadiusDpKey, pack.artworkRadiusDp)
+                appVm.updatePref(CrossfeedPresetKey, pack.crossfeedPreset)
+                appVm.updatePref(EqEnabledKey, pack.eqEnabled)
+                appVm.updatePref(com.aria.music.constants.EqTenBandKey, pack.eqTenBand)
+                appVm.updatePref(EqBandLevelsKey, pack.eqBandLevels.joinToString(","))
+                appVm.updatePref(Eq10BandLevelsKey, pack.eq10BandLevels.joinToString(","))
+                appVm.setProFx(pack.eightDSpeed, pack.stageWidthPct, pack.tubeWarmth, pack.compAmount)
+            },
+            onDismiss = { showPresetPackDialog = false },
         )
     }
 

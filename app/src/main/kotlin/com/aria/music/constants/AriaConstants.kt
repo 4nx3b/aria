@@ -256,3 +256,6 @@ val AutoSwitchDeviceProfileKey = booleanPreferencesKey("auto_switch_device_profi
 val LyricsCenteredKey = booleanPreferencesKey("lyrics_centered")
 val LyricsInactiveBlurKey = booleanPreferencesKey("lyrics_inactive_blur")
 val LyricsLineSpacingKey = floatPreferencesKey("lyrics_line_spacing")
+
+// Sora Wave 6: TV / D-Pad Focus Layout Mode
+val TvFocusModeKey = booleanPreferencesKey("tv_focus_mode")

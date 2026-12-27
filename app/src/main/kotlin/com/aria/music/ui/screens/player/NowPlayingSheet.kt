@@ -367,7 +367,7 @@ fun NowPlayingScreen(
                     .weight(1f)
                     .fillMaxWidth(),
             ) {
-                val isWide = settings.forceTabletLayout || maxWidth >= 600.dp
+                val isWide = settings.forceTabletLayout || settings.tvFocusMode || maxWidth >= 600.dp
                 val handleDoubleTap: () -> Unit = {
                     when (settings.playerDoubleTapAction) {
                         PlayerGestureAction.LIKE -> {
@@ -959,6 +959,10 @@ fun NowPlayingScreen(
                         SignalRow("Stream size", String.format("%.1f MB", it / (1024.0 * 1024.0)))
                     }
                 }
+                val crossmixPlan = remember(track.id, queue, currentIndex) {
+                    com.aria.music.crossmix.CrossmixPlanner.recommend(track, queue.getOrNull(currentIndex + 1))
+                }
+                SignalRow("CrossMix suggestion", "${crossmixPlan.recommendedMode.label}${if (crossmixPlan.recommendedSeconds > 0) " (${crossmixPlan.recommendedSeconds}s)" else ""}")
                 Button(
                     onClick = {
                         showSignalSheet = false

@@ -195,6 +195,13 @@ fun SettingsScreen(
     onOpenProfileSpaces: () -> Unit = {},
     onOpenStorageManager: () -> Unit = {},
     onImportCsvPlaylist: () -> Unit = {},
+    onOpenRewrap: () -> Unit = {},
+    onOpenDevSpace: () -> Unit = {},
+    onOpenGestureStudio: () -> Unit = {},
+    onOpenLanRemote: () -> Unit = {},
+    onOpenDlnaScanner: () -> Unit = {},
+    onCheckUpdates: () -> Unit = {},
+    onOpenPresetPacks: () -> Unit = {},
     onReplayOnboarding: () -> Unit = {},
     savedAccounts: List<AriaPreferencesRepository.SavedYouTubeSlot> = emptyList(),
     onSaveAccountSlot: () -> Unit = {},
@@ -955,14 +962,22 @@ fun SettingsScreen(
             }
         }
 
-        // SOCIAL, MULTI-SOURCE, RECOGNITION & CAST (ArchiveTune Waves 5 & 6)
-        if (matches("lastfm", "listenbrainz", "discord", "scrobble", "webdav", "cloud", "sync", "listen together", "room", "jiosaavn", "deezer", "soundcloud", "qobuz", "tidal", "spotify", "telegram", "source", "recognition", "shazam", "cast")) {
-            item { GroupHeader("Social, Cloud Sync, Sources & Cast") }
-            item { SettingsActionRow("Scrobbling, Discord & Cloud Sync", "Last.fm, ListenBrainz, Discord RPC, SAF folder & WebDAV", 0, 5, Icons.Rounded.Backup) { showIntegrationsDialog = true } }
-            item { SettingsActionRow("Listen Together", "WebSocket room sync, chat & moderation", 1, 5, Icons.Rounded.Person, onOpenListenTogether) }
-            item { SettingsActionRow("Audio Sources & Instance Health", "Priority router, JioSaavn, Deezer, SC, Qobuz, Tidal, Spotify & Telegram", 2, 5, Icons.Rounded.Search) { showSourcesDialog = true } }
-            item { SettingsActionRow("Identify music (Mic)", "5s acoustic capture via configurable AudD/ACRCloud endpoint", 3, 5, Icons.Rounded.Refresh) { showRecognitionDialog = true } }
-            item { SettingsActionRow("Cast / Wireless output", "Open Android Cast & wireless display settings", 4, 5, Icons.Rounded.Info) { CastHelper.openCastSettings(context) } }
+        // SOCIAL, MULTI-SOURCE, RECOGNITION & CAST (ArchiveTune Waves 5 & 6 + Sora Waves 5 & 6)
+        if (matches("lastfm", "listenbrainz", "discord", "scrobble", "webdav", "cloud", "sync", "listen together", "room", "jiosaavn", "deezer", "soundcloud", "qobuz", "tidal", "spotify", "telegram", "source", "recognition", "shazam", "cast", "lan", "remote", "dlna", "upnp", "rewrap", "recap", "gesture", "dev", "update", "changelog", "preset", "pack", "tv", "crossmix")) {
+            item { GroupHeader("Social, Cloud Sync, Sources & Sora Tools") }
+            item { SettingsActionRow("Scrobbling, Discord & Cloud Sync", "Last.fm, ListenBrainz, Discord RPC, SAF folder & WebDAV", 0, 13, Icons.Rounded.Backup) { showIntegrationsDialog = true } }
+            item { SettingsActionRow("Listen Together", "WebSocket room sync, chat & moderation", 1, 13, Icons.Rounded.Person, onOpenListenTogether) }
+            item { SettingsActionRow("Audio Sources & Instance Health", "Priority router, JioSaavn, Deezer, SC, Qobuz, Tidal, Spotify & Telegram", 2, 13, Icons.Rounded.Search) { showSourcesDialog = true } }
+            item { SettingsActionRow("Identify music (Mic)", "5s acoustic capture via configurable AudD/ACRCloud endpoint", 3, 13, Icons.Rounded.Refresh) { showRecognitionDialog = true } }
+            item { SettingsActionRow("Cast / Wireless output", "Open Android Cast & wireless display settings", 4, 13, Icons.Rounded.Info) { CastHelper.openCastSettings(context) } }
+            item { SettingsActionRow("LAN Remote Control Server", "PIN-protected Wi-Fi browser controller for phone/TV/PC", 5, 13, Icons.Rounded.Refresh, onOpenLanRemote) }
+            item { SettingsActionRow("DLNA / Local Receivers (FOSS)", "Scan Wi-Fi via SSDP multicast (no Play Services)", 6, 13, Icons.Rounded.Search, onOpenDlnaScanner) }
+            item { SettingsActionRow("Aria Rewrap (Story Recap)", "Swipeable recap slides + shareable receipt PNG", 7, 13, Icons.Rounded.Check, onOpenRewrap) }
+            item { SettingsActionRow("Gesture Studio (Live Preview)", "Test & customize double-tap & swipe track gestures", 8, 13, Icons.Rounded.Info, onOpenGestureStudio) }
+            item { SettingsActionRow("Theme & DSP Preset Packs", "Import/export safe JSON appearance & EQ bundles", 9, 13, Icons.Rounded.Upload, onOpenPresetPacks) }
+            item { SettingsActionRow("Developer Space & Perf Monitor", "Live JVM/native heap, Rust status & InnerTube probe", 10, 13, Icons.Rounded.BugReport, onOpenDevSpace) }
+            item { SettingsActionRow("Check for updates & changelog", "Query GitHub Releases for newer signed Aria builds", 11, 13, Icons.Rounded.Download, onCheckUpdates) }
+            item { SettingsSwitchRow("TV / D-Pad wide focus mode", "Force wide two-pane layout for Android TV boxes", settings.tvFocusMode, 12, 13) { setPref(com.aria.music.constants.TvFocusModeKey, it) } }
         }
 
         // ABOUT

@@ -108,6 +108,7 @@ import com.aria.music.constants.PeqEnabledKey
 import com.aria.music.constants.PeqProfileJsonKey
 import com.aria.music.constants.StageWidthPctKey
 import com.aria.music.constants.TubeWarmthKey
+import com.aria.music.constants.TvFocusModeKey
 import com.aria.music.constants.SkipSilenceKey
 import com.aria.music.constants.SofterLightKey
 import com.aria.music.constants.SpectrumVisualizerKey
@@ -270,6 +271,7 @@ class AriaPreferencesRepository @Inject constructor(
             peqProfileJson = prefs[PeqProfileJsonKey].orEmpty(),
             deviceAudioProfilesJson = prefs[DeviceAudioProfilesJsonKey].orEmpty(),
             autoSwitchDeviceProfile = prefs[AutoSwitchDeviceProfileKey] ?: false,
+            tvFocusMode = prefs[TvFocusModeKey] ?: false,
         )
     }
 

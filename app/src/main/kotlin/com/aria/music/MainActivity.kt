@@ -98,6 +98,8 @@ import com.aria.music.constants.EqEnabledKey
 import com.aria.music.constants.EqPresetKey
 import com.aria.music.constants.LyricsRomanizeKey
 import com.aria.music.constants.LyricsSyncOffsetMsKey
+import com.aria.music.constants.ListenTogetherNameKey
+import com.aria.music.constants.ListenTogetherServerKey
 import com.aria.music.constants.OnboardingCompletedKey
 import com.aria.music.constants.ReverbStrengthKey
 import com.aria.music.constants.SeedColorKey
@@ -120,6 +122,7 @@ import com.aria.music.ui.screens.details.RemotePlaylistDetailScreen
 import com.aria.music.ui.screens.downloads.DownloadsScreen
 import com.aria.music.ui.screens.home.HomeScreen
 import com.aria.music.ui.screens.library.LibraryScreen
+import com.aria.music.ui.screens.listentogether.ListenTogetherScreen
 import com.aria.music.ui.screens.onboarding.OnboardingScreen
 import com.aria.music.ui.screens.player.AcousticAuditDialog
 import com.aria.music.ui.screens.player.AudioEffectsSheet
@@ -228,6 +231,7 @@ private fun AriaRoot(
 
     val settings by appVm.settings.collectAsState()
     val account by appVm.account.collectAsState()
+    val savedAccounts by appVm.savedAccounts.collectAsState()
     val likedSongs by appVm.likedSongs.collectAsState()
     val likedIds by appVm.likedSongIds.collectAsState()
     val playlists by appVm.playlists.collectAsState()
@@ -280,6 +284,10 @@ private fun AriaRoot(
     val importBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri -> if (uri != null) appVm.importBackup(uri) }
+
+    val safSyncFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { uri -> if (uri != null) appVm.syncBackupToSafFolder(uri) }
 
     var pendingExportText by remember { mutableStateOf("") }
     var pendingExportLabel by remember { mutableStateOf("file") }
@@ -622,6 +630,31 @@ private fun AriaRoot(
                             exportTextLauncher.launch(fileName)
                         },
                         onReplayOnboarding = { navController.navigate("onboarding") },
+                        savedAccounts = savedAccounts,
+                        onSaveAccountSlot = { appVm.saveCurrentAccountSlot() },
+                        onSwitchAccountSlot = { appVm.switchAccountSlot(it) },
+                        onOpenListenTogether = { navController.navigate("listen_together") },
+                        onPickSafSyncFolder = { safSyncFolderLauncher.launch(null) },
+                        onUploadWebDav = { u, usr, p -> appVm.uploadBackupWebDav(u, usr, p) },
+                        onRestoreWebDav = { u, usr, p -> appVm.restoreBackupWebDav(u, usr, p) },
+                        onRecognitionMatchSearch = { navController.navigate("search") },
+                    )
+                }
+
+                composable("listen_together") {
+                    ListenTogetherScreen(
+                        manager = appVm.listenTogetherManager,
+                        defaultServerUrl = settings.listenTogetherServer,
+                        defaultDisplayName = settings.listenTogetherName.ifBlank { account.name },
+                        currentTrackId = currentTrack?.id,
+                        currentPositionMs = controller.positionMs.value,
+                        isPlaying = isPlaying,
+                        bottomPadding = PaddingValues(bottom = 24.dp),
+                        onSaveConfig = { srv, nm ->
+                            appVm.updatePref(ListenTogetherServerKey, srv)
+                            appVm.updatePref(ListenTogetherNameKey, nm)
+                        },
+                        onBack = { navController.popBackStack() },
                     )
                 }
 

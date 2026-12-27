@@ -17,6 +17,7 @@ import com.aria.music.constants.ArtworkPlayerThemeKey
 import com.aria.music.constants.AudioNormalizationKey
 import com.aria.music.constants.AudioQuality
 import com.aria.music.constants.AudioQualityKey
+import com.aria.music.constants.AudioSourceOrderKey
 import com.aria.music.constants.AuthUserKey
 import com.aria.music.constants.AutoMixMode
 import com.aria.music.constants.AutoMixModeKey
@@ -32,6 +33,7 @@ import com.aria.music.constants.DataSaverKey
 import com.aria.music.constants.DataSyncIdKey
 import com.aria.music.constants.DeezerArlKey
 import com.aria.music.constants.DisabledLyricsProvidersKey
+import com.aria.music.constants.DiscordTokenKey
 import com.aria.music.constants.DynamicColorKey
 import com.aria.music.constants.Eq10BandLevelsKey
 import com.aria.music.constants.EqBandLevelsKey
@@ -43,6 +45,25 @@ import com.aria.music.constants.FloatingBlurKey
 import com.aria.music.constants.ForceTabletLayoutKey
 import com.aria.music.constants.CanvasMotionEnabledKey
 import com.aria.music.constants.InnerTubeCookieKey
+import com.aria.music.constants.LastFmApiKeyKey
+import com.aria.music.constants.LastFmApiSecretKey
+import com.aria.music.constants.LastFmSessionKeyKey
+import com.aria.music.constants.LastFmUsernameKey
+import com.aria.music.constants.ListenBrainzTokenKey
+import com.aria.music.constants.ListenTogetherNameKey
+import com.aria.music.constants.ListenTogetherServerKey
+import com.aria.music.constants.QobuzInstanceUrlKey
+import com.aria.music.constants.RecognitionApiTokenKey
+import com.aria.music.constants.RecognitionEndpointUrlKey
+import com.aria.music.constants.SavedAccountsJsonKey
+import com.aria.music.constants.SoundCloudClientIdKey
+import com.aria.music.constants.SpotifyBearerTokenKey
+import com.aria.music.constants.TelegramBotTokenKey
+import com.aria.music.constants.TidalInstanceUrlKey
+import com.aria.music.constants.WebDavPasswordKey
+import com.aria.music.constants.WebDavUrlKey
+import com.aria.music.constants.WebDavUserKey
+import com.aria.music.sources.AudioSourceId
 import com.aria.music.constants.LyricsFontScaleKey
 import com.aria.music.constants.LyricsKeepScreenOnKey
 import com.aria.music.constants.LyricsProviderId
@@ -128,6 +149,15 @@ class AriaPreferencesRepository @Inject constructor(
             val parsed10 = eq10LevelsRaw.split(",").mapNotNull { it.toIntOrNull() }
             if (parsed10.size == 10) parsed10 else AriaSettings.resampleEqBands(eqLevels, 10)
         }
+        val srcOrderRaw = prefs[AudioSourceOrderKey]
+        val srcOrder = if (srcOrderRaw.isNullOrBlank()) {
+            AudioSourceId.entries
+        } else {
+            val parsed = srcOrderRaw.split(",").mapNotNull { name ->
+                runCatching { AudioSourceId.valueOf(name) }.getOrNull()
+            }
+            (parsed + AudioSourceId.entries).distinct()
+        }
         AriaSettings(
             audioQuality = prefs[AudioQualityKey].toEnum(AudioQuality.AUTO),
             streamBackend = prefs[StreamBackendKey].toEnum(StreamBackend.INNERTUBEX),
@@ -186,6 +216,25 @@ class AriaPreferencesRepository @Inject constructor(
             spectrumVisualizerEnabled = prefs[SpectrumVisualizerKey] ?: true,
             aiContentFilter = prefs[AiContentFilterKey] ?: false,
             onboardingCompleted = prefs[OnboardingCompletedKey] ?: true,
+            lastFmApiKey = prefs[LastFmApiKeyKey].orEmpty(),
+            lastFmApiSecret = prefs[LastFmApiSecretKey].orEmpty(),
+            lastFmUsername = prefs[LastFmUsernameKey].orEmpty(),
+            lastFmSessionKey = prefs[LastFmSessionKeyKey].orEmpty(),
+            listenBrainzToken = prefs[ListenBrainzTokenKey].orEmpty(),
+            discordToken = prefs[DiscordTokenKey].orEmpty(),
+            webDavUrl = prefs[WebDavUrlKey].orEmpty(),
+            webDavUser = prefs[WebDavUserKey].orEmpty(),
+            webDavPassword = prefs[WebDavPasswordKey].orEmpty(),
+            listenTogetherServer = prefs[ListenTogetherServerKey].orEmpty(),
+            listenTogetherName = prefs[ListenTogetherNameKey].orEmpty(),
+            audioSourceOrder = srcOrder,
+            soundCloudClientId = prefs[SoundCloudClientIdKey].orEmpty(),
+            qobuzInstanceUrl = prefs[QobuzInstanceUrlKey].orEmpty(),
+            tidalInstanceUrl = prefs[TidalInstanceUrlKey].orEmpty(),
+            spotifyBearerToken = prefs[SpotifyBearerTokenKey].orEmpty(),
+            telegramBotToken = prefs[TelegramBotTokenKey].orEmpty(),
+            recognitionEndpointUrl = prefs[RecognitionEndpointUrlKey].orEmpty(),
+            recognitionApiToken = prefs[RecognitionApiTokenKey].orEmpty(),
         )
     }
 
@@ -232,6 +281,69 @@ class AriaPreferencesRepository @Inject constructor(
         YouTube.authUser = null
         YouTube.pageId = null
         YouTube.useLoginForBrowse = false
+    }
+
+    /** #49 Multi-account quick switcher: stores saved YouTube Music sessions in DataStore JSON. */
+    @kotlinx.serialization.Serializable
+    data class SavedYouTubeSlot(
+        val id: String,
+        val name: String,
+        val email: String,
+        val cookie: String,
+        val visitorData: String = "",
+        val dataSyncId: String = "",
+        val authUser: String = "",
+        val pageId: String = "",
+        val photoUrl: String = "",
+    )
+
+    private val slotsJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+
+    val savedAccountsFlow: Flow<List<SavedYouTubeSlot>> = context.dataStore.data.map { prefs ->
+        val raw = prefs[SavedAccountsJsonKey].orEmpty()
+        if (raw.isBlank()) emptyList()
+        else runCatching { slotsJson.decodeFromString<List<SavedYouTubeSlot>>(raw) }.getOrDefault(emptyList())
+    }
+
+    suspend fun saveCurrentAccountSlot(): Boolean {
+        val prefs = context.dataStore.data.first()
+        val cookie = prefs[InnerTubeCookieKey]?.takeIf { hasYouTubeAuthCookie(it) } ?: return false
+        val name = prefs[AccountNameKey].orEmpty().ifBlank { "YouTube Account" }
+        val email = prefs[AccountEmailKey].orEmpty()
+        val id = (email.ifBlank { name } + "_" + prefs[PageIdKey].orEmpty()).trim('_')
+        val newSlot = SavedYouTubeSlot(
+            id = id,
+            name = name,
+            email = email,
+            cookie = cookie,
+            visitorData = prefs[VisitorDataKey].orEmpty(),
+            dataSyncId = prefs[DataSyncIdKey].orEmpty(),
+            authUser = prefs[AuthUserKey].orEmpty(),
+            pageId = prefs[PageIdKey].orEmpty(),
+            photoUrl = prefs[AccountPhotoUrlKey].orEmpty(),
+        )
+        context.dataStore.edit { p ->
+            val current = runCatching {
+                slotsJson.decodeFromString<List<SavedYouTubeSlot>>(p[SavedAccountsJsonKey].orEmpty())
+            }.getOrDefault(emptyList())
+            val next = (current.filterNot { it.id == id } + newSlot).takeLast(6)
+            p[SavedAccountsJsonKey] = slotsJson.encodeToString(kotlinx.serialization.builtins.ListSerializer(SavedYouTubeSlot.serializer()), next)
+        }
+        return true
+    }
+
+    suspend fun switchToAccountSlot(slot: SavedYouTubeSlot) {
+        context.dataStore.edit { p ->
+            p[InnerTubeCookieKey] = slot.cookie
+            p[VisitorDataKey] = slot.visitorData
+            p[DataSyncIdKey] = slot.dataSyncId
+            p[AuthUserKey] = slot.authUser
+            p[PageIdKey] = slot.pageId
+            p[AccountNameKey] = slot.name
+            p[AccountEmailKey] = slot.email
+            p[AccountPhotoUrlKey] = slot.photoUrl
+        }
+        restoreYouTubeSession()
     }
 
     suspend fun <T> set(key: Preferences.Key<T>, value: T) {

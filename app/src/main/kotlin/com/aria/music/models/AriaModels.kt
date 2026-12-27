@@ -11,6 +11,7 @@ import com.aria.music.constants.PlayerGestureAction
 import com.aria.music.constants.PlayerStyle
 import com.aria.music.constants.StreamBackend
 import com.aria.music.constants.ThemeMode
+import com.aria.music.sources.AudioSourceId
 import kotlinx.serialization.Serializable
 
 @Immutable
@@ -213,6 +214,27 @@ data class AriaSettings(
     val spectrumVisualizerEnabled: Boolean = true,
     val aiContentFilter: Boolean = false,
     val onboardingCompleted: Boolean = true,
+    // Wave 5: Social, Scrobbling, Cloud Sync & Listen Together
+    val lastFmApiKey: String = "",
+    val lastFmApiSecret: String = "",
+    val lastFmUsername: String = "",
+    val lastFmSessionKey: String = "",
+    val listenBrainzToken: String = "",
+    val discordToken: String = "",
+    val webDavUrl: String = "",
+    val webDavUser: String = "",
+    val webDavPassword: String = "",
+    val listenTogetherServer: String = "",
+    val listenTogetherName: String = "",
+    // Wave 6: Multi-Source Router & Recognition
+    val audioSourceOrder: List<AudioSourceId> = AudioSourceId.entries,
+    val soundCloudClientId: String = "",
+    val qobuzInstanceUrl: String = "",
+    val tidalInstanceUrl: String = "",
+    val spotifyBearerToken: String = "",
+    val telegramBotToken: String = "",
+    val recognitionEndpointUrl: String = "",
+    val recognitionApiToken: String = "",
 ) {
     companion object {
         /** Smoothly resamples 5-band EQ levels to 10-band or vice-versa. */

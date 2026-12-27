@@ -125,7 +125,28 @@ import com.aria.music.constants.StreamBackendKey
 import com.aria.music.constants.SwipeActionsEnabledKey
 import com.aria.music.constants.ThemeMode
 import com.aria.music.constants.ThemeModeKey
+import com.aria.music.constants.AudioSourceOrderKey
+import com.aria.music.constants.DiscordTokenKey
+import com.aria.music.constants.LastFmApiKeyKey
+import com.aria.music.constants.LastFmApiSecretKey
+import com.aria.music.constants.LastFmSessionKeyKey
+import com.aria.music.constants.LastFmUsernameKey
+import com.aria.music.constants.ListenBrainzTokenKey
+import com.aria.music.constants.QobuzInstanceUrlKey
+import com.aria.music.constants.RecognitionApiTokenKey
+import com.aria.music.constants.RecognitionEndpointUrlKey
+import com.aria.music.constants.SoundCloudClientIdKey
+import com.aria.music.constants.SpotifyBearerTokenKey
+import com.aria.music.constants.TelegramBotTokenKey
+import com.aria.music.constants.TidalInstanceUrlKey
 import com.aria.music.constants.UiScaleKey
+import com.aria.music.constants.WebDavPasswordKey
+import com.aria.music.constants.WebDavUrlKey
+import com.aria.music.constants.WebDavUserKey
+import com.aria.music.data.preferences.AriaPreferencesRepository
+import com.aria.music.playback.CastHelper
+import com.aria.music.recognition.RecognitionConfig
+import com.aria.music.ui.screens.recognition.MusicRecognitionDialog
 import com.aria.music.models.AccountProfile
 import com.aria.music.models.AriaSettings
 import com.aria.music.models.CuratedSeedPalette
@@ -162,9 +183,20 @@ fun SettingsScreen(
     onClearLogs: () -> Unit,
     onExportDiagnostics: (String) -> Unit = {},
     onReplayOnboarding: () -> Unit = {},
+    savedAccounts: List<AriaPreferencesRepository.SavedYouTubeSlot> = emptyList(),
+    onSaveAccountSlot: () -> Unit = {},
+    onSwitchAccountSlot: (AriaPreferencesRepository.SavedYouTubeSlot) -> Unit = {},
+    onOpenListenTogether: () -> Unit = {},
+    onPickSafSyncFolder: () -> Unit = {},
+    onUploadWebDav: (url: String, user: String, pass: String) -> Unit = { _, _, _ -> },
+    onRestoreWebDav: (url: String, user: String, pass: String) -> Unit = { _, _, _ -> },
+    onRecognitionMatchSearch: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     var activeIcon by remember { mutableStateOf(AppIconManager.getCurrentIcon(context)) }
+    var showIntegrationsDialog by remember { mutableStateOf(false) }
+    var showSourcesDialog by remember { mutableStateOf(false) }
+    var showRecognitionDialog by remember { mutableStateOf(false) }
     @Suppress("UNCHECKED_CAST")
     fun <T : Any> setPref(key: androidx.datastore.preferences.core.Preferences.Key<T>, value: T) {
         onUpdatePref(key as androidx.datastore.preferences.core.Preferences.Key<Any>, value)
@@ -241,11 +273,11 @@ fun SettingsScreen(
         }
 
         // ACCOUNT
-        if (matches("account", "youtube", "sign in", "login", "guest", "visitor")) {
+        if (matches("account", "youtube", "sign in", "login", "guest", "visitor", "switch")) {
             item { GroupHeader("YouTube Music Account") }
             item {
                 Surface(
-                    shape = groupedItemShape(0, 2),
+                    shape = groupedItemShape(0, 3),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -295,10 +327,37 @@ fun SettingsScreen(
                     title = "Rotate guest session",
                     subtitle = "Refresh visitorData if playback hits bot checks",
                     index = 1,
-                    count = 2,
+                    count = 3,
                     icon = Icons.Rounded.Refresh,
                     onClick = onRotateGuestSession,
                 )
+            }
+            item {
+                Surface(
+                    shape = groupedItemShape(2, 3),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Quick account switcher (${savedAccounts.size})", style = MaterialTheme.typography.titleSmall)
+                            TextButton(onClick = onSaveAccountSlot, enabled = account.signedIn) { Text("Save current") }
+                        }
+                        if (savedAccounts.isNotEmpty()) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(savedAccounts, key = { it.id }) { slot ->
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        onClick = { onSwitchAccountSlot(slot) },
+                                    ) {
+                                        Text(slot.name, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -786,6 +845,16 @@ fun SettingsScreen(
             }
         }
 
+        // SOCIAL, MULTI-SOURCE, RECOGNITION & CAST (ArchiveTune Waves 5 & 6)
+        if (matches("lastfm", "listenbrainz", "discord", "scrobble", "webdav", "cloud", "sync", "listen together", "room", "jiosaavn", "deezer", "soundcloud", "qobuz", "tidal", "spotify", "telegram", "source", "recognition", "shazam", "cast")) {
+            item { GroupHeader("Social, Cloud Sync, Sources & Cast") }
+            item { SettingsActionRow("Scrobbling, Discord & Cloud Sync", "Last.fm, ListenBrainz, Discord RPC, SAF folder & WebDAV", 0, 5, Icons.Rounded.Backup) { showIntegrationsDialog = true } }
+            item { SettingsActionRow("Listen Together", "WebSocket room sync, chat & moderation", 1, 5, Icons.Rounded.Person, onOpenListenTogether) }
+            item { SettingsActionRow("Audio Sources & Instance Health", "Priority router, JioSaavn, Deezer, SC, Qobuz, Tidal, Spotify & Telegram", 2, 5, Icons.Rounded.Search) { showSourcesDialog = true } }
+            item { SettingsActionRow("Identify music (Mic)", "5s acoustic capture via configurable AudD/ACRCloud endpoint", 3, 5, Icons.Rounded.Refresh) { showRecognitionDialog = true } }
+            item { SettingsActionRow("Cast / Wireless output", "Open Android Cast & wireless display settings", 4, 5, Icons.Rounded.Info) { CastHelper.openCastSettings(context) } }
+        }
+
         // ABOUT
         if (matches("about", "aria", "license", "credits", "mochy", "mornye", "archivetune", "sora")) {
             item { GroupHeader("About Aria") }
@@ -886,6 +955,54 @@ fun SettingsScreen(
                 ) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { showLyricsTokensDialog = false }) { Text("Cancel") } },
+        )
+    }
+
+    if (showIntegrationsDialog) {
+        IntegrationsDialog(
+            settings = settings,
+            onSave = { lk, ls, lu, lsk, lb, dt, wu, wus, wp ->
+                setPref(LastFmApiKeyKey, lk)
+                setPref(LastFmApiSecretKey, ls)
+                setPref(LastFmUsernameKey, lu)
+                setPref(LastFmSessionKeyKey, lsk)
+                setPref(ListenBrainzTokenKey, lb)
+                setPref(DiscordTokenKey, dt)
+                setPref(WebDavUrlKey, wu)
+                setPref(WebDavUserKey, wus)
+                setPref(WebDavPasswordKey, wp)
+            },
+            onPickSafFolder = onPickSafSyncFolder,
+            onUploadWebDavNow = onUploadWebDav,
+            onRestoreWebDavNow = onRestoreWebDav,
+            onDismiss = { showIntegrationsDialog = false },
+        )
+    }
+
+    if (showSourcesDialog) {
+        SourcesDialog(
+            settings = settings,
+            onSave = { orderCsv, sc, qb, td, sp, tg, re, rt ->
+                setPref(AudioSourceOrderKey, orderCsv)
+                setPref(SoundCloudClientIdKey, sc)
+                setPref(QobuzInstanceUrlKey, qb)
+                setPref(TidalInstanceUrlKey, td)
+                setPref(SpotifyBearerTokenKey, sp)
+                setPref(TelegramBotTokenKey, tg)
+                setPref(RecognitionEndpointUrlKey, re)
+                setPref(RecognitionApiTokenKey, rt)
+            },
+            onDismiss = { showSourcesDialog = false },
+        )
+    }
+
+    if (showRecognitionDialog) {
+        MusicRecognitionDialog(
+            config = RecognitionConfig(settings.recognitionEndpointUrl, settings.recognitionApiToken),
+            onMatchFound = { match ->
+                onRecognitionMatchSearch("${match.title} ${match.artist}")
+            },
+            onDismiss = { showRecognitionDialog = false },
         )
     }
 }

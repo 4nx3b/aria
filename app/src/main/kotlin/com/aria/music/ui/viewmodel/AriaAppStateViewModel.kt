@@ -24,6 +24,8 @@ import com.aria.music.constants.ReverbStrengthKey
 import com.aria.music.constants.SkipSilenceKey
 import com.aria.music.constants.VirtualizerKey
 import com.aria.music.data.backup.BackupRestoreManager
+import com.aria.music.data.backup.CloudBackupManager
+import com.aria.music.listentogether.ListenTogetherManager
 import com.aria.music.data.db.AriaDao
 import com.aria.music.data.db.FollowedArtistEntity
 import com.aria.music.data.db.PinnedItemEntity
@@ -82,6 +84,7 @@ class AriaAppStateViewModel @Inject constructor(
     val effectsManager: AudioEffectsManager,
     val offlineCacheManager: OfflineCacheManager,
     val backupManager: BackupRestoreManager,
+    val listenTogetherManager: ListenTogetherManager,
     private val acousticAuditor: AcousticAuditor,
     private val dao: AriaDao,
     private val lyricsRepository: AriaLyricsRepository,
@@ -93,6 +96,9 @@ class AriaAppStateViewModel @Inject constructor(
 
     val account: StateFlow<AccountProfile> = preferences.accountFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, AccountProfile())
+
+    val savedAccounts: StateFlow<List<AriaPreferencesRepository.SavedYouTubeSlot>> = preferences.savedAccountsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val likedSongs: StateFlow<List<SongEntity>> = dao.observeLikedSongs()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -741,6 +747,57 @@ class AriaAppStateViewModel @Inject constructor(
 
     fun clearBackupNotice() {
         _backupNotice.value = null
+    }
+
+    fun saveCurrentAccountSlot() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ok = preferences.saveCurrentAccountSlot()
+            _backupNotice.value = if (ok) "Saved current account for quick switching" else "Sign in first to save an account slot"
+        }
+    }
+
+    fun switchAccountSlot(slot: AriaPreferencesRepository.SavedYouTubeSlot) {
+        viewModelScope.launch(Dispatchers.IO) {
+            preferences.switchToAccountSlot(slot)
+            loadRemotePlaylists()
+            _backupNotice.value = "Switched to ${slot.name}"
+        }
+    }
+
+    fun uploadBackupWebDav(url: String, user: String, pass: String) {
+        viewModelScope.launch {
+            backupManager.buildBackupJson()
+                .onSuccess { jsonBody ->
+                    CloudBackupManager.uploadToWebDav(url, user, pass, jsonBody)
+                        .onSuccess { _backupNotice.value = "Backup uploaded to WebDAV" }
+                        .onFailure { _backupNotice.value = "WebDAV upload failed: ${it.message}" }
+                }
+                .onFailure { _backupNotice.value = "Backup failed: ${it.message}" }
+        }
+    }
+
+    fun restoreBackupWebDav(url: String, user: String, pass: String) {
+        viewModelScope.launch {
+            CloudBackupManager.downloadFromWebDav(url, user, pass)
+                .onSuccess { raw ->
+                    backupManager.importFromJson(raw)
+                        .onSuccess { c -> _backupNotice.value = "Restored $c items from WebDAV" }
+                        .onFailure { _backupNotice.value = "Restore parse failed: ${it.message}" }
+                }
+                .onFailure { _backupNotice.value = "WebDAV restore failed: ${it.message}" }
+        }
+    }
+
+    fun syncBackupToSafFolder(treeUri: android.net.Uri) {
+        viewModelScope.launch {
+            backupManager.buildBackupJson()
+                .onSuccess { jsonBody ->
+                    CloudBackupManager.writeToSafFolder(context, treeUri, "aria-cloud-backup.json", jsonBody)
+                        .onSuccess { _backupNotice.value = "Synced aria-cloud-backup.json to selected folder" }
+                        .onFailure { _backupNotice.value = "Folder sync failed: ${it.message}" }
+                }
+                .onFailure { _backupNotice.value = "Backup failed: ${it.message}" }
+        }
     }
 
     private fun directorySize(dir: File): Long {

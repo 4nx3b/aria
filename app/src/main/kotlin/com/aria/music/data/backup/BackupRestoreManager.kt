@@ -35,7 +35,7 @@ class BackupRestoreManager @Inject constructor(
         encodeDefaults = true
     }
 
-    suspend fun exportToUri(uri: Uri): Result<Int> = withContext(Dispatchers.IO) {
+    suspend fun buildBackupJson(): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val liked = dao.observeLikedSongs().first()
             val playlistsWithCount = dao.observePlaylists().first()
@@ -70,10 +70,18 @@ class BackupRestoreManager @Inject constructor(
                 pinnedItems = pins,
                 searchHistory = searches,
             )
+            json.encodeToString(snapshot)
+        }
+    }
+
+    suspend fun exportToUri(uri: Uri): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = buildBackupJson().getOrThrow()
             context.contentResolver.openOutputStream(uri)?.use { out ->
-                out.write(json.encodeToString(snapshot).toByteArray(Charsets.UTF_8))
+                out.write(payload.toByteArray(Charsets.UTF_8))
             } ?: error("Could not open output stream")
-            liked.size + exportedPlaylists.size + albums.size + artists.size
+            val decoded = json.decodeFromString<AriaBackup>(payload)
+            decoded.likedSongs.size + decoded.playlists.size + decoded.savedAlbums.size + decoded.followedArtists.size
         }
     }
 
@@ -82,6 +90,12 @@ class BackupRestoreManager @Inject constructor(
             val raw = context.contentResolver.openInputStream(uri)?.use {
                 it.bufferedReader(Charsets.UTF_8).readText()
             } ?: error("Could not read backup file")
+            importFromJson(raw).getOrThrow()
+        }
+    }
+
+    suspend fun importFromJson(raw: String): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
             val backup = json.decodeFromString<AriaBackup>(raw)
             var count = 0
 

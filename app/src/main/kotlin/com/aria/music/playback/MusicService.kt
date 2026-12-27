@@ -475,6 +475,32 @@ class MusicService : MediaLibraryService() {
             // Refresh SponsorBlock segments for YouTube tracks
             sponsorSegments = emptyList()
             skippedSegments.clear()
+            if (meta != null) {
+                val s = currentSettings
+                if (s.lastFmApiKey.isNotBlank() && s.lastFmSessionKey.isNotBlank()) {
+                    serviceScope.launch(Dispatchers.IO) {
+                        com.aria.music.integrations.LastFmClient.updateNowPlaying(
+                            com.aria.music.integrations.LastFmConfig(s.lastFmApiKey, s.lastFmApiSecret, s.lastFmSessionKey, s.lastFmUsername),
+                            meta.title,
+                            meta.artistText,
+                            meta.duration,
+                        )
+                    }
+                }
+                if (s.listenBrainzToken.isNotBlank()) {
+                    serviceScope.launch(Dispatchers.IO) {
+                        com.aria.music.integrations.ListenBrainzClient.submitNowPlaying(
+                            s.listenBrainzToken,
+                            meta.title,
+                            meta.artistText,
+                            meta.album?.title,
+                        )
+                    }
+                }
+                if (s.discordToken.isNotBlank()) {
+                    com.aria.music.integrations.DiscordRpcClient.updatePresence(s.discordToken, meta, player.isPlaying)
+                }
+            }
             if (currentSettings.sponsorBlockEnabled && mediaItem != null && !mediaItem.mediaId.startsWith("local_media_")) {
                 val vid = mediaItem.mediaId
                 serviceScope.launch(Dispatchers.IO) {
@@ -538,6 +564,9 @@ class MusicService : MediaLibraryService() {
                 metadata = curMeta,
                 durationMs = player.duration.coerceAtLeast(0L),
             )
+            if (currentSettings.discordToken.isNotBlank()) {
+                com.aria.music.integrations.DiscordRpcClient.updatePresence(currentSettings.discordToken, curMeta, isPlaying)
+            }
             persistQueue()
         }
 
@@ -594,6 +623,25 @@ class MusicService : MediaLibraryService() {
                 ),
             )
             stateBus.markCached(meta.id)
+            val s = currentSettings
+            if (playedMs >= 30_000L) {
+                if (s.lastFmApiKey.isNotBlank() && s.lastFmSessionKey.isNotBlank()) {
+                    com.aria.music.integrations.LastFmClient.scrobble(
+                        com.aria.music.integrations.LastFmConfig(s.lastFmApiKey, s.lastFmApiSecret, s.lastFmSessionKey, s.lastFmUsername),
+                        meta.title,
+                        meta.artistText,
+                        album = meta.album?.title,
+                    )
+                }
+                if (s.listenBrainzToken.isNotBlank()) {
+                    com.aria.music.integrations.ListenBrainzClient.submitListen(
+                        s.listenBrainzToken,
+                        meta.title,
+                        meta.artistText,
+                        album = meta.album?.title,
+                    )
+                }
+            }
         }
     }
 
@@ -654,7 +702,80 @@ class MusicService : MediaLibraryService() {
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }
+
+        // #47 Android Auto MediaLibraryService browse tree
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            params: LibraryParams?,
+        ): ListenableFuture<androidx.media3.session.LibraryResult<MediaItem>> {
+            val root = MediaItem.Builder()
+                .setMediaId("aria_root")
+                .setMediaMetadata(
+                    androidx.media3.common.MediaMetadata.Builder()
+                        .setTitle("Aria")
+                        .setIsBrowsable(true)
+                        .setIsPlayable(false)
+                        .setMediaType(androidx.media3.common.MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
+                        .build(),
+                )
+                .build()
+            return Futures.immediateFuture(androidx.media3.session.LibraryResult.ofItem(root, params))
+        }
+
+        override fun onGetChildren(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            parentId: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<androidx.media3.session.LibraryResult<com.google.common.collect.ImmutableList<MediaItem>>> {
+            val items: List<MediaItem> = when (parentId) {
+                "aria_root" -> listOf(
+                    autoFolder("auto_liked", "Liked Songs"),
+                    autoFolder("auto_recent", "Recently Played"),
+                    autoFolder("auto_playlists", "Playlists"),
+                )
+                "auto_liked" -> runBlocking(Dispatchers.IO) {
+                    dao.observeLikedSongs().first().take(50).map { it.toMediaMetadata().toMediaItem() }
+                }
+                "auto_recent" -> runBlocking(Dispatchers.IO) {
+                    dao.observeRecentlyPlayed(40).first().map { it.toMediaMetadata().toMediaItem() }
+                }
+                "auto_playlists" -> runBlocking(Dispatchers.IO) {
+                    dao.observePlaylists().first().map { pw ->
+                        autoFolder("auto_pl_${pw.playlist.id}", "${pw.playlist.name} (${pw.songCount})")
+                    }
+                }
+                else -> if (parentId.startsWith("auto_pl_")) {
+                    val plId = parentId.removePrefix("auto_pl_")
+                    runBlocking(Dispatchers.IO) {
+                        dao.observePlaylistSongs(plId).first().take(100).map { it.toMediaMetadata().toMediaItem() }
+                    }
+                } else emptyList()
+            }
+            return Futures.immediateFuture(
+                androidx.media3.session.LibraryResult.ofItemList(
+                    com.google.common.collect.ImmutableList.copyOf(items),
+                    params,
+                ),
+            )
+        }
     }
+
+    private fun autoFolder(id: String, title: String): MediaItem =
+        MediaItem.Builder()
+            .setMediaId(id)
+            .setMediaMetadata(
+                androidx.media3.common.MediaMetadata.Builder()
+                    .setTitle(title)
+                    .setIsBrowsable(true)
+                    .setIsPlayable(false)
+                    .setMediaType(androidx.media3.common.MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS)
+                    .build(),
+            )
+            .build()
 
     private fun startSleepTimer(durationMs: Long) {
         cancelSleepTimer()
@@ -733,6 +854,7 @@ class MusicService : MediaLibraryService() {
 
     override fun onDestroy() {
         commitActiveListen()
+        com.aria.music.integrations.DiscordRpcClient.clearPresence()
         playReporter.onSongStop()
         persistQueue()
         cancelSleepTimer()

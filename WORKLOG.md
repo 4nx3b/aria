@@ -236,3 +236,25 @@ Execute Wave 3 (Items #17–#25) of the `4nx3b/ArchiveTune` porting roadmap: pla
   - Run `52105561067` ✅ **GREEN** — Released **`v1.0.15`** (`Aria-v1.0.15.apk`, 6,809,952 bytes, `versionCode=15`, `versionName=1.0.15`, V2 SHA-256 verified identical: `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`, both `.so` libs bundled).
 - **CI Status**: Green. Update installs cleanly in-place over `v1.0.13`..`v1.0.4`.
 - **Release URL**: https://github.com/4nx3b/aria/releases/tag/v1.0.15
+
+---
+
+## Round 9 — ArchiveTune Port Wave 4: Player Styles, Backdrops, Canvas, AOD, Icons & Diagnostics (2026-12-27)
+
+### Goal
+Execute Wave 4 (Items #26–#33): 7 selectable artwork styles, 8 backdrops, Canvas-style motion artwork, burn-in-safe AOD OLED mode, double-tap gesture customizer, UI scale & tablet two-pane override, `activity-alias` app icon switcher, uncaught exception crash/diagnostics bundle export, and 4×2 wide home screen widget.
+
+### Changes Implemented
+- **7 Player Styles & 8 Backdrops (`PlayerStyles.kt`, `NowPlayingSheet.kt`)**: `Aria Minimal`, `Flamingo`, `BitChord`, `Vinyl Turntable` (grooves + spinning spindle gated on playback/motion/Power Saver/RESUMED), `SimpMusic`, `Spatial`, `Vertical Card`; backdrops: `Ambient`, `Dynamic Mesh`, `Blurred Cover`, `OLED Black`, `Album Aurora`, `Monochrome`, `Static Tint`, `Apple Gradient`.
+- **Canvas Motion & AOD (`CanvasMotionArtwork.kt`, `AodPlayerOverlay.kt`)**: GPU-only Ken Burns drift (zero extra decoder RAM) and pure `#000000` AOD overlay with 30s anti-burn-in pixel shift & double-tap exit.
+- **Gestures, UI Scale & Tablet Override (`SettingsScreen.kt`, `MainActivity.kt`)**: configurable double-tap gesture (`Like`/`Lyrics`/`AOD`/`Skip next`/`Off`), `Density` UI scale (`0.85x–1.25x`), and Force two-pane override.
+- **Alt App Icons & Wide Widget (`AppIconManager.kt`, `AriaWideWidget.kt`, `AndroidManifest.xml`)**: 4 `<activity-alias>` launcher entries + 4×2 wide AppWidget updated alongside compact widget in `MusicService.kt`.
+- **Crash / Diagnostics Bundle (`AriaCrashHandler.kt`, `AriaApp.kt`)**: installs uncaught exception trap writing `aria_crashes/latest_crash.txt` and exports device/ABI/Rust/crash/playback-log bundle via SAF.
+
+### Commits & CI History
+- `b55de3c` — Wave 4 implementation.
+  - Run `52106652846` ❌ Failed (`CanvasMotionArtwork.kt:64` `Shape` vs `RoundedCornerShape`).
+- `7aebb46` — Updated `CanvasMotionArtwork.shape` to `RoundedCornerShape`.
+  - Run `52108903270` ✅ **GREEN** — Released **`v1.0.17`** (`Aria-v1.0.17.apk`, 6,828,556 bytes, `versionCode=17`, `versionName=1.0.17`, V2 SHA-256 verified identical: `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`).
+- **CI Status**: Green. Update installs cleanly in-place over `v1.0.15`..`v1.0.4`.
+- **Release URL**: https://github.com/4nx3b/aria/releases/tag/v1.0.17

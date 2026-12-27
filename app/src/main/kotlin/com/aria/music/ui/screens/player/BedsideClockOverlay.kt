@@ -61,7 +61,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Bedside / Nightstand Clock Player inspired by Sora (`ui/player/bedside/*`):
+ * Bedside / Nightstand Clock Player inspired by Sora (`ui/player/bedside`):
  * - Pure black OLED canvas with gentle anti-burn-in drift every 45s
  * - Keeps screen awake while visible, restores on exit
  * - User brightness dimmer slider + quick sleep timer chips

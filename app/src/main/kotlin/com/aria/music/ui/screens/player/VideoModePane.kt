@@ -53,7 +53,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 /**
- * Inline Music Video Mode inspired by Sora (`ui/player/video/*`).
+ * Inline Music Video Mode inspired by Sora (`ui/player/video`).
  * Streams the muted video track synced to Aria's main ExoPlayer position so
  * Aria's full Rust DSP chain (10-band EQ, crossfeed, reverb, SponsorBlock) keeps
  * running uninterrupted with zero double-audio echo.

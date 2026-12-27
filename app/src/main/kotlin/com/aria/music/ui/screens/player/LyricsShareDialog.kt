@@ -77,7 +77,7 @@ private enum class CardStyle(val label: String) {
 }
 
 /**
- * Song & Lyrics Poster Share Card Maker inspired by Sora (`ui/player/share/*`):
+ * Song & Lyrics Poster Share Card Maker inspired by Sora (`ui/player/share`):
  * 5 editorial templates (Artwork, Poster, Thermal Receipt, Midnight, Paper),
  * alignment toggle, watermark toggle, PNG share sheet, and Save to Gallery.
  */

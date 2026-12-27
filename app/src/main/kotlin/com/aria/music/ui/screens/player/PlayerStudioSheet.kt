@@ -30,7 +30,7 @@ import com.aria.music.models.AriaSettings
 import com.aria.music.ui.components.ExpressiveWavySeekBar
 
 /**
- * Player Layout Studio inspired by Sora (`ui/player/studio/*`):
+ * Player Layout Studio inspired by Sora (`ui/player/studio`):
  * Live interactive customization for Now Playing seek bar style, artwork frame,
  * corner radius, backdrop engine, Canvas motion, and bottom output pill.
  */

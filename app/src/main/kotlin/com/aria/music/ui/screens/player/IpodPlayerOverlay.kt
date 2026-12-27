@@ -90,7 +90,7 @@ private enum class IpodShellTheme(
 private enum class IpodScreenMode { NOW_PLAYING, UP_NEXT, COVER_FLOW }
 
 /**
- * Retro iPod Classic Click-Wheel Player inspired by Sora (`ui/player/ipod/*`):
+ * Retro iPod Classic Click-Wheel Player inspired by Sora (`ui/player/ipod`):
  * - Authentic circular drag gesture wheel (atan2 delta tracking + haptic detent ticks)
  * - Switchable brushed-metal chassis finishes (Silver, Obsidian, Rose, U2)
  * - 3 LCD modes cycled via MENU: Now Playing, Up Next Menu, and Cover Flow carousel

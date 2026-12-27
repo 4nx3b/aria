@@ -159,3 +159,34 @@ Survey `mornyeapp/Mornye`, `4nx3b/sora-private`, and `4nx3b/ArchiveTune` (respec
     - `lib/armeabi-v7a/libaria_core.so` — 267,888 bytes (262 KB)
 - **CI Status**: Green. Update installs cleanly in-place over `v1.0.10`, `v1.0.8`, `v1.0.6`, and `v1.0.4`.
 - **Release URL**: https://github.com/4nx3b/aria/releases/tag/v1.0.11
+
+---
+
+## Round 6 — ArchiveTune Port Wave 1: Audiophile, Acoustics & Rust DSP Powerhouse (2026-12-27)
+
+### Goal
+Execute Wave 1 (Items #1–#7) of the complete `4nx3b/ArchiveTune` porting roadmap: BS.2B Bauer Crossfeed, Bit-Perfect Mode + bidirectional conflict matrix, Spek-style Acoustic Quality Audit (1024-pt Rust FFT spectrogram), 10-band parametric EQ upgrade + JSON copy/import/reset, AutoMix transition modes, local ReplayGain/R128 tag support, and enhanced stream stats with nominal PCM bitrate math.
+
+### Changes Implemented
+- **Rust Native DSP (`rust/aria_core/src/dsp.rs`, `lib.rs`, `RustCore.kt`)**:
+  - Added lock-free `bit_perfect`, `band_count` (5 or 10), `crossfeed_mode` (`0..4`), `crossfeed_angle_deg` (`30..180`), and `automix_lpf_hz` atomics.
+  - Added zero-alloc `.bss` **BS.2B Bauer Crossfeed** stereo delay ring (`MAX_CROSSFEED_DELAY = 96`, exact `SPEAKER` angle, `BS2B` 700 Hz/-4.5 dB/260 µs, `CMOY` 700 Hz/-6.0 dB/260 µs, `JMEIER` 650 Hz/-9.5 dB/280 µs presets).
+  - Upgraded EQ engine to support both 5-band (`Q=1.15`) and 10-band (`31..16000 Hz`, `Q=1.41`) while keeping legacy `nativeSetDspParams` / `nativeEvaluateEqCurve` compatibility.
+  - Added **AutoMix** one-pole stereo low-pass filter sweep (`150..19500 Hz`) and **Bit-Perfect bypass** (zero sample modification, read-only metering).
+  - Extracted shared `fft_in_place` and added zero-alloc **1024-pt Hann radix-2 FFT spectrogram column** (`nativeComputeSpectrogramColumn` with strict JNI length checks).
+- **Acoustic Quality Audit (`playback/AcousticAuditor.kt`, `ui/screens/player/AcousticAuditDialog.kt`)**:
+  - Bounded 20-second `MediaExtractor` + `MediaCodec` PCM decode strictly on `Dispatchers.IO` (cancellable via `ensureActive()`, always releases codec/extractor, recycles bitmap on dialog dispose).
+  - Estimates cutoff kHz (85th-percentile floor walkdown), crest factor dB, and honest verdict (`True Lossless`, `High Quality Lossy`, `Suspected Upscaled`, `Low-Cutoff / Transcoded`).
+  - Animated Inferno spectrogram reveal with Y-axis frequency ticks, dashed cutoff line, and metric breakdown — reachable from Signal Path sheet, Player More sheet, and Track Action Sheet.
+- **Bit-Perfect Conflict Matrix, AutoMix, ReplayGain & Stream Stats**:
+  - `AriaConstants.kt`, `AriaModels.kt`, `AriaPreferences.kt`, `AriaAppStateViewModel.kt`, `AudioEffectsManager.kt`, `MusicService.kt`: atomic bidirectional DataStore conflict matrix, `AutoMixMode` (`Off` / `Crossfade` / `Soft Mix`), bounded 64 KB header scan for `REPLAYGAIN_TRACK_GAIN` / `R128_TRACK_GAIN` in `LocalMusicScanner.kt`, local `MediaExtractor` stream stats probe, `bitDepth`/`channelCount`/`nominalPcmKbps`/`qualityTierBadge`.
+  - Updated `AudioEffectsSheet.kt` (Bit-Perfect notice, 5/10-Band toggle, Copy/Import JSON/Reset, BS.2B Crossfeed selector + Speaker Angle slider), `NowPlayingSheet.kt`, `LiveAudioChainPill`, and `SettingsScreen.kt`.
+
+### Commits & CI History
+- `0b0ee4a` — Ported ArchiveTune Wave 1 (Items #1–#7).
+  - Run `52103072204` ✅ **GREEN** (first shot, ~4m 22s!) — Released **`v1.0.12`** (`Aria-v1.0.12.apk`, 6,744,416 bytes, `versionCode=12`, `versionName=1.0.12`, V2 SHA-256 verified identical: `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`).
+  - Native Rust libs verified with all 4 `LOAD` segments 16 KB aligned (`align 2**14`):
+    - `lib/arm64-v8a/libaria_core.so` — 352,112 bytes (344 KB)
+    - `lib/armeabi-v7a/libaria_core.so` — 272,472 bytes (267 KB)
+- **CI Status**: Green. Update installs cleanly in-place over `v1.0.11`..`v1.0.4`.
+- **Release URL**: https://github.com/4nx3b/aria/releases/tag/v1.0.12

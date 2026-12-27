@@ -152,4 +152,10 @@ Survey `mornyeapp/Mornye`, `4nx3b/sora-private`, and `4nx3b/ArchiveTune` (respec
   - `jetpack-compose-performance`: replaced `O(N²)` `sortedLiked.indexOf(song)` with `itemsIndexed`, added `contentType` & `animateItem()` in `LibraryScreen.kt`, `rememberSaveable` for Library tab/sort.
 
 ### Commits & CI History
-- Pending push and GitHub Actions verification.
+- `d586b7e` — Ported standout features from Mornye, `4nx3b/ArchiveTune`, and `4nx3b/sora-private` (respecting `.NO_AI` on `rukamori/ArchiveTune` `dev`) + applied `ui-android-studio` skill audits: Rust Schroeder Room Reverb (`dsp.rs`), live 16-bar Rust FFT spectrum visualizer & RMS/Peak VU meter (`AudioEffectsSheet.kt`), single-decoder Crossfade (`0–12s`), SponsorBlock auto-skip (`SponsorBlockClient.kt`), Local Device Audio Library with 3-state permission flow (`LocalMusicScanner.kt`, `LibraryScreen.kt`), Home Screen Music Widget (`AriaMusicWidget.kt`), YouTube Music deep links (`MainActivity.kt`), local playlist reordering & descriptions (`AriaDao.kt`, `DetailScreens.kt`), proportional Storage Usage breakdown (`SettingsScreen.kt`), `ProcessLifecycleOwner` `ON_STOP` memory eviction (`AriaApp.kt`), `isNavigationBarContrastEnforced = false` + `imePadding()`, and `itemsIndexed` / `contentType` / `animateItem()` perf upgrades.
+  - Run `52096219523` ✅ **GREEN** (first shot!) — Released **`v1.0.11`** (`Aria-v1.0.11.apk`, 6,695,264 bytes, `versionCode=11`, `versionName=1.0.11`, V2 SHA-256 verified identical: `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`).
+  - Native Rust libs verified with all 4 `LOAD` segments 16 KB aligned (`align 2**14`):
+    - `lib/arm64-v8a/libaria_core.so` — 341,784 bytes (334 KB)
+    - `lib/armeabi-v7a/libaria_core.so` — 267,888 bytes (262 KB)
+- **CI Status**: Green. Update installs cleanly in-place over `v1.0.10`, `v1.0.8`, `v1.0.6`, and `v1.0.4`.
+- **Release URL**: https://github.com/4nx3b/aria/releases/tag/v1.0.11

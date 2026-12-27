@@ -27,11 +27,11 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Install Android SDK 36 & Build-Tools
+      - name: Install Android SDK 37 & Build-Tools
         run: |
           SDKMGR="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMGR" --licenses > /dev/null || true
-          "$SDKMGR" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+          "$SDKMGR" "platforms;android-37.0" "build-tools;37.0.0" "platform-tools"
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
 
       - name: Setup Gradle
@@ -67,8 +67,9 @@ jobs:
             echo "::error::Expected signed APK not found at $APK"
             exit 1
           fi
-          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
-          AAPT2="$ANDROID_HOME/build-tools/36.0.0/aapt2"
+          BT_DIR="$ANDROID_HOME/build-tools/37.0.0"
+          APKSIGNER="$BT_DIR/apksigner"
+          AAPT2="$BT_DIR/aapt2"
           echo "=== Package & Version ==="
           "$AAPT2" dump badging "$APK" | head -n 5
           echo "=== Signature Verification ==="

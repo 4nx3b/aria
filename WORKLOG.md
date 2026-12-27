@@ -319,3 +319,23 @@ Complete the final items (#34–#49) of the 49-item `4nx3b/ArchiveTune` porting 
 - **Wave 3 Items Shipped (#13–#17)**: NetEase Cloud Music & LrcRed providers (**12 total**), `LocalLyricsLoader` (`.lrc` sidecar + bounded 256 KB ID3v2 `USLT` / Vorbis `LYRICS=` scanner), Tap-to-Sync offset inside `LyricsSyncOffsetDialog`, lightweight opt-in `FloatingLyricsService` (`WindowManager` pill guarded by `Settings.canDrawOverlays`), and Lyrics Customizer (center-align, API 31+ inactive GPU blur, line spacing).
 - **Wave 4 Items Shipped (#18–#23)**: `SongOverrideStore` (non-destructive title/artist/album/cover/custom-lyrics JSON store), `PlaylistCoverGenerator` (2×2 mosaic + gradient monogram PNGs), `MixItEngine` smart DJ queue builder with artist-spread pass, `ProfileSpaceManager` local spaces with salted SHA-256 PIN lock, `CacheExporter` (granular inspection + export to `Downloads/AriaMusic/`), and `CsvAndSoundCloudImporter` (Spotify/Exportify CSV + SoundCloud link metadata + non-music filter).
 - **Commits / CI / Release**: `a207b49` (`floatingActive` `remember` inside `LazyListScope` caught in CI `52116575272`) → `82c8ef0` → Run `52117353256` ✅ **GREEN** → **`v1.0.25`** (`Aria-v1.0.25.apk`, verified persistent V2 SHA-256 `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`).
+
+---
+
+## Round 15 — Sora Port Waves 5 & 6: Recap, CrossMix, LAN Remote, FOSS DLNA, Auto Search, DevSpace & Preset Packs (`v1.0.26`, 2026-12-27)
+
+- **Wave 5 Items Shipped (#24–#28)**:
+  - **Aria Rewrap Story Recap** (`ui/screens/recap/RewrapStoryScreen.kt`): 5-slide animated recap deck built locally from Room play history + thermal receipt PNG exporter.
+  - **CrossMix Planner** (`crossmix/CrossmixPlanner.kt`): transition mode & duration hint inside Now Playing Signal Path sheet.
+  - **Gesture Studio** (`ui/screens/gesture/GestureStudioDialog.kt`): live haptic double-tap test card + swipe track actions toggle.
+  - **GitHub Release Updater & Changelog** (`core/updater/AriaUpdater.kt`): checks `4nx3b/aria` releases, compares versions, shows changelog, opens browser download safely.
+  - **Voice Play Activity** (`playback/voice/VoicePlayActivity.kt`, `AndroidManifest.xml`): handles `MEDIA_PLAY_FROM_SEARCH` assistant commands.
+- **Wave 6 Items Shipped (#29–#34)**:
+  - **LAN Remote Control Server** (`link/LanRemoteServer.kt`): opt-in PIN-protected local Wi-Fi HTTP controller (`/` mobile remote, `/api/status`, `/api/playpause`, `/api/next`, `/api/prev`).
+  - **FOSS SSDP/DLNA Discovery** (`cast/SsdpDiscovery.kt`): pure-Kotlin UDP multicast `M-SEARCH` scanner (zero GMS required).
+  - **Extended Android Auto** (`playback/MusicService.kt`): added `Saved Albums`, `Followed Artists`, and `onSearch` / `onGetSearchResult`.
+  - **Developer Space** (`ui/screens/devspace/DevSpaceScreen.kt`): live JVM/native heap, CPU cores, Rust status, crash log viewer, and InnerTube reachability probe.
+  - **TV Focus Mode** (`TvFocusModeKey`): wide two-pane layout toggle for Android TV boxes/tablets.
+  - **Safe Preset Packs** (`modules/SafePresetPack.kt`): zero-execution JSON export/import replacing arbitrary dynamic DEX `modules/` and external proprietary `muzo/` server.
+- **Commit / CI / Release**: `5ff7e80` → Run `52118378708` ✅ **GREEN** (first shot!) → **`v1.0.26`** (`Aria-v1.0.26.apk`, V2 SHA-256 `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`).
+- **Roadmap Status**: **34 / 34** Sora features shipped across `v1.0.22` → `v1.0.26` (plus `v1.0.19` launch-crash fix & auto crash-log saver).

@@ -141,6 +141,8 @@ import androidx.lifecycle.compose.currentStateAsState
 import androidx.media3.common.Player
 import com.aria.music.constants.PlayerBackdropStyle
 import com.aria.music.extensions.formatDuration
+import com.aria.music.lyrics.LyricsTransliterator
+import com.aria.music.lyrics.LyricsTranslator
 import com.aria.music.models.AriaSettings
 import com.aria.music.models.LyricsData
 import com.aria.music.models.LyricsSearchCandidate
@@ -198,6 +200,8 @@ fun NowPlayingScreen(
     loopEndMs: Long?,
     lyrics: LyricsData?,
     lyricsLoading: Boolean,
+    translatedLyrics: List<String>?,
+    translatingLyrics: Boolean,
     manualLyricsResults: List<LyricsSearchCandidate>,
     manualLyricsSearching: Boolean,
     settings: AriaSettings,
@@ -215,6 +219,10 @@ fun NowPlayingScreen(
     onOpenArtist: (String) -> Unit,
     onOpenAlbum: (String) -> Unit,
     onRefreshLyrics: () -> Unit,
+    onToggleRomanize: () -> Unit,
+    onTranslateLyrics: () -> Unit,
+    onExportLyricsLrc: (String, String) -> Unit,
+    onExportLyricsTxt: (String, String) -> Unit,
     onSetLyricsOffset: (Long) -> Unit,
     onManualLyricsSearch: (String) -> Unit,
     onApplyManualLyrics: (LyricsData) -> Unit,
@@ -395,6 +403,9 @@ fun NowPlayingScreen(
                                         track = track,
                                         lyrics = lyrics,
                                         loading = lyricsLoading,
+                                        translatedLines = translatedLyrics,
+                                        translating = translatingLyrics,
+                                        romanizeEnabled = settings.lyricsRomanize,
                                         positionMsFlow = positionMsFlow,
                                         syncOffsetMs = settings.lyricsSyncOffsetMs,
                                         fontScale = settings.lyricsFontScale,
@@ -406,6 +417,10 @@ fun NowPlayingScreen(
                                             selectingLyricsForShare = !selectingLyricsForShare
                                             if (!selectingLyricsForShare) selectedLyricLines.clear()
                                         },
+                                        onToggleRomanize = onToggleRomanize,
+                                        onTranslate = onTranslateLyrics,
+                                        onExportLrc = onExportLyricsLrc,
+                                        onExportTxt = onExportLyricsTxt,
                                         onOpenShareCard = { showShareLyricCard = true },
                                         onOpenOffsetDialog = { showOffsetDialog = true },
                                         onOpenManualSearch = { showManualLyricsDialog = true },
@@ -515,6 +530,9 @@ fun NowPlayingScreen(
                                         track = track,
                                         lyrics = lyrics,
                                         loading = lyricsLoading,
+                                        translatedLines = translatedLyrics,
+                                        translating = translatingLyrics,
+                                        romanizeEnabled = settings.lyricsRomanize,
                                         positionMsFlow = positionMsFlow,
                                         syncOffsetMs = settings.lyricsSyncOffsetMs,
                                         fontScale = settings.lyricsFontScale,
@@ -526,6 +544,10 @@ fun NowPlayingScreen(
                                             selectingLyricsForShare = !selectingLyricsForShare
                                             if (!selectingLyricsForShare) selectedLyricLines.clear()
                                         },
+                                        onToggleRomanize = onToggleRomanize,
+                                        onTranslate = onTranslateLyrics,
+                                        onExportLrc = onExportLyricsLrc,
+                                        onExportTxt = onExportLyricsTxt,
                                         onOpenShareCard = { showShareLyricCard = true },
                                         onOpenOffsetDialog = { showOffsetDialog = true },
                                         onOpenManualSearch = { showManualLyricsDialog = true },
@@ -1366,6 +1388,9 @@ private fun LyricsStage(
     track: MediaMetadata,
     lyrics: LyricsData?,
     loading: Boolean,
+    translatedLines: List<String>?,
+    translating: Boolean,
+    romanizeEnabled: Boolean,
     positionMsFlow: StateFlow<Long>,
     syncOffsetMs: Long,
     fontScale: Float,
@@ -1374,6 +1399,10 @@ private fun LyricsStage(
     selectingForShare: Boolean,
     selectedLines: MutableList<String>,
     onToggleSelectMode: () -> Unit,
+    onToggleRomanize: () -> Unit,
+    onTranslate: () -> Unit,
+    onExportLrc: (String, String) -> Unit,
+    onExportTxt: (String, String) -> Unit,
     onOpenShareCard: () -> Unit,
     onOpenOffsetDialog: () -> Unit,
     onOpenManualSearch: () -> Unit,
@@ -1437,6 +1466,24 @@ private fun LyricsStage(
                         DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                             if (lyrics != null && lyrics.lines.isNotEmpty()) {
                                 DropdownMenuItem(
+                                    text = { Text(if (romanizeEnabled) "Hide romanization" else "Romanize script (offline)") },
+                                    leadingIcon = { Icon(Icons.Rounded.Tune, null) },
+                                    onClick = { showMenu = false; onToggleRomanize() },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            when {
+                                                translating -> "Translating…"
+                                                translatedLines != null -> "Hide translation"
+                                                else -> "Translate lyrics"
+                                            },
+                                        )
+                                    },
+                                    leadingIcon = { Icon(Icons.Rounded.Lyrics, null) },
+                                    onClick = { showMenu = false; onTranslate() },
+                                )
+                                DropdownMenuItem(
                                     text = { Text("Create lyric card") },
                                     leadingIcon = { Icon(Icons.Rounded.Share, null) },
                                     onClick = { showMenu = false; onToggleSelectMode() },
@@ -1450,6 +1497,24 @@ private fun LyricsStage(
                                         val text = lyrics.lines.joinToString("\n") { it.text }
                                         cb.setPrimaryClip(ClipData.newPlainText("${track.title} lyrics", text))
                                         Toast.makeText(context, "Copied lyrics", Toast.LENGTH_SHORT).show()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Export .lrc") },
+                                    leadingIcon = { Icon(Icons.Rounded.OfflinePin, null) },
+                                    onClick = {
+                                        showMenu = false
+                                        val safeName = "${track.artistText} - ${track.title}".replace(Regex("""[\\/:*?"<>|]"""), "_").take(80)
+                                        onExportLrc("$safeName.lrc", LyricsTranslator.formatAsLrc(track, lyrics))
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Export .txt (plain)") },
+                                    leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
+                                    onClick = {
+                                        showMenu = false
+                                        val safeName = "${track.artistText} - ${track.title}".replace(Regex("""[\\/:*?"<>|]"""), "_").take(80)
+                                        onExportTxt("$safeName.txt", LyricsTranslator.formatAsPlainText(track, lyrics))
                                     },
                                 )
                             }
@@ -1538,41 +1603,58 @@ private fun LyricsStage(
                         ) {
                             val fontSize = (23f * fontScale).sp
                             val lineHeight = (31f * fontScale).sp
-                            if (isActive && wordSweepEnabled && line.isWordSynced) {
-                                Text(
-                                    text = buildAnnotatedString {
-                                        line.words.forEach { w ->
-                                            val sung = positionMs >= w.startMs
-                                            withStyle(
-                                                SpanStyle(
-                                                    color = if (sung) Color.White else Color.White.copy(alpha = 0.36f),
-                                                    fontWeight = if (sung) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                                ),
-                                            ) { append(w.text) }
-                                        }
-                                    },
-                                    fontSize = fontSize,
-                                    lineHeight = lineHeight,
-                                    modifier = Modifier.graphicsLayer {
-                                        scaleX = scale
-                                        scaleY = scale
-                                        transformOrigin = TransformOrigin(0f, 0.5f)
-                                    },
-                                )
-                            } else {
-                                Text(
-                                    text = line.text,
-                                    fontSize = fontSize,
-                                    lineHeight = lineHeight,
-                                    fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
-                                    color = Color.White,
-                                    modifier = Modifier.graphicsLayer {
-                                        this.alpha = alpha
-                                        scaleX = scale
-                                        scaleY = scale
-                                        transformOrigin = TransformOrigin(0f, 0.5f)
-                                    },
-                                )
+                            val romanized = remember(line.text, romanizeEnabled) {
+                                if (romanizeEnabled) LyricsTransliterator.romanize(line.text) else null
+                            }
+                            val translated = translatedLines?.getOrNull(idx)?.takeIf { it.isNotBlank() && it != line.text }
+                            Column(
+                                modifier = Modifier.graphicsLayer {
+                                    scaleX = scale
+                                    scaleY = scale
+                                    transformOrigin = TransformOrigin(0f, 0.5f)
+                                },
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                if (isActive && wordSweepEnabled && line.isWordSynced) {
+                                    Text(
+                                        text = buildAnnotatedString {
+                                            line.words.forEach { w ->
+                                                val sung = positionMs >= w.startMs
+                                                withStyle(
+                                                    SpanStyle(
+                                                        color = if (sung) Color.White else Color.White.copy(alpha = 0.36f),
+                                                        fontWeight = if (sung) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                                    ),
+                                                ) { append(w.text) }
+                                            }
+                                        },
+                                        fontSize = fontSize,
+                                        lineHeight = lineHeight,
+                                    )
+                                } else {
+                                    Text(
+                                        text = line.text,
+                                        fontSize = fontSize,
+                                        lineHeight = lineHeight,
+                                        fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
+                                        color = Color.White,
+                                        modifier = Modifier.graphicsLayer { this.alpha = alpha },
+                                    )
+                                }
+                                if (romanized != null) {
+                                    Text(
+                                        text = romanized,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = accentColor.copy(alpha = if (isActive) 0.90f else 0.45f),
+                                    )
+                                }
+                                if (translated != null) {
+                                    Text(
+                                        text = translated,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Color.White.copy(alpha = if (isActive) 0.80f else 0.38f),
+                                    )
+                                }
                             }
                         }
                     }

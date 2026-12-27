@@ -35,6 +35,10 @@ import com.aria.music.data.db.SongEntity
 import com.aria.music.data.preferences.AriaPreferencesRepository
 import com.aria.music.data.preferences.dataStore
 import com.aria.music.lyrics.AriaLyricsRepository
+import com.aria.music.lyrics.LyricsExtraConfig
+import com.aria.music.lyrics.LyricsProbeResult
+import com.aria.music.lyrics.LyricsTranslateConfig
+import com.aria.music.lyrics.LyricsTranslator
 import com.aria.music.models.AccountProfile
 import com.aria.music.models.AriaSettings
 import com.aria.music.models.EqualizerPreset
@@ -120,6 +124,12 @@ class AriaAppStateViewModel @Inject constructor(
     private val _lyricsLoading = MutableStateFlow(false)
     val lyricsLoading: StateFlow<Boolean> = _lyricsLoading.asStateFlow()
 
+    private val _translatedLyrics = MutableStateFlow<List<String>?>(null)
+    val translatedLyrics: StateFlow<List<String>?> = _translatedLyrics.asStateFlow()
+
+    private val _translatingLyrics = MutableStateFlow(false)
+    val translatingLyrics: StateFlow<Boolean> = _translatingLyrics.asStateFlow()
+
     private val _manualLyricsResults = MutableStateFlow<List<LyricsSearchCandidate>>(emptyList())
     val manualLyricsResults: StateFlow<List<LyricsSearchCandidate>> = _manualLyricsResults.asStateFlow()
 
@@ -149,16 +159,24 @@ class AriaAppStateViewModel @Inject constructor(
     val playbackLogs = PlaybackLogManager.logs
 
     private var lastLyricsVideoId: String? = null
+    private var translateJob: kotlinx.coroutines.Job? = null
 
     init {
         viewModelScope.launch {
             playerController.currentTrack.collect { track ->
                 if (track != null && track.id != lastLyricsVideoId) {
                     lastLyricsVideoId = track.id
+                    // Discard guard: immediately abort any in-flight translation from previous song
+                    translateJob?.cancel()
+                    _translatedLyrics.value = null
+                    _translatingLyrics.value = false
                     fetchLyrics(track, force = false)
                 } else if (track == null) {
                     lastLyricsVideoId = null
+                    translateJob?.cancel()
                     _currentLyrics.value = null
+                    _translatedLyrics.value = null
+                    _translatingLyrics.value = false
                 }
             }
         }
@@ -170,6 +188,16 @@ class AriaAppStateViewModel @Inject constructor(
         refreshCacheUsage()
     }
 
+    private fun buildLyricsExtraConfig(): LyricsExtraConfig {
+        val s = settings.value
+        return LyricsExtraConfig(
+            paxsenixEndpoint = s.paxsenixEndpoint,
+            paxsenixApiKey = s.paxsenixApiKey,
+            deezerArl = s.deezerArl,
+            musixmatchToken = s.musixmatchToken,
+        )
+    }
+
     fun fetchLyrics(track: MediaMetadata, force: Boolean = false) {
         viewModelScope.launch {
             _lyricsLoading.value = true
@@ -178,12 +206,63 @@ class AriaAppStateViewModel @Inject constructor(
                 metadata = track,
                 providerOrder = s.lyricsProviderOrder,
                 disabledProviders = s.disabledLyricsProviders,
+                extraConfig = buildLyricsExtraConfig(),
                 forceRefresh = force,
             )
             if (lastLyricsVideoId == track.id) {
                 _currentLyrics.value = data
+                translateJob?.cancel()
+                _translatedLyrics.value = null
+                _translatingLyrics.value = false
             }
             _lyricsLoading.value = false
+        }
+    }
+
+    fun translateCurrentLyrics(track: MediaMetadata) {
+        val lyrics = _currentLyrics.value ?: return
+        if (lyrics.lines.isEmpty()) return
+        if (_translatedLyrics.value != null) {
+            // Toggle off when already showing translation
+            _translatedLyrics.value = null
+            return
+        }
+        val expectedId = track.id
+        translateJob?.cancel()
+        translateJob = viewModelScope.launch {
+            _translatingLyrics.value = true
+            val s = settings.value
+            val cfg = LyricsTranslateConfig(
+                targetLang = s.lyricsTranslateLang,
+                aiEndpoint = s.lyricsTranslateEndpoint,
+                aiApiKey = s.lyricsTranslateApiKey,
+                aiModel = s.lyricsTranslateModel,
+            )
+            val result = LyricsTranslator.translateLines(lyrics.lines.map { it.text }, cfg)
+            // Strict track-swap discard guard
+            if (lastLyricsVideoId == expectedId) {
+                result
+                    .onSuccess { translated -> _translatedLyrics.value = translated }
+                    .onFailure { err -> _backupNotice.value = "Translation failed: ${err.message ?: "error"}" }
+            }
+            _translatingLyrics.value = false
+        }
+    }
+
+    suspend fun probeLyricsProviders(sample: MediaMetadata): List<LyricsProbeResult> =
+        lyricsRepository.probeAllProviders(sample, buildLyricsExtraConfig())
+
+    fun exportTextToUri(uri: android.net.Uri, text: String, label: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(text.toByteArray(Charsets.UTF_8))
+                } ?: error("Cannot open output stream")
+            }.onSuccess {
+                _backupNotice.value = "Saved $label"
+            }.onFailure { err ->
+                _backupNotice.value = "Export failed: ${err.message}"
+            }
         }
     }
 

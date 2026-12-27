@@ -29,6 +29,7 @@ import com.aria.music.constants.CrossfeedPresetKey
 import com.aria.music.constants.CrossfeedSpeakerAngleKey
 import com.aria.music.constants.DataSaverKey
 import com.aria.music.constants.DataSyncIdKey
+import com.aria.music.constants.DeezerArlKey
 import com.aria.music.constants.DisabledLyricsProvidersKey
 import com.aria.music.constants.DynamicColorKey
 import com.aria.music.constants.Eq10BandLevelsKey
@@ -43,9 +44,17 @@ import com.aria.music.constants.LyricsFontScaleKey
 import com.aria.music.constants.LyricsKeepScreenOnKey
 import com.aria.music.constants.LyricsProviderId
 import com.aria.music.constants.LyricsProviderOrderKey
+import com.aria.music.constants.LyricsRomanizeKey
 import com.aria.music.constants.LyricsSyncOffsetMsKey
+import com.aria.music.constants.LyricsTranslateApiKeyKey
+import com.aria.music.constants.LyricsTranslateEndpointKey
+import com.aria.music.constants.LyricsTranslateLangKey
+import com.aria.music.constants.LyricsTranslateModelKey
 import com.aria.music.constants.LyricsWordSweepKey
+import com.aria.music.constants.MusixmatchTokenKey
 import com.aria.music.constants.PageIdKey
+import com.aria.music.constants.PaxSenixApiKeyKey
+import com.aria.music.constants.PaxSenixEndpointKey
 import com.aria.music.constants.PersistentQueueKey
 import com.aria.music.constants.PlayerBackdropStyle
 import com.aria.music.constants.PlayerBackdropStyleKey
@@ -137,6 +146,15 @@ class AriaPreferencesRepository @Inject constructor(
             lyricsKeepScreenOn = prefs[LyricsKeepScreenOnKey] ?: true,
             lyricsFontScale = prefs[LyricsFontScaleKey] ?: 1.0f,
             lyricsSyncOffsetMs = prefs[LyricsSyncOffsetMsKey] ?: 0L,
+            lyricsRomanize = prefs[LyricsRomanizeKey] ?: false,
+            lyricsTranslateLang = prefs[LyricsTranslateLangKey]?.ifBlank { "en" } ?: "en",
+            lyricsTranslateEndpoint = prefs[LyricsTranslateEndpointKey].orEmpty(),
+            lyricsTranslateApiKey = prefs[LyricsTranslateApiKeyKey].orEmpty(),
+            lyricsTranslateModel = prefs[LyricsTranslateModelKey]?.ifBlank { "gpt-4o-mini" } ?: "gpt-4o-mini",
+            paxsenixEndpoint = prefs[PaxSenixEndpointKey]?.ifBlank { "https://lyrics.paxsenix.org" } ?: "https://lyrics.paxsenix.org",
+            paxsenixApiKey = prefs[PaxSenixApiKeyKey].orEmpty(),
+            deezerArl = prefs[DeezerArlKey].orEmpty(),
+            musixmatchToken = prefs[MusixmatchTokenKey].orEmpty(),
             eqEnabled = prefs[EqEnabledKey] ?: false,
             eqTenBand = prefs[EqTenBandKey] ?: false,
             eqPresetId = prefs[EqPresetKey] ?: "flat",

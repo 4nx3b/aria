@@ -91,6 +91,7 @@ import com.aria.music.constants.Eq10BandLevelsKey
 import com.aria.music.constants.EqBandLevelsKey
 import com.aria.music.constants.EqEnabledKey
 import com.aria.music.constants.EqPresetKey
+import com.aria.music.constants.LyricsRomanizeKey
 import com.aria.music.constants.LyricsSyncOffsetMsKey
 import com.aria.music.constants.ReverbStrengthKey
 import com.aria.music.constants.VirtualizerKey
@@ -217,6 +218,8 @@ private fun AriaRoot(
     val pinnedItems by appVm.pinnedItems.collectAsState()
     val currentLyrics by appVm.currentLyrics.collectAsState()
     val lyricsLoading by appVm.lyricsLoading.collectAsState()
+    val translatedLyrics by appVm.translatedLyrics.collectAsState()
+    val translatingLyrics by appVm.translatingLyrics.collectAsState()
     val manualLyricsResults by appVm.manualLyricsResults.collectAsState()
     val manualLyricsSearching by appVm.manualLyricsSearching.collectAsState()
     val activeDownloads by appVm.activeDownloads.collectAsState()
@@ -254,6 +257,12 @@ private fun AriaRoot(
     val importBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri -> if (uri != null) appVm.importBackup(uri) }
+
+    var pendingExportText by remember { mutableStateOf("") }
+    var pendingExportLabel by remember { mutableStateOf("file") }
+    val exportTextLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri -> if (uri != null && pendingExportText.isNotEmpty()) appVm.exportTextToUri(uri, pendingExportText, pendingExportLabel) }
 
     var playerExpanded by remember { mutableStateOf(initialOpenPlayer) }
     var showEqSheet by remember { mutableStateOf(false) }
@@ -557,6 +566,8 @@ private fun AriaRoot(
                         onUpdatePref = { k, v -> appVm.updatePref(k, v) },
                         onMoveLyricsProvider = { p, d -> appVm.moveLyricsProvider(p, d) },
                         onToggleLyricsProvider = { p -> appVm.toggleLyricsProvider(p) },
+                        currentTrack = currentTrack,
+                        onProbeLyrics = { sample -> appVm.probeLyricsProviders(sample) },
                         onExportBackup = { exportBackupLauncher.launch("aria-backup-${System.currentTimeMillis()}.json") },
                         onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "*/*")) },
                         onClearMediaCache = { appVm.clearMediaCache() },
@@ -643,6 +654,8 @@ private fun AriaRoot(
                     loopEndMs = loopEndMs,
                     lyrics = currentLyrics,
                     lyricsLoading = lyricsLoading,
+                    translatedLyrics = translatedLyrics,
+                    translatingLyrics = translatingLyrics,
                     manualLyricsResults = manualLyricsResults,
                     manualLyricsSearching = manualLyricsSearching,
                     settings = settings,
@@ -669,6 +682,18 @@ private fun AriaRoot(
                         navController.navigate("album/${enc(it)}")
                     },
                     onRefreshLyrics = { appVm.fetchLyrics(track, force = true) },
+                    onToggleRomanize = { appVm.updatePref(LyricsRomanizeKey, !settings.lyricsRomanize) },
+                    onTranslateLyrics = { appVm.translateCurrentLyrics(track) },
+                    onExportLyricsLrc = { name, body ->
+                        pendingExportText = body
+                        pendingExportLabel = name
+                        exportTextLauncher.launch(name)
+                    },
+                    onExportLyricsTxt = { name, body ->
+                        pendingExportText = body
+                        pendingExportLabel = name
+                        exportTextLauncher.launch(name)
+                    },
                     onSetLyricsOffset = { appVm.updatePref(LyricsSyncOffsetMsKey, it) },
                     onManualLyricsSearch = { appVm.searchLyricsManually(it) },
                     onApplyManualLyrics = { appVm.applyManualLyrics(track.id, it) },

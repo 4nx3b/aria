@@ -77,7 +77,13 @@ enum class PlaylistSort(val label: String) {
 
 enum class LyricsProviderId(val displayName: String) {
     BETTER_LYRICS("BetterLyrics (Word-synced)"),
+    SIMP_MUSIC("SimpMusic"),
+    YOULY_PLUS("YouLyPlus / LyricsPlus"),
     LRCLIB("LRCLib"),
+    KUGOU("KuGou"),
+    UNISON_PAXSENIX("Unison / PaxSenix"),
+    DEEZER("Deezer (ARL token)"),
+    MUSIXMATCH("Musixmatch (Experimental)"),
     YOUTUBE_MUSIC("YouTube Music"),
     YOUTUBE_CAPTIONS("YouTube Captions"),
 }
@@ -137,6 +143,15 @@ val LyricsWordSweepKey = booleanPreferencesKey("lyrics_word_sweep")
 val LyricsKeepScreenOnKey = booleanPreferencesKey("lyrics_keep_screen_on")
 val LyricsFontScaleKey = floatPreferencesKey("lyrics_font_scale")
 val LyricsSyncOffsetMsKey = longPreferencesKey("lyrics_sync_offset_ms")
+val LyricsRomanizeKey = booleanPreferencesKey("lyrics_romanize")
+val LyricsTranslateLangKey = stringPreferencesKey("lyrics_translate_lang")
+val LyricsTranslateEndpointKey = stringPreferencesKey("lyrics_translate_endpoint")
+val LyricsTranslateApiKeyKey = stringPreferencesKey("lyrics_translate_api_key")
+val LyricsTranslateModelKey = stringPreferencesKey("lyrics_translate_model")
+val PaxSenixEndpointKey = stringPreferencesKey("paxsenix_endpoint")
+val PaxSenixApiKeyKey = stringPreferencesKey("paxsenix_api_key")
+val DeezerArlKey = stringPreferencesKey("deezer_arl")
+val MusixmatchTokenKey = stringPreferencesKey("musixmatch_token")
 
 // Equalizer & audiophile DSP preferences
 val EqEnabledKey = booleanPreferencesKey("eq_enabled")

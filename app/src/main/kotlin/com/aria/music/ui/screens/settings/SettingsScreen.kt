@@ -47,6 +47,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -84,13 +85,22 @@ import com.aria.music.constants.CrossfeedPreset
 import com.aria.music.constants.CrossfeedPresetKey
 import com.aria.music.constants.CrossfeedSpeakerAngleKey
 import com.aria.music.constants.DataSaverKey
+import com.aria.music.constants.DeezerArlKey
 import com.aria.music.constants.DynamicColorKey
 import com.aria.music.constants.ExpressiveMotionKey
 import com.aria.music.constants.FloatingBlurKey
 import com.aria.music.constants.LyricsFontScaleKey
 import com.aria.music.constants.LyricsKeepScreenOnKey
 import com.aria.music.constants.LyricsProviderId
+import com.aria.music.constants.LyricsRomanizeKey
+import com.aria.music.constants.LyricsTranslateApiKeyKey
+import com.aria.music.constants.LyricsTranslateEndpointKey
+import com.aria.music.constants.LyricsTranslateLangKey
+import com.aria.music.constants.LyricsTranslateModelKey
 import com.aria.music.constants.LyricsWordSweepKey
+import com.aria.music.constants.MusixmatchTokenKey
+import com.aria.music.constants.PaxSenixApiKeyKey
+import com.aria.music.constants.PaxSenixEndpointKey
 import com.aria.music.constants.PlayerBackdropStyle
 import com.aria.music.constants.PlayerBackdropStyleKey
 import com.aria.music.constants.ReportPlaysToYouTubeKey
@@ -107,6 +117,8 @@ import com.aria.music.constants.ThemeModeKey
 import com.aria.music.models.AccountProfile
 import com.aria.music.models.AriaSettings
 import com.aria.music.models.CuratedSeedPalette
+import com.aria.music.models.MediaMetadata
+import com.aria.music.lyrics.LyricsProbeResult
 import com.aria.music.ui.components.AriaBrandEmblem
 import com.aria.music.ui.components.ArtImage
 import com.aria.music.ui.components.groupedItemShape
@@ -128,6 +140,8 @@ fun SettingsScreen(
     onUpdatePref: (androidx.datastore.preferences.core.Preferences.Key<Any>, Any) -> Unit,
     onMoveLyricsProvider: (LyricsProviderId, Int) -> Unit,
     onToggleLyricsProvider: (LyricsProviderId) -> Unit,
+    currentTrack: MediaMetadata? = null,
+    onProbeLyrics: suspend (MediaMetadata) -> List<LyricsProbeResult> = { emptyList() },
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     onClearMediaCache: () -> Unit,
@@ -142,6 +156,8 @@ fun SettingsScreen(
 
     var searchQuery by remember { mutableStateOf("") }
     var showLogsDialog by remember { mutableStateOf(false) }
+    var showLyricsTestDialog by remember { mutableStateOf(false) }
+    var showLyricsTokensDialog by remember { mutableStateOf(false) }
 
     fun matches(vararg terms: String): Boolean {
         val q = searchQuery.trim().lowercase()
@@ -541,13 +557,14 @@ fun SettingsScreen(
         }
 
         // LYRICS
-        if (matches("lyrics", "word", "lrclib", "betterlyrics", "captions", "awake", "provider", "size")) {
-            item { GroupHeader("Lyrics") }
-            item { SettingsSwitchRow("Word-by-word highlight sweep", "Smooth word timing when provider supports it", settings.lyricsWordSweep, 0, 3) { setPref(LyricsWordSweepKey, it) } }
-            item { SettingsSwitchRow("Keep screen awake on lyrics", "Prevent dimming while reading synced lyrics", settings.lyricsKeepScreenOn, 1, 3) { setPref(LyricsKeepScreenOnKey, it) } }
+        if (matches("lyrics", "word", "lrclib", "betterlyrics", "kugou", "youly", "unison", "paxsenix", "deezer", "musixmatch", "simpmusic", "romanize", "translate", "captions", "awake", "provider", "size", "test", "probe")) {
+            item { GroupHeader("Lyrics, Romanization & Translation") }
+            item { SettingsSwitchRow("Word-by-word highlight sweep", "Smooth word timing when provider supports it", settings.lyricsWordSweep, 0, 6) { setPref(LyricsWordSweepKey, it) } }
+            item { SettingsSwitchRow("Offline romanization", "Transliterate Japanese, Korean, Cyrillic, Greek & Hindi", settings.lyricsRomanize, 1, 6) { setPref(LyricsRomanizeKey, it) } }
+            item { SettingsSwitchRow("Keep screen awake on lyrics", "Prevent dimming while reading synced lyrics", settings.lyricsKeepScreenOn, 2, 6) { setPref(LyricsKeepScreenOnKey, it) } }
             item {
                 Surface(
-                    shape = groupedItemShape(2, 3),
+                    shape = groupedItemShape(3, 6),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -560,6 +577,26 @@ fun SettingsScreen(
                         )
                     }
                 }
+            }
+            item {
+                SettingsActionRow(
+                    title = "Test all lyrics providers",
+                    subtitle = "Probe BetterLyrics, SimpMusic, YouLyPlus, LRCLib, KuGou & more",
+                    index = 4,
+                    count = 6,
+                    icon = Icons.Rounded.Search,
+                    onClick = { showLyricsTestDialog = true },
+                )
+            }
+            item {
+                SettingsActionRow(
+                    title = "Translation & provider tokens",
+                    subtitle = "Language (${settings.lyricsTranslateLang}), AI endpoint, PaxSenix, Deezer ARL & Musixmatch",
+                    index = 5,
+                    count = 6,
+                    icon = Icons.Rounded.Info,
+                    onClick = { showLyricsTokensDialog = true },
+                )
             }
             item { GroupHeader("Lyrics Provider Priority") }
             settings.lyricsProviderOrder.forEachIndexed { idx, provider ->
@@ -673,6 +710,58 @@ fun SettingsScreen(
             },
             confirmButton = { TextButton(onClick = { showLogsDialog = false }) { Text("Close") } },
             dismissButton = { TextButton(onClick = onClearLogs) { Text("Clear") } },
+        )
+    }
+
+    if (showLyricsTestDialog) {
+        LyricsTestDialog(
+            currentTrack = currentTrack,
+            onProbe = onProbeLyrics,
+            onDismiss = { showLyricsTestDialog = false },
+        )
+    }
+
+    if (showLyricsTokensDialog) {
+        var lang by remember { mutableStateOf(settings.lyricsTranslateLang) }
+        var aiEndpoint by remember { mutableStateOf(settings.lyricsTranslateEndpoint) }
+        var aiKey by remember { mutableStateOf(settings.lyricsTranslateApiKey) }
+        var aiModel by remember { mutableStateOf(settings.lyricsTranslateModel) }
+        var paxEndpoint by remember { mutableStateOf(settings.paxsenixEndpoint) }
+        var paxKey by remember { mutableStateOf(settings.paxsenixApiKey) }
+        var deezerArl by remember { mutableStateOf(settings.deezerArl) }
+        var mxmToken by remember { mutableStateOf(settings.musixmatchToken) }
+
+        AlertDialog(
+            onDismissRequest = { showLyricsTokensDialog = false },
+            title = { Text("Lyrics & Translation Config") },
+            text = {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.height(340.dp)) {
+                    item { OutlinedTextField(lang, { lang = it }, label = { Text("Target language (e.g. en, es, ja)") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
+                    item { OutlinedTextField(aiEndpoint, { aiEndpoint = it }, label = { Text("AI translate base URL (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
+                    item { OutlinedTextField(aiKey, { aiKey = it }, label = { Text("AI API key (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
+                    item { OutlinedTextField(aiModel, { aiModel = it }, label = { Text("AI model (default gpt-4o-mini)") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
+                    item { OutlinedTextField(paxEndpoint, { paxEndpoint = it }, label = { Text("Unison / PaxSenix endpoint") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
+                    item { OutlinedTextField(paxKey, { paxKey = it }, label = { Text("PaxSenix API key (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
+                    item { OutlinedTextField(deezerArl, { deezerArl = it }, label = { Text("Deezer ARL cookie (required for Deezer)") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
+                    item { OutlinedTextField(mxmToken, { mxmToken = it }, label = { Text("Musixmatch user token (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        setPref(LyricsTranslateLangKey, lang.trim().ifBlank { "en" })
+                        setPref(LyricsTranslateEndpointKey, aiEndpoint.trim())
+                        setPref(LyricsTranslateApiKeyKey, aiKey.trim())
+                        setPref(LyricsTranslateModelKey, aiModel.trim().ifBlank { "gpt-4o-mini" })
+                        setPref(PaxSenixEndpointKey, paxEndpoint.trim().ifBlank { "https://lyrics.paxsenix.org" })
+                        setPref(PaxSenixApiKeyKey, paxKey.trim())
+                        setPref(DeezerArlKey, deezerArl.trim())
+                        setPref(MusixmatchTokenKey, mxmToken.trim())
+                        showLyricsTokensDialog = false
+                    },
+                ) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { showLyricsTokensDialog = false }) { Text("Cancel") } },
         )
     }
 }

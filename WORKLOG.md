@@ -474,3 +474,36 @@ Add smooth transitions, spring physics, micro-interactions, and live audio-react
 - APK File SHA-256: `c524efa150af38008a99d7f86f07cd800654eee5233764a8a4d292220cd95ccf`.
 - All 8 ELF `LOAD` segments verified 16 KB aligned (`align 2**14`).
 - Release URL: https://github.com/4nx3b/aria/releases/tag/v1.0.31
+
+---
+
+## Round 20 — Preset-Scoped M3E Player/Queue/Lyrics Redesign, 2026-Style Video Rewind & Daily Listening Contrast Fix (`v1.0.33`, 2026-12-29)
+
+### Goal
+Completely redesign the **Now Playing Player, Queue page, and Lyrics page** strictly for `AriaUiPreset.MATERIAL_3_EXPRESSIVE` with rich animations, transitions, icons, and live audio-reactive elements; rebuild **Rewind** in Listening Stats as a cinematic **2026 YouTube Music Recap-style video story**; and fix the **Daily listening** text visibility issue.
+
+### Changes Implemented
+- **New Preset-Scoped M3E Player Suite (`ui/screens/player/M3EPlayerRedesign.kt`, wired in `NowPlayingSheet.kt` strictly when `settings.uiPreset == AriaUiPreset.MATERIAL_3_EXPRESSIVE` across phone and wide/tablet layouts)**:
+  - `M3EReactiveBackdropOrbs`: smooth live Rust RMS-breathing ambient color clouds in draw phase.
+  - `M3EPlayerTopChrome`: breathing handle pill, circular tonal Collapse & spinning More (`90°`) buttons, and interactive context/quality pill with live 3-band `M3EAudioReactiveBars`.
+  - `M3EArtworkStage`: rotating/breathing `Cookie9Sided` + `SoftBurst` halos respecting `artworkScalePct` (`65%–110%`), swipe parallax + live haptic detent (`±140f`) + directional skip-chevron cue pills, live Rust RMS bass-breath scale, double-tap spark burst + `MaterialShapes.Heart` bloom.
+  - `M3EMetadataDeck`: editorial title marquee, artist/album links, `M3ELikedHeartBurst` inside tonal pill, and subtle 14-bar live Rust FFT ribbon hovering above the seek bar while playing.
+  - `M3EConnectedTransportDeck`: official M3E connected weight-shifting Prev/Play/Next (`CircleShape` ↔ `16dp` / `24dp` morph), concentric `M3EReactivePlaybackRipple` waves behind Play/Pause, flanking Shuffle (`+180°`) and Repeat (`+360°`, `RepeatOne` pop) tonal `Cookie4Sided` active chips.
+  - `M3EBottomDock`: floating tonal pill housing Lyrics, dynamic Output/Timer/Speed pill with Rust DSP dot, and Queue with unread dot badge + `Cookie4Sided` active morph.
+  - `M3ELyricsStage`: airy uncluttered redesign with source pill + pulse dot, single `MoreHoriz` grouped options sheet, slim `2.5dp` lyric progress hairline, active left accent rail + live RMS horizontal glow, word-by-word karaoke sweep, `Flower` + 5-bar live instrumental break visualizer, spring tap-to-seek haptics, `BlendMode.DstIn` edge fade, and `MyLocation` floating recenter pill.
+  - `M3EQueueStage`: editorial header with rolling `M3EAnimatedCounter` + remaining duration (`tnum`) + Clear pill, highlighted `NOW PLAYING` hero card with `Cookie9Sided` accent wash & live 4-band FFT bars, separated `UP NEXT` and dimmed `PREVIOUSLY PLAYED` grouped tonal cards (`groupedItemShape`, `animateItem()`), spring reorder/remove controls, and floating `Cookie4Sided` empty state.
+- **2026 YouTube Music Recap-Style Video Story (`ui/screens/stats/Rewind2026Story.kt`)**:
+  - Auto-advancing 6.2s story reel with multi-segment animated top progress bars, tap left/right navigation, press-and-hold pause (`0.975f` scale), play/pause & close controls, and signed parallax `HorizontalPager` tilt/scale/fade transitions.
+  - `RewindKineticVideoBackdrop`: smooth drifting dual-orb mesh + floating bokeh particle dust + color transitions per chapter.
+  - 7 keepsake chapters: **Opening Title (`26` badge)**, **Digital Ticket Stub** (perforated dashed tear line + animated minute counter), **#1 Track** (Ken Burns slow zoom + `SoftBurst` badge + play count stamp), **#1 Artist** (`Cookie9Sided` mask + spinning `VerySunny` ring + `TOP FAN` stamp + share `%`), **Interactive Scratch-Off / Tap-to-Reveal Trivia** (shimmering foil drag/tap reveal with haptics + `AriaSparkBurst`), **Top 5 Countdown** (staggered spring proportional bars), and **Shareable 2026 Recap Poster** with mini daily sparkline and `1080×1920` PNG exporter via `FileProvider` (`cacheDir/rewind_cards/`).
+- **Daily Listening & KPI Contrast Fix (`StatsAndRewindScreen.kt`, `M3ExpressiveKit.kt`)**:
+  - Fixed `M3EKpiCard` label color from `onSurfaceVariant` to `accentColor.copy(alpha = 0.84f)` so contrast stays crisp on `primaryContainer`/`secondaryContainer`/`tertiaryContainer` dynamic palettes.
+  - Wrapped `StatsAndRewindScreen` in explicit `MaterialTheme.colorScheme.background`, set explicit `color`/`contentColor = MaterialTheme.colorScheme.onSurface` on all cards & headings, added peak/avg pill (`onPrimaryContainer` on `primaryContainer`), full-height capsule tracks behind bars, auto-strided X-axis day numbers, and interactive bar tap readout with `M3EAnimatedCounter`.
+
+### Commits, CI & Release
+- `484ec18` → CI `52493958474` ❌ (`M3EPlayerRedesign.kt:1429` implicit `ColumnScope.AnimatedVisibility` receiver inside nested `Box`).
+- `d0c6943` → CI `52494875233` ✅ **GREEN** → **`v1.0.33`** (`Aria-v1.0.33.apk`, `7,243,062` B, `versionCode=33`, `versionName=1.0.33`).
+- Persistent V2 Signer SHA-256 verified identical: `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`.
+- APK File SHA-256: `28db392db222922d95b70bbeec3ade3551fa79cb66ba75490592e235ed05937e`.
+- All 8 ELF `LOAD` segments verified 16 KB aligned (`align 2**14`).
+- Release URL: https://github.com/4nx3b/aria/releases/tag/v1.0.33

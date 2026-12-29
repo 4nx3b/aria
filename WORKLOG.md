@@ -397,3 +397,36 @@ Introduce an extensible UI Preset selector in Settings (starting with **Material
 - APK File SHA-256: `7b22ec925d8c319b3fb881afad5c701fc0a1e309564ab48fefcc190b6bc3955a`.
 - Bundled Rust DSP libs (all 8 `LOAD` segments 16 KB aligned `align 2**14`): `lib/arm64-v8a/libaria_core.so` (`364,944` B), `lib/armeabi-v7a/libaria_core.so` (`277,488` B).
 - Release URL: https://github.com/4nx3b/aria/releases/tag/v1.0.28
+
+---
+
+## Round 18 — Material 3 Expressive 2.0 Overhaul (`v1.0.30`, 2026-12-29)
+
+### Goal
+Research official **Material 3 Expressive** Jetpack Compose `1.5.0-alpha18` APIs and open-source M3E music clients (e.g., PixelPlayerOSS, Rhythm, Lune, NomaTune) and perform a massive, cohesive Material 3 Expressive overhaul across the entire app strictly inside the `MATERIAL_3_EXPRESSIVE` preset.
+
+### Changes Implemented
+- **New Official M3E Component Kit (`ui/components/M3ExpressiveKit.kt`)**:
+  - `M3EShapes`: `@Composable` lazy-backed organic shape getters using official `MaterialShapes.*.toShape()` (`Cookie9Sided`, `Cookie6Sided`, `Cookie4Sided`, `Clover4Leaf`, `SoftBurst`, `VerySunny`, `Sunny`, `Flower`, `Heart`, `Arch`, `Pill`, `Oval`) + deterministic `decorativeFor(index)`.
+  - `M3EConnectedChoiceGroup`: official `ToggleButton` + `ButtonGroupDefaults.connected*ButtonShapes()` + `ConnectedSpaceBetween`.
+  - `M3ESplitPlayButton`: official `SplitButtonLayout` + `SplitButtonDefaults.LeadingButton` / `TrailingButton` with spring-rotating chevron and dropdown menu.
+  - `M3EBadgeIconTile`, `M3EWavyProgressBar` (`LinearWavyProgressIndicator`), and `M3EKpiCard` (oversized `tnum` metric + organic corner silhouette).
+- **Editorial Typography & Core Chrome (`AriaTheme.kt`, `ExpressiveComponents.kt`, `MainActivity.kt`)**:
+  - Increased editorial display contrast (`displayLarge` `52sp/-1.6sp`, `displayMedium` `38sp/-1.1sp`, `headlineLarge` `32sp/-0.8sp`, `headlineMedium` `26sp/-0.55sp`).
+  - Widened `ArtImage(shape: Shape)` so any `MaterialShapes.*.toShape()` drops directly in.
+  - Upgraded `ExpressiveMiniPlayer` (`28dp` pill, morphing artwork corners, official `LinearWavyProgressIndicator` at bottom edge while playing — zero `AriaSheenBorder`), bumped `ExpressiveFloatingNavBar` to `68dp` toolbar proportions, and adjusted `floatingPadding` (`168.dp`/`94.dp`).
+- **Screen-by-Screen Overhaul (15 files, +970 / −453 lines)**:
+  - `HomeScreen.kt`: `Cookie9Sided` account avatar, `VerySunny` guest banner tile, official **`HorizontalCenteredHeroCarousel`** (`Made for you` Smart Mixes) + **`HorizontalMultiBrowseCarousel`** (`Jump back in`) using `maskClip`, `SoftBurst`/`Clover4Leaf` taste bento cards, and `Cookie9Sided` artist masks.
+  - `SearchScreen.kt`: `displayLarge` header, `58dp` pill search bar, `VerySunny` Podcasts tile, dynamic **M3 palette tonal color-block** mood/genre bento grid with rotated `MaterialShapes` silhouettes (zero hardcoded neon gradients), and `Cookie9Sided` artist results.
+  - `LibraryScreen.kt`: `Heart`-masked Liked Music hero card + `M3ESplitPlayButton`, `M3EConnectedChoiceGroup` sort bar on Liked tab, grouped tonal playlist cards with `Cookie4Sided` icon tiles, and `Cookie9Sided` followed artists.
+  - `DetailScreens.kt`: `M3ESplitPlayButton` on Album & Playlist heroes, grouped tonal track containers (`groupedItemShape`) inside Album detail.
+  - `NowPlayingSheet.kt`, `AudioEffectsSheet.kt`, `AudioLabScreen.kt`: `Cookie4Sided` active pane toggle morph, `M3EConnectedChoiceGroup` for `5-Band`/`10-Band` EQ, and `SoftBurst`/`Clover4Leaf` section badges in Audio Lab.
+  - `StatsAndRewindScreen.kt`, `DownloadsScreen.kt`, `OnboardingScreen.kt`, `SettingsScreen.kt`: `M3EConnectedChoiceGroup` on Stats period / Theme mode / Audio quality / Stream backend / AutoMix, `M3EKpiCard` bento metrics, `Cookie9Sided` top artists & preset checkmark, official `LinearWavyProgressIndicator` for active downloads, grouped tonal lists, preset-aware Onboarding (`Cookie9Sided`/`SoftBurst`/`VerySunny` hero badges, hiding locked font picker), and `Cookie4Sided` icon tiles across clean solid Settings rows.
+
+### Commits, CI & Release
+- `f1a1a3b` → CI `52488777445` ❌ (`MaterialShapes.*.toShape()` requires `@Composable` context in `M3EShapes`).
+- `4d125cc` → CI `52489667704` ✅ **GREEN** → **`v1.0.30`** (`Aria-v1.0.30.apk`, `7,161,142` B, `versionCode=30`, `versionName=1.0.30`).
+- Persistent V2 Signer SHA-256 verified identical: `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`.
+- APK File SHA-256: `d22abb0b376b61b06586bcdf6b70e5d88ab5a626114e5896afa55374b49bd6b0`.
+- Bundled Rust DSP libs (all 8 `LOAD` segments 16 KB aligned `align 2**14`): `lib/arm64-v8a/libaria_core.so` (`364,944` B), `lib/armeabi-v7a/libaria_core.so` (`277,488` B).
+- Release URL: https://github.com/4nx3b/aria/releases/tag/v1.0.30

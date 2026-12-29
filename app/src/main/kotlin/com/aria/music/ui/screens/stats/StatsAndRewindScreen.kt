@@ -57,6 +57,10 @@ import androidx.compose.ui.window.DialogProperties
 import com.aria.music.constants.ReplayPeriod
 import com.aria.music.ui.components.ArtImage
 import com.aria.music.ui.components.ExpressiveSectionHeader
+import com.aria.music.ui.components.M3EConnectedChoiceGroup
+import com.aria.music.ui.components.M3EKpiCard
+import com.aria.music.ui.components.M3EShapes
+import com.aria.music.ui.components.groupedItemShape
 import com.aria.music.ui.viewmodel.StatsUiState
 import com.aria.music.ui.viewmodel.StatsViewModel
 
@@ -101,31 +105,18 @@ fun StatsAndRewindScreen(
             }
         }
 
-        // Period selector pills
+        // Period selector (official M3E Connected Button Group)
         item {
-            Row(
+            M3EConnectedChoiceGroup(
+                options = ReplayPeriod.entries,
+                selected = state.period,
+                label = { it.label },
+                onSelect = { statsViewModel.selectPeriod(it) },
                 modifier = Modifier.padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ReplayPeriod.entries.forEach { period ->
-                    val selected = state.period == period
-                    Surface(
-                        shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
-                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        onClick = { statsViewModel.selectPeriod(period) },
-                    ) {
-                        Text(
-                            period.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        )
-                    }
-                }
-            }
+            )
         }
 
-        // KPI Row
+        // Expressive KPI Bento Row with organic MaterialShapes corner accents
         item {
             val minutes = state.totalListeningMs / 60_000L
             Row(
@@ -134,9 +125,9 @@ fun StatsAndRewindScreen(
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                StatKpiCard("Minutes", minutes.toString(), Modifier.weight(1f))
-                StatKpiCard("Plays", state.totalPlays.toString(), Modifier.weight(1f))
-                StatKpiCard("Artists", state.uniqueArtists.toString(), Modifier.weight(1f))
+                M3EKpiCard("Minutes", minutes.toString(), M3EShapes.cookie9, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, Modifier.weight(1f))
+                M3EKpiCard("Plays", state.totalPlays.toString(), M3EShapes.softBurst, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, Modifier.weight(1f))
+                M3EKpiCard("Artists", state.uniqueArtists.toString(), M3EShapes.clover4, MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer, Modifier.weight(1f))
             }
         }
 
@@ -183,26 +174,30 @@ fun StatsAndRewindScreen(
         if (state.topTracks.isNotEmpty()) {
             item { ExpressiveSectionHeader(title = "Top songs") }
             itemsIndexed(state.topTracks, key = { _, t -> t.songId }) { idx, track ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Surface(
+                    shape = groupedItemShape(idx, state.topTracks.size),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 ) {
-                    Text(
-                        "${idx + 1}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.width(28.dp),
-                    )
-                    ArtImage(track.thumbnailUrl, track.title, shape = RoundedCornerShape(12.dp), modifier = Modifier.size(48.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(track.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(track.artistName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "${idx + 1}",
+                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.width(28.dp),
+                        )
+                        ArtImage(track.thumbnailUrl, track.title, shape = RoundedCornerShape(12.dp), modifier = Modifier.size(48.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(track.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(track.artistName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
+                        Text("${track.playCount} · ${track.totalMs / 60_000L}m", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text("${track.playCount} plays · ${track.totalMs / 60_000L}m", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -210,24 +205,29 @@ fun StatsAndRewindScreen(
         if (state.topArtists.isNotEmpty()) {
             item { ExpressiveSectionHeader(title = "Top artists") }
             itemsIndexed(state.topArtists, key = { _, a -> a.artistName }) { idx, artist ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = artist.artistId != null) { artist.artistId?.let(onOpenArtist) }
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Surface(
+                    shape = groupedItemShape(idx, state.topArtists.size),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    onClick = { artist.artistId?.let(onOpenArtist) },
+                    enabled = artist.artistId != null,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 ) {
-                    Text(
-                        "${idx + 1}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.width(28.dp),
-                    )
-                    ArtImage(artist.thumbnailUrl, artist.artistName, shape = RoundedCornerShape(percent = 50), modifier = Modifier.size(48.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Text(artist.artistName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1)
-                    Text("${artist.totalMs / 60_000L} min", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "${idx + 1}",
+                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.width(28.dp),
+                        )
+                        ArtImage(artist.thumbnailUrl, artist.artistName, shape = M3EShapes.cookie9, modifier = Modifier.size(48.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text(artist.artistName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1)
+                        Text("${artist.totalMs / 60_000L} min", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }

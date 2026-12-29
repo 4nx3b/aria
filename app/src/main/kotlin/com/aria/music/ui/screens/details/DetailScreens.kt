@@ -94,6 +94,8 @@ import com.aria.music.extensions.toAriaMetadata
 import com.aria.music.models.MediaMetadata
 import com.aria.music.ui.components.ArtImage
 import com.aria.music.ui.components.ExpressiveSectionHeader
+import com.aria.music.ui.components.M3ESplitAction
+import com.aria.music.ui.components.M3ESplitPlayButton
 import com.aria.music.ui.components.SwipeableTrackRow
 import com.aria.music.ui.components.TrackRow
 import com.aria.music.ui.components.groupedItemShape
@@ -185,17 +187,25 @@ fun AlbumDetailScreen(
                         key = { i, t -> "${i}_${t.id}" },
                         contentType = { _, _ -> "track" },
                     ) { idx, track ->
-                        TrackRow(
-                            track = track,
-                            isCurrent = track.id == currentTrackId,
-                            isPlaying = isPlaying && track.id == currentTrackId,
-                            isCached = track.id in cachedIds,
-                            trackNumber = idx + 1,
-                            showArtwork = false,
-                            onClick = { onPlayTracks(tracks, idx, false) },
-                            onMoreClick = { onTrackMore(track) },
-                            modifier = Modifier.animateItem().padding(horizontal = 6.dp),
-                        )
+                        Surface(
+                            shape = groupedItemShape(idx, tracks.size),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier
+                                .animateItem()
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 1.dp),
+                        ) {
+                            TrackRow(
+                                track = track,
+                                isCurrent = track.id == currentTrackId,
+                                isPlaying = isPlaying && track.id == currentTrackId,
+                                isCached = track.id in cachedIds,
+                                trackNumber = idx + 1,
+                                showArtwork = false,
+                                onClick = { onPlayTracks(tracks, idx, false) },
+                                onMoreClick = { onTrackMore(track) },
+                            )
+                        }
                     }
                 }
             }
@@ -923,16 +933,15 @@ private fun PlaylistHeroAndControls(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Button(onClick = onPlay, shape = CircleShape, modifier = Modifier.height(46.dp)) {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text("Play")
-            }
-            FilledTonalButton(onClick = onShuffle, shape = CircleShape, modifier = Modifier.height(46.dp)) {
-                Icon(Icons.Rounded.Shuffle, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text("Shuffle")
-            }
+            M3ESplitPlayButton(
+                primaryLabel = "Play",
+                primaryIcon = Icons.Rounded.PlayArrow,
+                onPrimaryClick = onPlay,
+                menuActions = listOf(
+                    M3ESplitAction("Shuffle playlist", Icons.Rounded.Shuffle, onShuffle),
+                    M3ESplitAction("Playlist options", Icons.Rounded.MoreVert, onOpenOptions),
+                ),
+            )
             FilledTonalIconButton(onClick = onToggleSearch, modifier = Modifier.size(46.dp)) {
                 Icon(if (searchOpen) Icons.Rounded.Close else Icons.Rounded.Search, contentDescription = "Filter tracks")
             }
@@ -1180,18 +1189,14 @@ private fun DetailHeroHeader(
         Spacer(Modifier.height(4.dp))
         Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = onPlay, shape = CircleShape, modifier = Modifier.height(46.dp)) {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text("Play")
-            }
-            FilledTonalButton(onClick = onShuffle, shape = CircleShape, modifier = Modifier.height(46.dp)) {
-                Icon(Icons.Rounded.Shuffle, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text("Shuffle")
-            }
-        }
+        M3ESplitPlayButton(
+            primaryLabel = "Play",
+            primaryIcon = Icons.Rounded.PlayArrow,
+            onPrimaryClick = onPlay,
+            menuActions = listOf(
+                M3ESplitAction("Shuffle album", Icons.Rounded.Shuffle, onShuffle),
+            ),
+        )
         Spacer(Modifier.height(12.dp))
     }
 }

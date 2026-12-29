@@ -70,6 +70,7 @@ import com.aria.music.constants.CrossfeedPreset
 import com.aria.music.models.AriaSettings
 import com.aria.music.models.EqualizerPreset
 import com.aria.music.nativecore.RustCore
+import com.aria.music.ui.components.M3EConnectedChoiceGroup
 import com.aria.music.ui.motion.AriaPulseDot
 import com.aria.music.ui.theme.LocalExpressiveMotionEnabled
 import kotlinx.coroutines.delay
@@ -281,31 +282,18 @@ fun AudioEffectsSheet(
                 }
             }
 
-            // Mode switcher (5-Band / 10-Band) + Reset + Copy/Import EQ JSON
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(false to "5-Band", true to "10-Band").forEach { (ten, label) ->
-                        val selected = settings.eqTenBand == ten
-                        Surface(
-                            shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else surfaceHigh,
-                            onClick = { onToggleTenBand(ten) },
-                        ) {
-                            Text(
-                                label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            )
-                        }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            // Mode switcher (official M3E Connected Button Group) + Copy/Import/Reset
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                M3EConnectedChoiceGroup(
+                    options = listOf(false, true),
+                    selected = settings.eqTenBand,
+                    label = { if (it) "10-Band EQ" else "5-Band EQ" },
+                    onSelect = onToggleTenBand,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
                     TextButton(
                         onClick = {
                             val json = """{"bands":$bandCount,"levelsMb":[${(0 until bandCount).joinToString(",") { activeLevels.getOrElse(it) { 0 }.toString() }}]}"""

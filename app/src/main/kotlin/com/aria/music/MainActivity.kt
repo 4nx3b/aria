@@ -384,8 +384,8 @@ private fun AriaRoot(
     val floatingPadding = PaddingValues(
         bottom = when {
             !showBottomChrome -> 16.dp
-            currentTrack != null -> 158.dp
-            else -> 88.dp
+            currentTrack != null -> 168.dp
+            else -> 94.dp
         },
     )
 

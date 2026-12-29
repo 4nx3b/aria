@@ -59,9 +59,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
@@ -74,6 +74,8 @@ import com.aria.music.extensions.toAriaMetadata
 import com.aria.music.models.MediaMetadata
 import com.aria.music.ui.components.ArtImage
 import com.aria.music.ui.components.ExpressiveSectionHeader
+import com.aria.music.ui.components.M3EBadgeIconTile
+import com.aria.music.ui.components.M3EShapes
 import com.aria.music.ui.components.TrackRow
 import com.aria.music.ui.components.expressivePressScale
 import com.aria.music.ui.motion.AriaAmbientHeaderAura
@@ -144,23 +146,23 @@ fun SearchScreen(
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .imePadding(),
         ) {
-            Text(
-                text = "Search",
-                style = MaterialTheme.typography.displayMedium,
-                modifier = Modifier.ariaEntrance(0).padding(start = 20.dp, top = 16.dp, bottom = 10.dp),
-            )
+        Text(
+            text = "Search",
+            style = MaterialTheme.typography.displayLarge,
+            modifier = Modifier.ariaEntrance(0).padding(start = 20.dp, top = 16.dp, bottom = 10.dp),
+        )
 
-            // Expressive Pill Search Bar
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = if (searchFocused) 6.dp else 3.dp,
-                modifier = Modifier
-                    .ariaEntrance(1)
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .height(54.dp),
-            ) {
+        // Expressive M3E Pill Search Bar
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = if (searchFocused) 6.dp else 3.dp,
+            modifier = Modifier
+                .ariaEntrance(1)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .height(58.dp),
+        ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -406,10 +408,10 @@ fun SearchScreen(
                             }
                         }
                     }
-                    // Podcasts browse shortcut (ArchiveTune #22)
+                    // Podcasts browse shortcut with organic VerySunny M3E badge
                     item(key = "podcasts_shortcut", contentType = "banner") {
                         Surface(
-                            shape = RoundedCornerShape(20.dp),
+                            shape = RoundedCornerShape(24.dp),
                             color = MaterialTheme.colorScheme.secondaryContainer,
                             onClick = { onOpenBrowse("FEmusic_podcasts", null) },
                             modifier = Modifier
@@ -420,9 +422,16 @@ fun SearchScreen(
                             Row(
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
-                                Icon(Icons.Rounded.Podcasts, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(24.dp))
+                                M3EBadgeIconTile(
+                                    icon = Icons.Rounded.Podcasts,
+                                    shape = M3EShapes.verySunny,
+                                    containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    size = 46.dp,
+                                    iconSize = 22.dp,
+                                )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("Podcasts & Episodes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSecondaryContainer)
                                     Text("Browse YouTube Music shows & spoken audio", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f))
@@ -449,27 +458,53 @@ fun SearchScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 pair.forEachIndexed { idx, mood ->
-                                    val grad = MoodGradients[(mood.title.hashCode().let { if (it < 0) -it else it } + idx) % MoodGradients.size]
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(74.dp)
-                                            .clip(RoundedCornerShape(20.dp))
-                                            .background(Brush.linearGradient(grad))
-                                            .clickable {
-                                                onOpenBrowse(mood.endpoint.browseId, mood.endpoint.params)
-                                            }
-                                            .padding(14.dp),
-                                        contentAlignment = Alignment.BottomStart,
+                                    val paletteSlot = (rowIdx * 2 + idx).mod(3)
+                                    val containerCol = when (paletteSlot) {
+                                        0 -> MaterialTheme.colorScheme.primaryContainer
+                                        1 -> MaterialTheme.colorScheme.secondaryContainer
+                                        else -> MaterialTheme.colorScheme.tertiaryContainer
+                                    }
+                                    val contentCol = when (paletteSlot) {
+                                        0 -> MaterialTheme.colorScheme.onPrimaryContainer
+                                        1 -> MaterialTheme.colorScheme.onSecondaryContainer
+                                        else -> MaterialTheme.colorScheme.onTertiaryContainer
+                                    }
+                                    val decoColor = when (paletteSlot) {
+                                        0 -> MaterialTheme.colorScheme.primary
+                                        1 -> MaterialTheme.colorScheme.secondary
+                                        else -> MaterialTheme.colorScheme.tertiary
+                                    }
+                                    val decoShape = M3EShapes.decorativeFor(rowIdx * 2 + idx)
+                                    Surface(
+                                        shape = RoundedCornerShape(24.dp),
+                                        color = containerCol,
+                                        onClick = { onOpenBrowse(mood.endpoint.browseId, mood.endpoint.params) },
+                                        modifier = Modifier.weight(1f).height(86.dp),
                                     ) {
-                                        Text(
-                                            text = mood.title,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.White,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                                        Box(modifier = Modifier.fillMaxSize()) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(64.dp)
+                                                    .align(Alignment.TopEnd)
+                                                    .graphicsLayer {
+                                                        translationX = 16f
+                                                        translationY = -12f
+                                                        rotationZ = (rowIdx * 17 + idx * 29).toFloat()
+                                                        alpha = 0.22f
+                                                    }
+                                                    .clip(decoShape)
+                                                    .background(decoColor),
+                                            )
+                                            Text(
+                                                text = mood.title,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = contentCol,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.align(Alignment.BottomStart).padding(14.dp),
+                                            )
+                                        }
                                     }
                                 }
                                 if (pair.size == 1) Spacer(Modifier.weight(1f))
@@ -556,7 +591,7 @@ private fun EntityResultRow(
         ArtImage(
             url = thumbnailUrl,
             contentDescription = title,
-            shape = if (isRound) RoundedCornerShape(percent = 50) else RoundedCornerShape(12.dp),
+            shape = if (isRound) M3EShapes.cookie9 else RoundedCornerShape(14.dp),
             modifier = Modifier.size(52.dp),
         )
         Spacer(Modifier.width(12.dp))

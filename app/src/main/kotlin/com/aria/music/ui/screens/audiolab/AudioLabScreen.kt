@@ -73,6 +73,8 @@ import com.aria.music.audio.ParametricEqProfile
 import com.aria.music.models.AriaSettings
 import com.aria.music.nativecore.RustCore
 import com.aria.music.playback.detectAudioOutputRoute
+import com.aria.music.ui.components.M3EBadgeIconTile
+import com.aria.music.ui.components.M3EShapes
 import com.aria.music.ui.motion.AriaAmbientHeaderAura
 import com.aria.music.ui.motion.AriaPulseDot
 import com.aria.music.ui.motion.ariaEntrance
@@ -231,7 +233,10 @@ fun AudioLabScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Live Signal Meters", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            M3EBadgeIconTile(Icons.Rounded.GraphicEq, M3EShapes.softBurst, size = 34.dp, iconSize = 18.dp)
+                            Text("Live Signal Meters", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        }
                         Text(
                             String.format(java.util.Locale.US, "≈ %.1f LUFS", approxLufs),
                             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
@@ -263,7 +268,10 @@ fun AudioLabScreen(
         item(key = "fx_rack", contentType = "card") {
             Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.ariaEntrance(2).fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Pro FX Rack (Rust)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        M3EBadgeIconTile(Icons.Rounded.Tune, M3EShapes.clover4, size = 34.dp, iconSize = 18.dp)
+                        Text("Pro FX Rack (Rust)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    }
                     LabSliderRow("8D Orbit panning", if (settings.eightDSpeed == 0) "Off" else "${settings.eightDSpeed / 10}%", settings.eightDSpeed.toFloat(), 0f..1000f, fxEnabled) {
                         onSetProFx(it.toInt(), settings.stageWidthPct, settings.tubeWarmth, settings.compAmount)
                     }

@@ -163,6 +163,9 @@ import com.aria.music.models.MediaMetadata
 import com.aria.music.lyrics.LyricsProbeResult
 import com.aria.music.ui.components.AriaBrandEmblem
 import com.aria.music.ui.components.ArtImage
+import com.aria.music.ui.components.M3EBadgeIconTile
+import com.aria.music.ui.components.M3EConnectedChoiceGroup
+import com.aria.music.ui.components.M3EShapes
 import com.aria.music.ui.components.expressivePressScale
 import com.aria.music.ui.components.groupedItemShape
 import com.aria.music.ui.motion.ariaEntrance
@@ -341,10 +344,14 @@ fun SettingsScreen(
                             }
                             if (selected) {
                                 Spacer(Modifier.width(12.dp))
-                                Icon(
-                                    Icons.Rounded.Check,
+                                M3EBadgeIconTile(
+                                    icon = Icons.Rounded.Check,
+                                    shape = M3EShapes.cookie9,
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                    size = 34.dp,
+                                    iconSize = 18.dp,
                                     contentDescription = "Selected preset",
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 )
                             }
                         }
@@ -516,18 +523,12 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Theme mode", style = MaterialTheme.typography.titleSmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ThemeMode.entries.forEach { mode ->
-                                val selected = settings.themeMode == mode
-                                Surface(
-                                    shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
-                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    onClick = { setPref(ThemeModeKey, mode.name) },
-                                ) {
-                                    Text(mode.name.lowercase().replaceFirstChar(Char::uppercase), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
-                                }
-                            }
-                        }
+                        M3EConnectedChoiceGroup(
+                            options = ThemeMode.entries,
+                            selected = settings.themeMode,
+                            label = { it.name.lowercase().replaceFirstChar(Char::uppercase) },
+                            onSelect = { setPref(ThemeModeKey, it.name) },
+                        )
                     }
                 }
             }
@@ -728,18 +729,12 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Audio quality", style = MaterialTheme.typography.titleSmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(AudioQuality.LOW, AudioQuality.MEDIUM, AudioQuality.HIGH, AudioQuality.AUTO).forEach { q ->
-                                val selected = settings.audioQuality == q
-                                Surface(
-                                    shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
-                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    onClick = { setPref(AudioQualityKey, q.name) },
-                                ) {
-                                    Text(q.name.lowercase().replaceFirstChar(Char::uppercase), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
-                                }
-                            }
-                        }
+                        M3EConnectedChoiceGroup(
+                            options = listOf(AudioQuality.LOW, AudioQuality.MEDIUM, AudioQuality.HIGH, AudioQuality.AUTO),
+                            selected = settings.audioQuality,
+                            label = { it.name.lowercase().replaceFirstChar(Char::uppercase) },
+                            onSelect = { setPref(AudioQualityKey, it.name) },
+                        )
                     }
                 }
             }
@@ -751,21 +746,12 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Stream resolver backend", style = MaterialTheme.typography.titleSmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(
-                                StreamBackend.INNERTUBEX to "InnerTubeX + Fallback",
-                                StreamBackend.DIRECT_FALLBACK to "Direct Multi-Client",
-                            ).forEach { (b, label) ->
-                                val selected = settings.streamBackend == b
-                                Surface(
-                                    shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
-                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    onClick = { setPref(StreamBackendKey, b.name) },
-                                ) {
-                                    Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
-                                }
-                            }
-                        }
+                        M3EConnectedChoiceGroup(
+                            options = listOf(StreamBackend.INNERTUBEX, StreamBackend.DIRECT_FALLBACK),
+                            selected = settings.streamBackend,
+                            label = { if (it == StreamBackend.INNERTUBEX) "InnerTubeX+" else "Direct Clients" },
+                            onSelect = { setPref(StreamBackendKey, it.name) },
+                        )
                     }
                 }
             }
@@ -817,18 +803,13 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("AutoMix transitions", style = MaterialTheme.typography.titleSmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            AutoMixMode.entries.forEach { mode ->
-                                val selected = !settings.bitPerfectMode && settings.autoMixMode == mode
-                                Surface(
-                                    shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
-                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    onClick = { setPref(AutoMixModeKey, mode.name) },
-                                ) {
-                                    Text(mode.label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
-                                }
-                            }
-                        }
+                        M3EConnectedChoiceGroup(
+                            options = AutoMixMode.entries,
+                            selected = settings.autoMixMode,
+                            label = { it.label },
+                            enabled = !settings.bitPerfectMode,
+                            onSelect = { setPref(AutoMixModeKey, it.name) },
+                        )
                         Text(
                             if (settings.crossfadeSeconds == 0) "Duration: Off" else "Duration: ${settings.crossfadeSeconds}s",
                             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
@@ -1302,10 +1283,17 @@ private fun SettingsActionRow(
         modifier = Modifier.fillMaxWidth().expressivePressScale(0.985f, src),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            M3EBadgeIconTile(
+                icon = icon,
+                shape = M3EShapes.cookie4,
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                size = 38.dp,
+                iconSize = 19.dp,
+            )
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)

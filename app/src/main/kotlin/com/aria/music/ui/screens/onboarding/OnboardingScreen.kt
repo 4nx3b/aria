@@ -58,6 +58,8 @@ import com.aria.music.models.AriaSettings
 import com.aria.music.models.CuratedSeedPalette
 import com.aria.music.nativecore.RustCore
 import com.aria.music.ui.components.AriaBrandEmblem
+import com.aria.music.ui.components.M3EBadgeIconTile
+import com.aria.music.ui.components.M3EShapes
 
 /**
  * First-run Material 3 Expressive Onboarding flow (ArchiveTune #24):
@@ -124,9 +126,17 @@ fun OnboardingScreen(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    AriaBrandEmblem(modifier = Modifier.size(64.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(86.dp)
+                            .clip(M3EShapes.cookie9)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AriaBrandEmblem(modifier = Modifier.size(46.dp))
+                    }
                     Spacer(Modifier.height(16.dp))
-                    Text("Welcome to Aria", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+                    Text("Welcome to Aria", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold)
                     Spacer(Modifier.height(8.dp))
                     Text(
                         "Material 3 Expressive YouTube Music client with native Rust DSP & audiophile tools.",
@@ -136,22 +146,36 @@ fun OnboardingScreen(
                     )
                     Spacer(Modifier.height(28.dp))
                     Surface(
-                        shape = RoundedCornerShape(24.dp),
+                        shape = RoundedCornerShape(28.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("Typography", style = MaterialTheme.typography.titleSmall)
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(AppFont.entries) { font ->
-                                    val sel = settings.appFont == font
-                                    Surface(
-                                        shape = if (sel) RoundedCornerShape(12.dp) else CircleShape,
-                                        color = if (sel) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                        onClick = { onSelectFont(font) },
-                                    ) {
-                                        Text(font.label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                            if (settings.uiPreset.lockedFont == null) {
+                                Text("Typography", style = MaterialTheme.typography.titleSmall)
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(AppFont.entries) { font ->
+                                        val sel = settings.appFont == font
+                                        Surface(
+                                            shape = if (sel) RoundedCornerShape(12.dp) else CircleShape,
+                                            color = if (sel) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                            onClick = { onSelectFont(font) },
+                                        ) {
+                                            Text(font.label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                                        }
                                     }
+                                }
+                            } else {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                ) {
+                                    Text(
+                                        "${settings.uiPreset.label} · ${settings.uiPreset.lockedFont.label}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    )
                                 }
                             }
                             Text("Accent color", style = MaterialTheme.typography.titleSmall)
@@ -188,9 +212,9 @@ fun OnboardingScreen(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp))
+                    M3EBadgeIconTile(Icons.Rounded.GraphicEq, M3EShapes.softBurst, size = 82.dp, iconSize = 38.dp)
                     Spacer(Modifier.height(14.dp))
-                    Text("Studio Sound Engine", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                    Text("Studio Sound Engine", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
                     Spacer(Modifier.height(8.dp))
                     Text(
                         if (RustCore.isAvailable) "Native Rust DSP active · 10-band EQ, BS.2B crossfeed, reverb & Spek spectrogram."
@@ -214,9 +238,9 @@ fun OnboardingScreen(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Icon(Icons.Rounded.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp))
+                    M3EBadgeIconTile(Icons.Rounded.Person, M3EShapes.verySunny, size = 82.dp, iconSize = 38.dp)
                     Spacer(Modifier.height(14.dp))
-                    Text("Sync Your Library", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                    Text("Sync Your Library", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
                     Spacer(Modifier.height(8.dp))
                     Text(
                         "Sign in with YouTube Music to access liked tracks, playlists & personalized mixes — or jump straight in as a guest.",

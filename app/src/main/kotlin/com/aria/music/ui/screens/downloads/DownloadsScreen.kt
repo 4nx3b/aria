@@ -31,7 +31,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,6 +50,9 @@ import androidx.compose.ui.unit.dp
 import com.aria.music.models.MediaMetadata
 import com.aria.music.ui.components.ArtImage
 import com.aria.music.ui.components.ExpressiveSectionHeader
+import com.aria.music.ui.components.M3EBadgeIconTile
+import com.aria.music.ui.components.M3EShapes
+import com.aria.music.ui.components.groupedItemShape
 
 /**
  * Dedicated Offline Downloads Manager screen (ArchiveTune #25):
@@ -138,7 +141,12 @@ fun DownloadsScreen(
                             Text(id, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("${(frac * 100).toInt()}%", style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.primary)
                         }
-                        LinearProgressIndicator(progress = { frac.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().clip(CircleShape))
+                        LinearWavyProgressIndicator(
+                            progress = { frac.coerceIn(0f, 1f) },
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
             }
@@ -158,7 +166,7 @@ fun DownloadsScreen(
             }
             itemsIndexed(filtered, key = { _, m -> m.id }, contentType = { _, _ -> "track" }) { idx, track ->
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = groupedItemShape(idx, filtered.size),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     onClick = { onPlayTracks(filtered, idx) },
                     modifier = Modifier.fillMaxWidth().animateItem(),
@@ -180,8 +188,8 @@ fun DownloadsScreen(
         } else {
             item(key = "dl_empty", contentType = "empty") {
                 Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                    Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.OfflinePin, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(36.dp))
+                    Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        M3EBadgeIconTile(Icons.Rounded.OfflinePin, M3EShapes.cookie4, size = 60.dp, iconSize = 28.dp)
                         Text("No offline tracks cached yet", style = MaterialTheme.typography.titleMedium)
                         Text("Tap Save for offline on any song or playlist to listen without data.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

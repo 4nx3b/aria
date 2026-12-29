@@ -61,6 +61,7 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -84,6 +85,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -140,7 +142,7 @@ fun ArtImage(
     url: String?,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    shape: RoundedCornerShape = RoundedCornerShape(LocalAriaTokens.current.radiusThumb),
+    shape: Shape = RoundedCornerShape(LocalAriaTokens.current.radiusThumb),
     contentScale: ContentScale = ContentScale.Crop,
 ) {
     Box(
@@ -546,16 +548,21 @@ fun ExpressiveMiniPlayer(
         animationSpec = AriaMotion.spatialDefault(),
         label = "miniPlayCorner",
     )
+    val artCorner by animateDpAsState(
+        targetValue = if (playing) 18.dp else 12.dp,
+        animationSpec = AriaMotion.spatialDefault(),
+        label = "miniArtCorner",
+    )
     val tapSrc = remember { MutableInteractionSource() }
 
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(28.dp),
         color = surfaceColor,
-        tonalElevation = 6.dp,
+        tonalElevation = 8.dp,
         shadowElevation = 10.dp,
         modifier = modifier
             .fillMaxWidth()
-            .height(tokens.miniPlayerHeight)
+            .height(tokens.miniPlayerHeight + 4.dp)
             .expressivePressScale(0.98f, tapSrc)
             .graphicsLayer {
                 translationX = animatedDragX
@@ -602,7 +609,7 @@ fun ExpressiveMiniPlayer(
                     ArtImage(
                         url = url,
                         contentDescription = track.title,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(artCorner),
                         modifier = Modifier.size(tokens.coverMini),
                     )
                 }
@@ -677,11 +684,14 @@ fun ExpressiveMiniPlayer(
                     )
                 }
             }
-            // Isolated draw-phase progress bar (never recomposes parent on ticks!)
+            // Official M3E wavy progress bar isolated at bottom edge (zero parent recomposition)
             MiniPlayerProgressBar(
                 positionMsFlow = positionMsFlow,
                 durationMsFlow = durationMsFlow,
-                modifier = Modifier.align(Alignment.BottomStart),
+                playing = playing,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 20.dp, vertical = 1.dp),
             )
         }
     }
@@ -691,26 +701,37 @@ fun ExpressiveMiniPlayer(
 private fun MiniPlayerProgressBar(
     positionMsFlow: StateFlow<Long>,
     durationMsFlow: StateFlow<Long>,
+    playing: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val pos by positionMsFlow.collectAsState()
     val dur by durationMsFlow.collectAsState()
     val progress = (pos.toFloat() / dur.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(2.5.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = progress
-                    transformOrigin = TransformOrigin(0f, 0.5f)
-                }
-                .background(MaterialTheme.colorScheme.primary),
+    if (playing) {
+        LinearWavyProgressIndicator(
+            progress = { progress },
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f),
+            modifier = modifier.fillMaxWidth().height(8.dp),
         )
+    } else {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = progress
+                        transformOrigin = TransformOrigin(0f, 0.5f)
+                    }
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+        }
     }
 }
 
@@ -744,7 +765,7 @@ fun ExpressiveFloatingNavBar(
         shadowElevation = 12.dp,
         modifier = modifier
             .fillMaxWidth()
-            .height(tokens.navBarHeight),
+            .height(tokens.navBarHeight + 4.dp),
     ) {
         Row(
             modifier = Modifier

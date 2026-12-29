@@ -89,9 +89,15 @@ import com.aria.music.models.AccountProfile
 import com.aria.music.models.MediaMetadata
 import com.aria.music.ui.components.ArtImage
 import com.aria.music.ui.components.ExpressiveSectionHeader
+import com.aria.music.ui.components.M3EBadgeIconTile
+import com.aria.music.ui.components.M3EConnectedChoiceGroup
+import com.aria.music.ui.components.M3EShapes
+import com.aria.music.ui.components.M3ESplitAction
+import com.aria.music.ui.components.M3ESplitPlayButton
 import com.aria.music.ui.components.SwipeableTrackRow
 import com.aria.music.ui.components.TrackRow
 import com.aria.music.ui.components.expressivePressScale
+import com.aria.music.ui.components.groupedItemShape
 import com.aria.music.ui.motion.AriaAmbientHeaderAura
 import com.aria.music.ui.motion.AriaRollingText
 import com.aria.music.ui.motion.ariaEntrance
@@ -225,7 +231,7 @@ fun LibraryScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-            Text(text = "Library", style = MaterialTheme.typography.displayMedium)
+            Text(text = "Library", style = MaterialTheme.typography.displayLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, onClick = onOpenDownloads) {
                     Icon(Icons.Rounded.Download, contentDescription = "Offline downloads", modifier = Modifier.padding(9.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurface)
@@ -292,7 +298,7 @@ fun LibraryScreen(
             contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 24.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            // Liked Music Hero Card
+            // Liked Music Expressive Hero Card with Heart polygon & Split Play button
             if (activeTab == LibraryTab.ALL) {
                 item(key = "liked_hero", contentType = "hero") {
                     Box(
@@ -300,12 +306,12 @@ fun LibraryScreen(
                             .ariaEntrance(1)
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 4.dp)
-                            .clip(RoundedCornerShape(26.dp))
+                            .clip(RoundedCornerShape(30.dp))
                             .background(
                                 Brush.linearGradient(
                                     listOf(
-                                        MaterialTheme.colorScheme.primary,
-                                        MaterialTheme.colorScheme.tertiary,
+                                        MaterialTheme.colorScheme.primaryContainer,
+                                        MaterialTheme.colorScheme.tertiaryContainer,
                                     ),
                                 ),
                             )
@@ -318,79 +324,58 @@ fun LibraryScreen(
                             }
                             .padding(20.dp),
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = Color.White.copy(alpha = 0.22f),
-                                modifier = Modifier.size(56.dp),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Rounded.Favorite, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                M3EBadgeIconTile(
+                                    icon = Icons.Rounded.Favorite,
+                                    shape = M3EShapes.heart,
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                    size = 58.dp,
+                                    iconSize = 26.dp,
+                                )
+                                Spacer(Modifier.width(16.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        "Liked Music",
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        fontWeight = FontWeight.ExtraBold,
+                                    )
+                                    AriaRollingText(
+                                        text = "${likedSongs.size} saved songs${if (account.signedIn) " · Synced" else ""}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.80f),
+                                    )
                                 }
-                            }
-                            Spacer(Modifier.width(16.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    "Liked Music",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                AriaRollingText(
-                                    text = "${likedSongs.size} saved songs${if (account.signedIn) " · Synced" else ""}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.85f),
-                                )
                             }
                             if (likedSongs.isNotEmpty()) {
-                                IconButton(
-                                    onClick = { onPlayTracks(likedSongs.map { it.toMediaMetadata() }, 0, true) },
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.2f)),
-                                ) {
-                                    Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle", tint = Color.White)
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                IconButton(
-                                    onClick = { onPlayTracks(likedSongs.map { it.toMediaMetadata() }, 0, false) },
-                                    modifier = Modifier
-                                        .size(46.dp)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(Color.White),
-                                ) {
-                                    Icon(Icons.Rounded.PlayArrow, contentDescription = "Play", tint = Color.Black)
-                                }
+                                M3ESplitPlayButton(
+                                    primaryLabel = "Play",
+                                    primaryIcon = Icons.Rounded.PlayArrow,
+                                    onPrimaryClick = { onPlayTracks(likedSongs.map { it.toMediaMetadata() }, 0, false) },
+                                    menuActions = listOf(
+                                        M3ESplitAction("Shuffle liked songs", Icons.Rounded.Shuffle) {
+                                            onPlayTracks(likedSongs.map { it.toMediaMetadata() }, 0, true)
+                                        },
+                                    ),
+                                )
                             }
                         }
                     }
                 }
             }
 
-            // Liked songs list
+            // Liked songs list with official M3E Connected Button Group sort bar
             if (activeTab == LibraryTab.LIKED) {
-                item(key = "sort_bar") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        items(LibrarySort.entries) { sort ->
-                            val selected = sortMode == sort
-                            Surface(
-                                shape = CircleShape,
-                                color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                                onClick = { sortMode = sort },
-                            ) {
-                                Text(
-                                    sort.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                )
-                            }
-                        }
-                    }
+                item(key = "sort_bar", contentType = "sort_bar") {
+                    M3EConnectedChoiceGroup(
+                        options = LibrarySort.entries,
+                        selected = sortMode,
+                        label = { it.label },
+                        onSelect = { sortMode = it },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    )
                 }
                 if (sortedLiked.isEmpty()) {
                     item(key = "liked_empty", contentType = "empty") { EmptyLibraryHint("Songs you like appear here instantly.") }
@@ -441,40 +426,43 @@ fun LibraryScreen(
                             }
                         }
                     }
-                    items(visiblePlaylists, key = { "pl_${it.playlist.id}" }) { pw ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onOpenLocalPlaylist(pw.playlist.id) }
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                    itemsIndexed(visiblePlaylists, key = { _, it -> "pl_${it.playlist.id}" }, contentType = { _, _ -> "local_pl" }) { idx, pw ->
+                        Surface(
+                            shape = groupedItemShape(idx, visiblePlaylists.size),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            onClick = { onOpenLocalPlaylist(pw.playlist.id) },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(54.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(MaterialTheme.colorScheme.secondaryContainer),
-                                contentAlignment = Alignment.Center,
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 if (!pw.playlist.thumbnailUrl.isNullOrBlank()) {
-                                    ArtImage(pw.playlist.thumbnailUrl, pw.playlist.name, modifier = Modifier.fillMaxSize())
+                                    ArtImage(pw.playlist.thumbnailUrl, pw.playlist.name, shape = RoundedCornerShape(14.dp), modifier = Modifier.size(52.dp))
                                 } else {
-                                    Icon(Icons.Rounded.QueueMusic, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                                    M3EBadgeIconTile(
+                                        icon = Icons.Rounded.QueueMusic,
+                                        shape = M3EShapes.cookie4,
+                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        size = 52.dp,
+                                        iconSize = 24.dp,
+                                    )
                                 }
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(pw.playlist.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("${pw.songCount} tracks · Local", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    if (pw.playlist.tag.isNotBlank()) {
-                                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.tertiaryContainer) {
-                                            Text(
-                                                pw.playlist.tag,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp),
-                                            )
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(pw.playlist.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text("${pw.songCount} tracks · Local", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (pw.playlist.tag.isNotBlank()) {
+                                            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.tertiaryContainer) {
+                                                Text(
+                                                    pw.playlist.tag,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp),
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -550,17 +538,21 @@ fun LibraryScreen(
             if (activeTab == LibraryTab.ALL || activeTab == LibraryTab.ARTISTS) {
                 if (followedArtists.isNotEmpty()) {
                     item { ExpressiveSectionHeader(title = "Followed artists") }
-                    items(followedArtists, key = { "art_${it.id}" }) { artist ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onOpenArtist(artist.id) }
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                    itemsIndexed(followedArtists, key = { _, it -> "art_${it.id}" }, contentType = { _, _ -> "artist" }) { idx, artist ->
+                        Surface(
+                            shape = groupedItemShape(idx, followedArtists.size),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            onClick = { onOpenArtist(artist.id) },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                         ) {
-                            ArtImage(artist.thumbnailUrl, artist.name, shape = RoundedCornerShape(percent = 50), modifier = Modifier.size(54.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Text(artist.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ArtImage(artist.thumbnailUrl, artist.name, shape = M3EShapes.cookie9, modifier = Modifier.size(52.dp))
+                                Spacer(Modifier.width(12.dp))
+                                Text(artist.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
                     }
                 } else if (activeTab == LibraryTab.ARTISTS) {

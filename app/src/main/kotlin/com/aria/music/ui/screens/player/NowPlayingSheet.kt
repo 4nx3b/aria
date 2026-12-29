@@ -164,6 +164,7 @@ import com.aria.music.ui.components.DynamicMeshBackdrop
 import com.aria.music.ui.components.ExpressivePlaybackTransport
 import com.aria.music.ui.components.ExpressiveWavySeekBar
 import com.aria.music.ui.components.LiveAudioChainPill
+import com.aria.music.ui.components.M3EShapes
 import com.aria.music.ui.components.NowPlayingBarsGlyph
 import com.aria.music.ui.components.expressivePressScale
 import com.aria.music.ui.components.groupedItemShape
@@ -1441,7 +1442,7 @@ private fun MinimalPaneToggleButton(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(48.dp)
-            .clip(CircleShape)
+            .clip(if (selected) M3EShapes.cookie4 else CircleShape)
             .background(bg)
             .expressivePressScale(0.90f, src)
             .clickable(interactionSource = src, indication = null, onClick = onClick),

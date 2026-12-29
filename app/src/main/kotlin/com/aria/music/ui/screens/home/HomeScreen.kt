@@ -31,16 +31,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.carousel.HorizontalCenteredHeroCarousel
+import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
+import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -49,7 +54,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,8 +69,11 @@ import com.aria.music.models.MediaMetadata
 import com.aria.music.ui.components.AriaBrandEmblem
 import com.aria.music.ui.components.ArtImage
 import com.aria.music.ui.components.ExpressiveSectionHeader
+import com.aria.music.ui.components.M3EBadgeIconTile
+import com.aria.music.ui.components.M3EShapes
 import com.aria.music.ui.components.ShimmerHomeSkeleton
 import com.aria.music.ui.components.expressivePressScale
+import com.aria.music.ui.components.groupedItemShape
 import com.aria.music.ui.motion.AriaAmbientHeaderAura
 import com.aria.music.ui.motion.ariaEntrance
 import com.aria.music.ui.theme.AriaMotion
@@ -159,8 +169,8 @@ fun HomeScreen(
                     Spacer(Modifier.width(4.dp))
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
+                            .size(44.dp)
+                            .clip(M3EShapes.cookie9)
                             .background(MaterialTheme.colorScheme.primaryContainer)
                             .clickable(onClick = { if (account.signedIn) onOpenSettings() else onOpenSignIn() }),
                         contentAlignment = Alignment.Center,
@@ -169,7 +179,7 @@ fun HomeScreen(
                             ArtImage(
                                 url = account.photoUrl,
                                 contentDescription = account.name,
-                                shape = CircleShape,
+                                shape = M3EShapes.cookie9,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         } else {
@@ -196,13 +206,15 @@ fun HomeScreen(
                             .padding(horizontal = 16.dp),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(
-                                Icons.Rounded.Person,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            M3EBadgeIconTile(
+                                icon = Icons.Rounded.Person,
+                                shape = M3EShapes.verySunny,
+                                containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                size = 44.dp,
                             )
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
@@ -337,65 +349,29 @@ fun HomeScreen(
                 }
             }
 
-            // On-Device Smart Recommendation Mixes (ArchiveTune #20)
+            // On-Device Smart Mixes in official M3E Centered Hero Carousel
             if (smartMixes.isNotEmpty()) {
-                item(key = "smart_mixes", contentType = "carousel") {
+                item(key = "smart_mixes", contentType = "hero_carousel") {
                     Column(modifier = Modifier.ariaEntrance(2), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ExpressiveSectionHeader(title = "Made for you (On-device)")
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            items(smartMixes, key = { it.id }) { mix ->
-                                Surface(
-                                    shape = RoundedCornerShape(22.dp),
-                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
-                                    onClick = { onPlayMix(mix.tracks) },
-                                    modifier = Modifier.width(184.dp),
-                                ) {
-                                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        ArtImage(
-                                            url = mix.tracks.firstOrNull()?.thumbnailUrl,
-                                            contentDescription = mix.title,
-                                            shape = RoundedCornerShape(14.dp),
-                                            modifier = Modifier.fillMaxWidth().aspectRatio(1.25f),
-                                        )
-                                        Text(mix.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text("${mix.subtitle} · ${mix.tracks.size} tracks", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                            }
-                        }
+                        ExpressiveSectionHeader(title = "Made for you")
+                        HomeHeroCarousel(smartMixes = smartMixes, onPlayMix = onPlayMix)
                     }
                 }
             }
 
-            // Continue Listening (from local Room listening history)
+            // Continue Listening in official M3E Multi-Browse Carousel
             if (recentlyPlayed.isNotEmpty()) {
-                item(key = "recent", contentType = "carousel") {
+                item(key = "recent", contentType = "multi_carousel") {
                     Column(modifier = Modifier.ariaEntrance(3), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ExpressiveSectionHeader(title = "Jump back in")
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            items(recentlyPlayed.take(16), key = { "rec_${it.id}" }) { track ->
-                                MediaCard(
-                                    title = track.title,
-                                    subtitle = track.artistText,
-                                    thumbnailUrl = track.thumbnailUrl,
-                                    isRound = false,
-                                    onClick = { onPlayTrack(track) },
-                                )
-                            }
-                        }
+                        HomeRecentCarousel(tracks = recentlyPlayed.take(14), onPlayTrack = onPlayTrack)
                     }
                 }
             }
 
-            // Smart Taste Mixes (Mornye-inspired local taste shortcuts)
+            // Expressive Taste Bento Cards with organic MaterialShapes watermark silhouettes
             if (recentlyPlayed.size >= 3) {
-                item(key = "taste_shortcuts") {
+                item(key = "taste_shortcuts", contentType = "bento") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ExpressiveSectionHeader(title = "Made for your ears", subtitle = "Built locally from your listening")
                         Row(
@@ -405,31 +381,59 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(22.dp),
+                                shape = RoundedCornerShape(26.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer,
                                 onClick = { onPlayTrack(recentlyPlayed.first()) },
-                                modifier = Modifier.weight(1f).height(86.dp),
+                                modifier = Modifier.weight(1f).height(98.dp),
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text("On Repeat", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                    Text("${recentlyPlayed.size} tracks ready", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f))
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(84.dp)
+                                            .align(Alignment.BottomEnd)
+                                            .graphicsLayer {
+                                                translationX = 22f
+                                                translationY = 22f
+                                                alpha = 0.22f
+                                            }
+                                            .clip(M3EShapes.softBurst)
+                                            .background(MaterialTheme.colorScheme.primary),
+                                    )
+                                    Column(
+                                        modifier = Modifier.fillMaxSize().padding(16.dp),
+                                        verticalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text("On Repeat", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                        Text("${recentlyPlayed.size} tracks ready", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.80f))
+                                    }
                                 }
                             }
                             Surface(
-                                shape = RoundedCornerShape(22.dp),
+                                shape = RoundedCornerShape(26.dp),
                                 color = MaterialTheme.colorScheme.tertiaryContainer,
                                 onClick = { onOpenStats() },
-                                modifier = Modifier.weight(1f).height(86.dp),
+                                modifier = Modifier.weight(1f).height(98.dp),
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text("Aria Rewind", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                                    Text("See your top stats", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.78f))
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(80.dp)
+                                            .align(Alignment.BottomEnd)
+                                            .graphicsLayer {
+                                                translationX = 20f
+                                                translationY = 20f
+                                                alpha = 0.22f
+                                            }
+                                            .clip(M3EShapes.clover4)
+                                            .background(MaterialTheme.colorScheme.tertiary),
+                                    )
+                                    Column(
+                                        modifier = Modifier.fillMaxSize().padding(16.dp),
+                                        verticalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text("Aria Rewind", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                                        Text("See your top stats", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.80f))
+                                    }
                                 }
                             }
                         }
@@ -616,6 +620,137 @@ private fun YTItemShelfCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HomeHeroCarousel(
+    smartMixes: List<SmartMix>,
+    onPlayMix: (List<MediaMetadata>) -> Unit,
+) {
+    val state = rememberCarouselState { smartMixes.size }
+    HorizontalCenteredHeroCarousel(
+        state = state,
+        itemSpacing = 10.dp,
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        modifier = Modifier.fillMaxWidth().height(196.dp),
+    ) { index ->
+        val mix = smartMixes[index]
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .maskClip(RoundedCornerShape(30.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .clickable { onPlayMix(mix.tracks) },
+        ) {
+            ArtImage(
+                url = mix.tracks.firstOrNull()?.thumbnailUrl,
+                contentDescription = mix.title,
+                shape = RoundedCornerShape(0.dp),
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.45f to Color.Black.copy(alpha = 0.25f),
+                            1.0f to Color.Black.copy(alpha = 0.82f),
+                        ),
+                    ),
+            )
+            M3EBadgeIconTile(
+                icon = Icons.Rounded.PlayArrow,
+                shape = M3EShapes.cookie4,
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                size = 42.dp,
+                modifier = Modifier.align(Alignment.TopEnd).padding(14.dp),
+            )
+            Column(
+                modifier = Modifier.align(Alignment.BottomStart).padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = mix.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${mix.subtitle} · ${mix.tracks.size} tracks",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White.copy(alpha = 0.82f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HomeRecentCarousel(
+    tracks: List<MediaMetadata>,
+    onPlayTrack: (MediaMetadata) -> Unit,
+) {
+    val state = rememberCarouselState { tracks.size }
+    HorizontalMultiBrowseCarousel(
+        state = state,
+        preferredItemWidth = 172.dp,
+        itemSpacing = 10.dp,
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        modifier = Modifier.fillMaxWidth().height(178.dp),
+    ) { index ->
+        val track = tracks[index]
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .maskClip(RoundedCornerShape(26.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .clickable { onPlayTrack(track) },
+        ) {
+            ArtImage(
+                url = track.thumbnailUrl,
+                contentDescription = track.title,
+                shape = RoundedCornerShape(0.dp),
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.35f to Color.Transparent,
+                            1.0f to Color.Black.copy(alpha = 0.78f),
+                        ),
+                    ),
+            )
+            Column(
+                modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),
+            ) {
+                Text(
+                    text = track.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = track.artistText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.78f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun MediaCard(
     title: String,
@@ -627,7 +762,7 @@ fun MediaCard(
     widthDp: Int = 148,
 ) {
     val src = remember { MutableInteractionSource() }
-    val shape = if (isRound) RoundedCornerShape(percent = 50) else RoundedCornerShape(20.dp)
+    val shape = if (isRound) M3EShapes.cookie9 else RoundedCornerShape(24.dp)
     Column(
         modifier = modifier
             .width(widthDp.dp)

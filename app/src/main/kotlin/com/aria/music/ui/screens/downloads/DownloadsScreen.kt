@@ -1,5 +1,6 @@
 package com.aria.music.ui.screens.downloads
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,6 +54,8 @@ import com.aria.music.ui.components.ExpressiveSectionHeader
 import com.aria.music.ui.components.M3EBadgeIconTile
 import com.aria.music.ui.components.M3EShapes
 import com.aria.music.ui.components.groupedItemShape
+import com.aria.music.ui.motion.m3eFloatIdle
+import com.aria.music.ui.motion.m3ePressSquish
 
 /**
  * Dedicated Offline Downloads Manager screen (ArchiveTune #25):
@@ -154,10 +157,12 @@ fun DownloadsScreen(
 
         if (filtered.isNotEmpty()) {
             item(key = "dl_play_all", contentType = "cta") {
+                val playSrc = remember { MutableInteractionSource() }
                 Button(
                     onClick = { onPlayTracks(filtered, 0) },
                     shape = CircleShape,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    interactionSource = playSrc,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).m3ePressSquish(playSrc, pressedScale = 0.96f),
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -189,7 +194,13 @@ fun DownloadsScreen(
             item(key = "dl_empty", contentType = "empty") {
                 Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
                     Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        M3EBadgeIconTile(Icons.Rounded.OfflinePin, M3EShapes.cookie4, size = 60.dp, iconSize = 28.dp)
+                        M3EBadgeIconTile(
+                            Icons.Rounded.OfflinePin,
+                            M3EShapes.cookie4,
+                            size = 60.dp,
+                            iconSize = 28.dp,
+                            modifier = Modifier.m3eFloatIdle(amplitudeDp = 4f),
+                        )
                         Text("No offline tracks cached yet", style = MaterialTheme.typography.titleMedium)
                         Text("Tap Save for offline on any song or playlist to listen without data.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

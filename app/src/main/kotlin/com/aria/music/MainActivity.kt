@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -70,6 +71,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -390,9 +392,24 @@ private fun AriaRoot(
     )
 
     val effectiveMotion = settings.uiPreset.lockedExpressiveMotion ?: settings.expressiveMotion
+    val bgDepthScale by animateFloatAsState(
+        targetValue = if (playerExpanded && effectiveMotion) 0.94f else 1f,
+        animationSpec = AriaMotion.spatialDefault(),
+        label = "rootDepthScale",
+    )
+    val bgDepthAlpha by animateFloatAsState(
+        targetValue = if (playerExpanded && effectiveMotion) 0.62f else 1f,
+        animationSpec = AriaMotion.effects(),
+        label = "rootDepthAlpha",
+    )
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState, modifier = Modifier.padding(bottom = floatingPadding.calculateBottomPadding())) },
+            modifier = Modifier.graphicsLayer {
+                scaleX = bgDepthScale
+                scaleY = bgDepthScale
+                alpha = bgDepthAlpha
+            },
         ) { _ ->
             NavHost(
                 navController = navController,
@@ -792,9 +809,14 @@ private fun AriaRoot(
             }
         }
 
-        // Floating Mini Player + Pill Navigation Bar (Mornye-inspired stack!)
-        if (showBottomChrome) {
-            FloatingBottomScrim(modifier = Modifier.align(Alignment.BottomCenter)) {
+        // Floating Mini Player + Pill Navigation Bar with smooth spring slide-in/out
+        AnimatedVisibility(
+            visible = showBottomChrome,
+            enter = slideInVertically(AriaMotion.spatialDefault()) { it } + fadeIn(AriaMotion.effects()),
+            exit = slideOutVertically(AriaMotion.spatialFast()) { it } + fadeOut(tween(140)),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            FloatingBottomScrim {
                 val track = currentTrack
                 if (track != null) {
                     ExpressiveMiniPlayer(

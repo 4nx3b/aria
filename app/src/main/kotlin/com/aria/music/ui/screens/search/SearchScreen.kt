@@ -8,9 +8,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,7 +81,9 @@ import com.aria.music.ui.components.M3EShapes
 import com.aria.music.ui.components.TrackRow
 import com.aria.music.ui.components.expressivePressScale
 import com.aria.music.ui.motion.AriaAmbientHeaderAura
+import com.aria.music.ui.motion.M3EInteractiveMorphChip
 import com.aria.music.ui.motion.ariaEntrance
+import com.aria.music.ui.motion.m3ePressSquish
 import com.aria.music.ui.theme.AriaMotion
 import com.aria.music.ui.viewmodel.AriaSearchFilter
 import com.aria.music.ui.viewmodel.SearchViewModel
@@ -152,7 +156,17 @@ fun SearchScreen(
             modifier = Modifier.ariaEntrance(0).padding(start = 20.dp, top = 16.dp, bottom = 10.dp),
         )
 
-        // Expressive M3E Pill Search Bar
+        // Expressive M3E Pill Search Bar with tactile focus lift & icon tilt
+        val searchScale by animateFloatAsState(
+            targetValue = if (searchFocused) 1.016f else 1.0f,
+            animationSpec = AriaMotion.spatialFast(),
+            label = "searchFocusScale",
+        )
+        val searchIconTilt by animateFloatAsState(
+            targetValue = if (searchFocused) -12f else 0f,
+            animationSpec = AriaMotion.spatialFast(),
+            label = "searchIconTilt",
+        )
         Surface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -161,7 +175,11 @@ fun SearchScreen(
                 .ariaEntrance(1)
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .height(58.dp),
+                .height(58.dp)
+                .graphicsLayer {
+                    scaleX = searchScale
+                    scaleY = searchScale
+                },
         ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -171,6 +189,7 @@ fun SearchScreen(
                     Icons.Rounded.Search,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.graphicsLayer { rotationZ = searchIconTilt },
                 )
                 Spacer(Modifier.width(12.dp))
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -231,33 +250,11 @@ fun SearchScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(AriaSearchFilter.entries, key = { it.name }) { filter ->
-                    val selected = state.activeFilter == filter
-                    val chipCorner by animateDpAsState(if (selected) 12.dp else 20.dp, AriaMotion.spatialFast(), label = "sfCorner")
-                    val chipBg by animateColorAsState(
-                        if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        AriaMotion.effects(),
-                        label = "sfBg",
-                    )
-                    val chipFg by animateColorAsState(
-                        if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                        AriaMotion.effects(),
-                        label = "sfFg",
-                    )
-                    val src = remember { MutableInteractionSource() }
-                    Surface(
-                        shape = RoundedCornerShape(chipCorner),
-                        color = chipBg,
+                    M3EInteractiveMorphChip(
+                        label = filter.label,
+                        selected = state.activeFilter == filter,
                         onClick = { searchViewModel.setFilter(filter) },
-                        interactionSource = src,
-                        modifier = Modifier.expressivePressScale(0.93f, src),
-                    ) {
-                        Text(
-                            text = filter.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = chipFg,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        )
-                    }
+                    )
                 }
             }
         }
@@ -410,14 +407,17 @@ fun SearchScreen(
                     }
                     // Podcasts browse shortcut with organic VerySunny M3E badge
                     item(key = "podcasts_shortcut", contentType = "banner") {
+                        val podSrc = remember { MutableInteractionSource() }
                         Surface(
                             shape = RoundedCornerShape(24.dp),
                             color = MaterialTheme.colorScheme.secondaryContainer,
                             onClick = { onOpenBrowse("FEmusic_podcasts", null) },
+                            interactionSource = podSrc,
                             modifier = Modifier
                                 .ariaEntrance(2)
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                                .m3ePressSquish(podSrc, pressedScale = 0.96f),
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -475,11 +475,27 @@ fun SearchScreen(
                                         else -> MaterialTheme.colorScheme.tertiary
                                     }
                                     val decoShape = M3EShapes.decorativeFor(rowIdx * 2 + idx)
+                                    val moodSrc = remember { MutableInteractionSource() }
+                                    val moodPressed by moodSrc.collectIsPressedAsState()
+                                    val moodRot by animateFloatAsState(
+                                        targetValue = (rowIdx * 17 + idx * 29).toFloat() + if (moodPressed) 28f else 0f,
+                                        animationSpec = AriaMotion.spatialFast(),
+                                        label = "moodRot",
+                                    )
+                                    val moodDecoScale by animateFloatAsState(
+                                        targetValue = if (moodPressed) 1.18f else 1.0f,
+                                        animationSpec = AriaMotion.spatialFast(),
+                                        label = "moodDecoScale",
+                                    )
                                     Surface(
                                         shape = RoundedCornerShape(24.dp),
                                         color = containerCol,
                                         onClick = { onOpenBrowse(mood.endpoint.browseId, mood.endpoint.params) },
-                                        modifier = Modifier.weight(1f).height(86.dp),
+                                        interactionSource = moodSrc,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(86.dp)
+                                            .m3ePressSquish(moodSrc, pressedScale = 0.94f),
                                     ) {
                                         Box(modifier = Modifier.fillMaxSize()) {
                                             Box(
@@ -489,8 +505,10 @@ fun SearchScreen(
                                                     .graphicsLayer {
                                                         translationX = 16f
                                                         translationY = -12f
-                                                        rotationZ = (rowIdx * 17 + idx * 29).toFloat()
-                                                        alpha = 0.22f
+                                                        rotationZ = moodRot
+                                                        scaleX = moodDecoScale
+                                                        scaleY = moodDecoScale
+                                                        alpha = if (moodPressed) 0.34f else 0.22f
                                                     }
                                                     .clip(decoShape)
                                                     .background(decoColor),

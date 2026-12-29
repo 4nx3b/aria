@@ -4,13 +4,17 @@ import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,6 +74,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -100,7 +105,9 @@ import com.aria.music.ui.components.SwipeableTrackRow
 import com.aria.music.ui.components.TrackRow
 import com.aria.music.ui.components.groupedItemShape
 import com.aria.music.ui.motion.AriaAmbientHeaderAura
+import com.aria.music.ui.motion.M3EInteractiveMorphChip
 import com.aria.music.ui.motion.ariaEntrance
+import com.aria.music.ui.motion.m3ePressSquish
 import com.aria.music.ui.screens.home.MediaCard
 import com.aria.music.ui.theme.AriaMotion
 import com.aria.music.ui.theme.rememberAnimatedArtworkColors
@@ -142,6 +149,9 @@ fun AlbumDetailScreen(
             val tracks = remember(page) { page.songs.map { it.toAriaMetadata() } }
             val artistName = album.artists?.joinToString(", ") { it.name }.orEmpty()
             val listState = rememberLazyListState()
+            val showStickyBar by remember {
+                derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 420 }
+            }
 
             Box(
                 modifier = Modifier
@@ -208,6 +218,13 @@ fun AlbumDetailScreen(
                         }
                     }
                 }
+                StickyDetailTopBar(
+                    visible = showStickyBar,
+                    title = album.title,
+                    onBack = onBack,
+                    onPlay = { onPlayTracks(tracks, 0, false) },
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
             }
         }
     }
@@ -304,7 +321,8 @@ fun ArtistDetailScreen(
                                     Text(if (isFollowed) "Following" else "Follow")
                                 }
                                 FilledTonalButton(onClick = { onTogglePin(artist.title, thumb) }) {
-                                    Icon(Icons.Rounded.PushPin, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    val pinAngle by animateFloatAsState(if (isPinned) 0f else 45f, AriaMotion.spatialFast(), label = "artistPinDeg")
+                                    Icon(Icons.Rounded.PushPin, contentDescription = null, modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = pinAngle })
                                     Spacer(Modifier.width(6.dp))
                                     Text(if (isPinned) "Pinned" else "Pin")
                                 }
@@ -405,6 +423,9 @@ fun RemotePlaylistDetailScreen(
             }
             val summary = listOfNotNull(pl.author?.name, formatTrackSummary(allTracks)).joinToString(" · ")
             val listState = rememberLazyListState()
+            val showStickyBar by remember {
+                derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 420 }
+            }
 
             Box(
                 modifier = Modifier
@@ -504,6 +525,13 @@ fun RemotePlaylistDetailScreen(
                     }
                 }
             }
+                StickyDetailTopBar(
+                    visible = showStickyBar,
+                    title = pl.title,
+                    onBack = onBack,
+                    onPlay = { onPlayTracks(visibleTracks, 0, false) },
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
             }
 
             if (showOptionsSheet) {
@@ -605,6 +633,9 @@ fun LocalPlaylistDetailScreen(
         playlist?.description?.takeIf { it.isNotBlank() }?.let { append("\n$it") }
     }
     val listState = rememberLazyListState()
+    val showStickyBar by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 420 }
+    }
 
     Box(
         modifier = Modifier
@@ -726,6 +757,13 @@ fun LocalPlaylistDetailScreen(
             }
         }
     }
+        StickyDetailTopBar(
+            visible = showStickyBar,
+            title = playlist?.name ?: "Playlist",
+            onBack = onBack,
+            onPlay = { onPlayTracks(visibleTracks, 0, false) },
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
     }
 
     if (showOptionsSheet) {
@@ -865,11 +903,13 @@ private fun PlaylistHeroAndControls(
             }
             Row {
                 if (onTogglePin != null) {
+                    val pinAngle by animateFloatAsState(if (isPinned) 0f else 45f, AriaMotion.spatialFast(), label = "plPinDeg")
                     IconButton(onClick = onTogglePin, modifier = Modifier.size(48.dp)) {
                         Icon(
                             Icons.Rounded.PushPin,
                             contentDescription = "Pin",
                             tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.graphicsLayer { rotationZ = pinAngle },
                         )
                     }
                 }
@@ -966,7 +1006,7 @@ private fun PlaylistHeroAndControls(
             )
         }
 
-        // Sort Chips Row (spring corner & color morph)
+        // Sort Chips Row (spring corner morph + bounce pop + press squish)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -975,29 +1015,60 @@ private fun PlaylistHeroAndControls(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             PlaylistSort.entries.forEach { option ->
-                val selected = sort == option
-                val corner by animateDpAsState(if (selected) 10.dp else 20.dp, AriaMotion.spatialFast(), label = "plSortCorner")
-                val bg by animateColorAsState(
-                    if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                    AriaMotion.effects(),
-                    label = "plSortBg",
-                )
-                val fg by animateColorAsState(
-                    if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                    AriaMotion.effects(),
-                    label = "plSortFg",
-                )
-                Surface(
-                    shape = RoundedCornerShape(corner),
-                    color = bg,
+                M3EInteractiveMorphChip(
+                    label = option.label,
+                    selected = sort == option,
                     onClick = { onSelectSort(option) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StickyDetailTopBar(
+    visible: Boolean,
+    title: String,
+    onBack: () -> Unit,
+    onPlay: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val playSrc = remember { MutableInteractionSource() }
+    AnimatedVisibility(
+        visible = visible,
+        enter = slideInVertically(AriaMotion.spatialFast()) { -it } + fadeIn(),
+        exit = slideOutVertically(AriaMotion.spatialFast()) { -it } + fadeOut(),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.96f),
+            tonalElevation = 4.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+                )
+                FilledTonalIconButton(
+                    onClick = onPlay,
+                    interactionSource = playSrc,
+                    modifier = Modifier.size(42.dp).m3ePressSquish(playSrc, pressedScale = 0.88f),
                 ) {
-                    Text(
-                        option.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = fg,
-                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
-                    )
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = "Play all")
                 }
             }
         }
@@ -1014,11 +1085,13 @@ private fun PlaylistOptionRow(
 ) {
     val tint = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
     val textColor = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    val src = remember { MutableInteractionSource() }
     Surface(
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        interactionSource = src,
+        modifier = Modifier.fillMaxWidth().m3ePressSquish(src, pressedScale = 0.97f),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -1155,8 +1228,14 @@ private fun DetailHeroHeader(
                         Icon(if (isSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, contentDescription = "Save")
                     }
                 }
+                val pinAngle by animateFloatAsState(if (isPinned) 0f else 45f, AriaMotion.spatialFast(), label = "detailPinDeg")
                 IconButton(onClick = onTogglePin, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.PushPin, contentDescription = "Pin", tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(
+                        Icons.Rounded.PushPin,
+                        contentDescription = "Pin",
+                        tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.graphicsLayer { rotationZ = pinAngle },
+                    )
                 }
             }
         }

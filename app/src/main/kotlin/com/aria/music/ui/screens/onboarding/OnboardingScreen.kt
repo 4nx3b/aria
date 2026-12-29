@@ -1,6 +1,7 @@
 package com.aria.music.ui.screens.onboarding
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -60,6 +61,8 @@ import com.aria.music.nativecore.RustCore
 import com.aria.music.ui.components.AriaBrandEmblem
 import com.aria.music.ui.components.M3EBadgeIconTile
 import com.aria.music.ui.components.M3EShapes
+import com.aria.music.ui.motion.m3eFloatIdle
+import com.aria.music.ui.theme.AriaMotion
 
 /**
  * First-run Material 3 Expressive Onboarding flow (ArchiveTune #24):
@@ -96,10 +99,15 @@ fun OnboardingScreen(
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 repeat(3) { idx ->
+                    val pillW by animateDpAsState(
+                        targetValue = if (idx == page) 28.dp else 8.dp,
+                        animationSpec = AriaMotion.spatialFast(),
+                        label = "onboardPillW",
+                    )
                     Box(
                         modifier = Modifier
                             .height(6.dp)
-                            .width(if (idx == page) 28.dp else 8.dp)
+                            .width(pillW)
                             .clip(CircleShape)
                             .background(
                                 if (idx <= page) MaterialTheme.colorScheme.primary
@@ -128,6 +136,7 @@ fun OnboardingScreen(
                 ) {
                     Box(
                         modifier = Modifier
+                            .m3eFloatIdle(amplitudeDp = 4.5f)
                             .size(86.dp)
                             .clip(M3EShapes.cookie9)
                             .background(MaterialTheme.colorScheme.primaryContainer),
@@ -212,7 +221,7 @@ fun OnboardingScreen(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    M3EBadgeIconTile(Icons.Rounded.GraphicEq, M3EShapes.softBurst, size = 82.dp, iconSize = 38.dp)
+                    M3EBadgeIconTile(Icons.Rounded.GraphicEq, M3EShapes.softBurst, size = 82.dp, iconSize = 38.dp, modifier = Modifier.m3eFloatIdle(amplitudeDp = 4.5f))
                     Spacer(Modifier.height(14.dp))
                     Text("Studio Sound Engine", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
                     Spacer(Modifier.height(8.dp))
@@ -238,7 +247,7 @@ fun OnboardingScreen(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    M3EBadgeIconTile(Icons.Rounded.Person, M3EShapes.verySunny, size = 82.dp, iconSize = 38.dp)
+                    M3EBadgeIconTile(Icons.Rounded.Person, M3EShapes.verySunny, size = 82.dp, iconSize = 38.dp, modifier = Modifier.m3eFloatIdle(amplitudeDp = 4.5f))
                     Spacer(Modifier.height(14.dp))
                     Text("Sync Your Library", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
                     Spacer(Modifier.height(8.dp))

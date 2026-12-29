@@ -100,7 +100,11 @@ import com.aria.music.ui.components.expressivePressScale
 import com.aria.music.ui.components.groupedItemShape
 import com.aria.music.ui.motion.AriaAmbientHeaderAura
 import com.aria.music.ui.motion.AriaRollingText
+import com.aria.music.ui.motion.M3EAnimatedCounter
+import com.aria.music.ui.motion.M3EInteractiveMorphChip
 import com.aria.music.ui.motion.ariaEntrance
+import com.aria.music.ui.motion.m3eFloatIdle
+import com.aria.music.ui.motion.m3ePressSquish
 import com.aria.music.ui.theme.AriaMotion
 import com.music.innertube.models.PlaylistItem
 
@@ -261,33 +265,11 @@ fun LibraryScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(LibraryTab.entries, key = { it.name }) { tab ->
-                val selected = activeTab == tab
-                val corner by animateDpAsState(if (selected) 12.dp else 20.dp, AriaMotion.spatialFast(), label = "libTabCorner")
-                val bg by animateColorAsState(
-                    if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                    AriaMotion.effects(),
-                    label = "libTabBg",
-                )
-                val fg by animateColorAsState(
-                    if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                    AriaMotion.effects(),
-                    label = "libTabFg",
-                )
-                val src = remember { MutableInteractionSource() }
-                Surface(
-                    shape = RoundedCornerShape(corner),
-                    color = bg,
+                M3EInteractiveMorphChip(
+                    label = tab.label,
+                    selected = activeTab == tab,
                     onClick = { activeTab = tab },
-                    interactionSource = src,
-                    modifier = Modifier.expressivePressScale(0.93f, src),
-                ) {
-                    Text(
-                        tab.label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = fg,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    )
-                }
+                )
             }
         }
 
@@ -333,6 +315,7 @@ fun LibraryScreen(
                                     contentColor = MaterialTheme.colorScheme.onPrimary,
                                     size = 58.dp,
                                     iconSize = 26.dp,
+                                    modifier = Modifier.m3eFloatIdle(amplitudeDp = 3f, periodMs = 3_200),
                                 )
                                 Spacer(Modifier.width(16.dp))
                                 Column(modifier = Modifier.weight(1f)) {
@@ -342,8 +325,8 @@ fun LibraryScreen(
                                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                                         fontWeight = FontWeight.ExtraBold,
                                     )
-                                    AriaRollingText(
-                                        text = "${likedSongs.size} saved songs${if (account.signedIn) " · Synced" else ""}",
+                                    M3EAnimatedCounter(
+                                        value = "${likedSongs.size} saved songs${if (account.signedIn) " · Synced" else ""}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.80f),
                                     )

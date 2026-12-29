@@ -2,9 +2,11 @@ package com.aria.music.ui.screens.home
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -75,7 +78,9 @@ import com.aria.music.ui.components.ShimmerHomeSkeleton
 import com.aria.music.ui.components.expressivePressScale
 import com.aria.music.ui.components.groupedItemShape
 import com.aria.music.ui.motion.AriaAmbientHeaderAura
+import com.aria.music.ui.motion.M3EInteractiveMorphChip
 import com.aria.music.ui.motion.ariaEntrance
+import com.aria.music.ui.motion.m3ePressSquish
 import com.aria.music.ui.theme.AriaMotion
 import com.aria.music.ui.viewmodel.HomeViewModel
 import com.music.innertube.models.AlbumItem
@@ -104,6 +109,7 @@ fun HomeScreen(
     onTrackMore: (MediaMetadata) -> Unit,
 ) {
     val state by homeViewModel.state.collectAsState()
+    val listState = rememberLazyListState()
     val greeting = remember {
         when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
             in 5..11 -> "Good morning"
@@ -126,16 +132,22 @@ fun HomeScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Expressive Greeting Header
+            // Expressive Greeting Header (scroll-coupled depth fade & lift)
             item(key = "header", contentType = "header") {
                 Row(
                     modifier = Modifier
                         .ariaEntrance(0)
                         .fillMaxWidth()
+                        .graphicsLayer {
+                            val off = if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset.toFloat() else 300f
+                            translationY = off * 0.22f
+                            alpha = (1f - off / 340f).coerceIn(0.25f, 1f)
+                        }
                         .windowInsetsPadding(WindowInsets.statusBars)
                         .padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -380,62 +392,26 @@ fun HomeScreen(
                                 .padding(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(26.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
+                            InteractiveTasteCard(
+                                title = "On Repeat",
+                                subtitle = "${recentlyPlayed.size} tracks ready",
+                                shape = M3EShapes.softBurst,
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                accentColor = MaterialTheme.colorScheme.primary,
                                 onClick = { onPlayTrack(recentlyPlayed.first()) },
-                                modifier = Modifier.weight(1f).height(98.dp),
-                            ) {
-                                Box(modifier = Modifier.fillMaxSize()) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(84.dp)
-                                            .align(Alignment.BottomEnd)
-                                            .graphicsLayer {
-                                                translationX = 22f
-                                                translationY = 22f
-                                                alpha = 0.22f
-                                            }
-                                            .clip(M3EShapes.softBurst)
-                                            .background(MaterialTheme.colorScheme.primary),
-                                    )
-                                    Column(
-                                        modifier = Modifier.fillMaxSize().padding(16.dp),
-                                        verticalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        Text("On Repeat", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                        Text("${recentlyPlayed.size} tracks ready", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.80f))
-                                    }
-                                }
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(26.dp),
-                                color = MaterialTheme.colorScheme.tertiaryContainer,
+                                modifier = Modifier.weight(1f),
+                            )
+                            InteractiveTasteCard(
+                                title = "Aria Rewind",
+                                subtitle = "See your top stats",
+                                shape = M3EShapes.clover4,
+                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                accentColor = MaterialTheme.colorScheme.tertiary,
                                 onClick = { onOpenStats() },
-                                modifier = Modifier.weight(1f).height(98.dp),
-                            ) {
-                                Box(modifier = Modifier.fillMaxSize()) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(80.dp)
-                                            .align(Alignment.BottomEnd)
-                                            .graphicsLayer {
-                                                translationX = 20f
-                                                translationY = 20f
-                                                alpha = 0.22f
-                                            }
-                                            .clip(M3EShapes.clover4)
-                                            .background(MaterialTheme.colorScheme.tertiary),
-                                    )
-                                    Column(
-                                        modifier = Modifier.fillMaxSize().padding(16.dp),
-                                        verticalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        Text("Aria Rewind", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                                        Text("See your top stats", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.80f))
-                                    }
-                                }
-                            }
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                     }
                 }
@@ -543,41 +519,65 @@ fun HomeScreen(
 }
 
 @Composable
+private fun InteractiveTasteCard(
+    title: String,
+    subtitle: String,
+    shape: androidx.compose.ui.graphics.Shape,
+    containerColor: Color,
+    contentColor: Color,
+    accentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val rot by animateFloatAsState(if (pressed) 28f else 0f, AriaMotion.spatialFast(), label = "tasteRot")
+    val shapeScale by animateFloatAsState(if (pressed) 1.18f else 1f, AriaMotion.spatialFast(), label = "tasteShapeS")
+    Surface(
+        shape = RoundedCornerShape(26.dp),
+        color = containerColor,
+        onClick = onClick,
+        interactionSource = src,
+        modifier = modifier.height(98.dp).m3ePressSquish(src, pressedScale = 0.94f),
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .size(84.dp)
+                    .align(Alignment.BottomEnd)
+                    .graphicsLayer {
+                        translationX = 22f
+                        translationY = 22f
+                        rotationZ = rot
+                        scaleX = shapeScale
+                        scaleY = shapeScale
+                        alpha = 0.24f
+                    }
+                    .clip(shape)
+                    .background(accentColor),
+            )
+            Column(
+                modifier = Modifier.fillMaxSize().padding(16.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = contentColor)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = contentColor.copy(alpha = 0.80f))
+            }
+        }
+    }
+}
+
+@Composable
 private fun MoodChipPill(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val bg by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-        animationSpec = AriaMotion.effects(),
-        label = "chipBg",
-    )
-    val fg by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-        animationSpec = AriaMotion.effects(),
-        label = "chipFg",
-    )
-    val corner by animateDpAsState(
-        targetValue = if (selected) 12.dp else 22.dp,
-        animationSpec = AriaMotion.spatialFast(),
-        label = "chipCorner",
-    )
-    val src = remember { MutableInteractionSource() }
-    Surface(
-        shape = RoundedCornerShape(corner),
-        color = bg,
+    M3EInteractiveMorphChip(
+        label = label,
+        selected = selected,
         onClick = onClick,
-        interactionSource = src,
-        modifier = Modifier.expressivePressScale(0.93f, src),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = fg,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-        )
-    }
+    )
 }
 
 @Composable

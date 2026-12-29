@@ -171,6 +171,10 @@ import com.aria.music.ui.components.groupedItemShape
 import com.aria.music.ui.motion.AriaPulseDot
 import com.aria.music.ui.motion.AriaRollingText
 import com.aria.music.ui.motion.AriaSparkBurst
+import com.aria.music.ui.motion.M3ELikedHeartBurst
+import com.aria.music.ui.motion.M3EReactivePlaybackRipple
+import com.aria.music.ui.motion.m3ePressSquish
+import com.aria.music.ui.motion.rememberLiveRustRms
 import com.aria.music.ui.theme.AriaMotion
 import com.aria.music.ui.theme.ArtworkColors
 import com.aria.music.ui.theme.LocalExpressiveMotionEnabled
@@ -1201,12 +1205,6 @@ private fun PlayerMetadataRow(
     onOpenArtist: (String) -> Unit,
     onToggleLike: () -> Unit,
 ) {
-    val likeScale by animateFloatAsState(
-        targetValue = if (isLiked) 1.14f else 1.0f,
-        animationSpec = AriaMotion.spatialFast(),
-        label = "likeScale",
-    )
-    var likeBurstCount by remember { mutableIntStateOf(0) }
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -1245,41 +1243,11 @@ private fun PlayerMetadataRow(
                 )
             }
         }
-        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-            AriaSparkBurst(
-                trigger = likeBurstCount,
-                color = accent,
-                modifier = Modifier.size(64.dp),
-            )
-            IconButton(
-                onClick = {
-                    if (!isLiked) likeBurstCount++
-                    onToggleLike()
-                },
-                modifier = Modifier.size(48.dp),
-            ) {
-                AnimatedContent(
-                    targetState = isLiked,
-                    transitionSpec = {
-                        (fadeIn(tween(140)) + scaleIn(initialScale = 0.6f, animationSpec = AriaMotion.spatialFast())) togetherWith
-                            (fadeOut(tween(100)) + scaleOut(targetScale = 0.6f))
-                    },
-                    label = "likeIcon",
-                ) { liked ->
-                    Icon(
-                        imageVector = if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = if (liked) "Remove like" else "Like song",
-                        tint = if (liked) accent else Color.White.copy(alpha = 0.80f),
-                        modifier = Modifier
-                            .size(28.dp)
-                            .graphicsLayer {
-                                scaleX = likeScale
-                                scaleY = likeScale
-                            },
-                    )
-                }
-            }
-        }
+        M3ELikedHeartBurst(
+            liked = isLiked,
+            accentColor = accent,
+            onToggle = onToggleLike,
+        )
     }
 }
 
@@ -1363,6 +1331,12 @@ private fun PlayerTransportRow(
     onCycleRepeat: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
+    var shuffleRotTarget by remember { mutableFloatStateOf(0f) }
+    var repeatRotTarget by remember { mutableFloatStateOf(0f) }
+    val shuffleRot by animateFloatAsState(shuffleRotTarget, AriaMotion.spatialDefault(), label = "shuffleRot")
+    val repeatRot by animateFloatAsState(repeatRotTarget, AriaMotion.spatialDefault(), label = "repeatRot")
+    val shuffleSrc = remember { MutableInteractionSource() }
+    val repeatSrc = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -1372,44 +1346,60 @@ private fun PlayerTransportRow(
             IconButton(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    shuffleRotTarget += 180f
                     onToggleShuffle()
                 },
-                modifier = Modifier.size(48.dp),
+                interactionSource = shuffleSrc,
+                modifier = Modifier.size(48.dp).m3ePressSquish(shuffleSrc, pressedScale = 0.86f),
             ) {
                 Icon(
                     Icons.Rounded.Shuffle,
                     contentDescription = "Shuffle",
                     tint = if (shuffleEnabled) accentColor else Color.White.copy(alpha = 0.56f),
+                    modifier = Modifier.graphicsLayer { rotationZ = shuffleRot },
                 )
             }
             AnimatedVisibility(visible = shuffleEnabled, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
                 Box(Modifier.size(4.dp).clip(CircleShape).background(accentColor))
             }
         }
-        ExpressivePlaybackTransport(
-            playing = playing,
-            buffering = buffering,
-            primaryContainer = accentColor,
-            onPrimaryContainer = Color(0xFF0D0C10),
-            secondaryContainer = Color.White.copy(alpha = 0.13f),
-            onSecondaryContainer = Color.White,
-            onPrevious = onPrevious,
-            onPlayPause = onTogglePlay,
-            onNext = onNext,
+        Box(
             modifier = Modifier.weight(1f),
-        )
+            contentAlignment = Alignment.Center,
+        ) {
+            M3EReactivePlaybackRipple(
+                playing = playing,
+                color = accentColor,
+                modifier = Modifier.size(86.dp),
+            )
+            ExpressivePlaybackTransport(
+                playing = playing,
+                buffering = buffering,
+                primaryContainer = accentColor,
+                onPrimaryContainer = Color(0xFF0D0C10),
+                secondaryContainer = Color.White.copy(alpha = 0.13f),
+                onSecondaryContainer = Color.White,
+                onPrevious = onPrevious,
+                onPlayPause = onTogglePlay,
+                onNext = onNext,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             IconButton(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    repeatRotTarget += 360f
                     onCycleRepeat()
                 },
-                modifier = Modifier.size(48.dp),
+                interactionSource = repeatSrc,
+                modifier = Modifier.size(48.dp).m3ePressSquish(repeatSrc, pressedScale = 0.86f),
             ) {
                 Icon(
                     imageVector = if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                     contentDescription = "Repeat",
                     tint = if (repeatMode != Player.REPEAT_MODE_OFF) accentColor else Color.White.copy(alpha = 0.56f),
+                    modifier = Modifier.graphicsLayer { rotationZ = repeatRot },
                 )
             }
             AnimatedVisibility(visible = repeatMode != Player.REPEAT_MODE_OFF, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
@@ -1437,17 +1427,46 @@ private fun MinimalPaneToggleButton(
         animationSpec = AriaMotion.effects(),
         label = "paneFg",
     )
+    val iconScale by animateFloatAsState(
+        targetValue = if (selected) 1.12f else 0.96f,
+        animationSpec = AriaMotion.spatialFast(),
+        label = "paneScale",
+    )
+    val iconTilt by animateFloatAsState(
+        targetValue = if (selected) -6f else 0f,
+        animationSpec = AriaMotion.spatialFast(),
+        label = "paneTilt",
+    )
     val src = remember { MutableInteractionSource() }
+    val haptic = LocalHapticFeedback.current
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(48.dp)
             .clip(if (selected) M3EShapes.cookie4 else CircleShape)
             .background(bg)
-            .expressivePressScale(0.90f, src)
-            .clickable(interactionSource = src, indication = null, onClick = onClick),
+            .m3ePressSquish(src, pressedScale = 0.88f)
+            .clickable(
+                interactionSource = src,
+                indication = null,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                },
+            ),
     ) {
-        Icon(icon, contentDescription = contentDescription, tint = fg, modifier = Modifier.size(23.dp))
+        Icon(
+            icon,
+            contentDescription = contentDescription,
+            tint = fg,
+            modifier = Modifier
+                .size(23.dp)
+                .graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                    rotationZ = iconTilt
+                },
+        )
     }
 }
 
@@ -1467,6 +1486,8 @@ private fun ArtworkStage(
     onDoubleTapLike: () -> Unit,
 ) {
     val motionEnabled = LocalExpressiveMotionEnabled.current
+    val haptic = LocalHapticFeedback.current
+    val liveRms = rememberLiveRustRms(active = playing)
     val artScale by animateFloatAsState(
         targetValue = if (playing || !motionEnabled) 1.0f else 0.90f,
         animationSpec = AriaMotion.spatialDefault(),
@@ -1478,6 +1499,7 @@ private fun ArtworkStage(
         label = "artCorner",
     )
     var dragX by remember { mutableFloatStateOf(0f) }
+    var detentFired by remember { mutableStateOf(false) }
     val animDragX by animateFloatAsState(dragX, AriaMotion.spatialFast(), label = "artDragX")
 
     val burstScale = remember { Animatable(0f) }
@@ -1492,9 +1514,11 @@ private fun ArtworkStage(
         Box(
             modifier = Modifier
                 .graphicsLayer {
+                    val bassPulse = if (playing && motionEnabled) (liveRms.value * 0.048f).coerceIn(0f, 0.032f) else 0f
+                    val s = artScale + bassPulse
                     translationX = animDragX
-                    scaleX = artScale
-                    scaleY = artScale
+                    scaleX = s
+                    scaleY = s
                     rotationZ = animDragX * 0.018f
                 }
                 .pointerInput(track.id) {
@@ -1505,10 +1529,22 @@ private fun ArtworkStage(
                                 dragX > 140f -> onSwipePrev()
                             }
                             dragX = 0f
+                            detentFired = false
                         },
-                        onDragCancel = { dragX = 0f },
+                        onDragCancel = {
+                            dragX = 0f
+                            detentFired = false
+                        },
                         onHorizontalDrag = { _, delta ->
-                            dragX = (dragX + delta * 0.72f).coerceIn(-220f, 220f)
+                            val next = (dragX + delta * 0.72f).coerceIn(-220f, 220f)
+                            val crossed = kotlin.math.abs(next) >= 140f
+                            if (crossed && !detentFired) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                detentFired = true
+                            } else if (!crossed && detentFired) {
+                                detentFired = false
+                            }
+                            dragX = next
                         },
                     )
                 }

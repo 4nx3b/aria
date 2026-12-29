@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.aria.music.ui.motion.M3EAnimatedCounter
 import com.aria.music.ui.theme.AriaMotion
 
 /**
@@ -295,12 +296,11 @@ fun M3EKpiCard(
                 .background(accentColor),
         )
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
+            M3EAnimatedCounter(
+                value = value,
+                style = MaterialTheme.typography.headlineLarge,
                 fontWeight = FontWeight.ExtraBold,
                 color = accentColor,
-                maxLines = 1,
             )
             Text(
                 text = label,

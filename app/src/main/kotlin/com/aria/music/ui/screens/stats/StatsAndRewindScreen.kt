@@ -1,5 +1,7 @@
 package com.aria.music.ui.screens.stats
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +64,8 @@ import com.aria.music.ui.components.M3EConnectedChoiceGroup
 import com.aria.music.ui.components.M3EKpiCard
 import com.aria.music.ui.components.M3EShapes
 import com.aria.music.ui.components.groupedItemShape
+import com.aria.music.ui.theme.AriaMotion
+import com.aria.music.ui.theme.LocalExpressiveMotionEnabled
 import com.aria.music.ui.viewmodel.StatsUiState
 import com.aria.music.ui.viewmodel.StatsViewModel
 
@@ -147,16 +152,27 @@ fun StatsAndRewindScreen(
                         Spacer(Modifier.height(14.dp))
                         val recent = state.dailyStats.takeLast(14)
                         val maxMs = (recent.maxOfOrNull { it.totalMs } ?: 1L).coerceAtLeast(1L)
+                        val motion = LocalExpressiveMotionEnabled.current
+                        val barAnim = remember { Animatable(if (motion) 0f else 1f) }
+                        LaunchedEffect(state.period, recent.size, motion) {
+                            if (!motion) {
+                                barAnim.snapTo(1f)
+                            } else {
+                                barAnim.snapTo(0f)
+                                barAnim.animateTo(1f, AriaMotion.spatialDefault())
+                            }
+                        }
                         Canvas(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(120.dp),
                         ) {
+                            val grow = barAnim.value.coerceIn(0f, 1.08f)
                             val gap = 6.dp.toPx()
                             val barW = ((size.width - gap * (recent.size - 1)) / recent.size).coerceAtLeast(6f)
                             recent.forEachIndexed { idx, stat ->
                                 val frac = (stat.totalMs.toFloat() / maxMs.toFloat()).coerceIn(0.06f, 1f)
-                                val h = size.height * frac
+                                val h = (size.height * frac * grow).coerceIn(4f, size.height)
                                 val x = idx * (barW + gap)
                                 drawRoundRect(
                                     color = barColor,
@@ -322,9 +338,14 @@ private fun RewindStoryDialog(state: StatsUiState, onDismiss: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 repeat(3) { i ->
+                    val dotW by animateDpAsState(
+                        targetValue = if (pager.currentPage == i) 24.dp else 8.dp,
+                        animationSpec = AriaMotion.spatialFast(),
+                        label = "rewindDotW",
+                    )
                     Box(
                         modifier = Modifier
-                            .size(width = if (pager.currentPage == i) 24.dp else 8.dp, height = 8.dp)
+                            .size(width = dotW, height = 8.dp)
                             .clip(CircleShape)
                             .background(Color.White.copy(alpha = if (pager.currentPage == i) 1f else 0.4f)),
                     )

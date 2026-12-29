@@ -108,6 +108,8 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.aria.music.extensions.formatDurationSeconds
 import com.aria.music.models.MediaMetadata
+import com.aria.music.ui.motion.M3EAudioReactiveBars
+import com.aria.music.ui.motion.m3ePressSquish
 import com.aria.music.ui.theme.AriaMotion
 import com.aria.music.ui.theme.LocalAriaTokens
 import com.aria.music.ui.theme.LocalExpressiveMotionEnabled
@@ -182,41 +184,14 @@ fun NowPlayingBarsGlyph(
         (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
     }
     val animate = playing && motion && !powerSave && lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
-    val bars = if (animate) {
-        val transition = rememberInfiniteTransition(label = "eqBars")
-        val b1 by transition.animateFloat(
-            initialValue = 0.25f,
-            targetValue = 0.95f,
-            animationSpec = infiniteRepeatable(tween(420, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "b1",
-        )
-        val b2 by transition.animateFloat(
-            initialValue = 0.9f,
-            targetValue = 0.2f,
-            animationSpec = infiniteRepeatable(tween(520, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "b2",
-        )
-        val b3 by transition.animateFloat(
-            initialValue = 0.4f,
-            targetValue = 0.85f,
-            animationSpec = infiniteRepeatable(tween(370, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "b3",
-        )
-        floatArrayOf(b1, b2, b3)
-    } else floatArrayOf(0.45f, 0.72f, 0.35f)
-    Canvas(modifier = modifier.size(width = 16.dp, height = 14.dp)) {
-        val barW = size.width / 4.5f
-        for (idx in 0 until 3) {
-            val h = size.height * bars[idx]
-            val x = idx * (barW + (size.width - barW * 3) / 2f)
-            drawRoundRect(
-                color = color,
-                topLeft = Offset(x, size.height - h),
-                size = Size(barW, h),
-                cornerRadius = CornerRadius(barW / 2f, barW / 2f),
-            )
-        }
-    }
+    M3EAudioReactiveBars(
+        playing = animate,
+        color = color,
+        barCount = 3,
+        width = 16.dp,
+        height = 14.dp,
+        modifier = modifier,
+    )
 }
 
 /**
@@ -532,9 +507,10 @@ fun ExpressiveMiniPlayer(
     onPrevious: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val tokens = LocalAriaTokens.current
     val haptic = LocalHapticFeedback.current
+    val tokens = LocalAriaTokens.current
     var dragX by remember { mutableFloatStateOf(0f) }
+    var thresholdCrossed by remember { mutableStateOf(false) }
     val animatedDragX by animateFloatAsState(
         targetValue = dragX,
         animationSpec = AriaMotion.spatialFast(),
@@ -563,29 +539,37 @@ fun ExpressiveMiniPlayer(
         modifier = modifier
             .fillMaxWidth()
             .height(tokens.miniPlayerHeight + 4.dp)
-            .expressivePressScale(0.98f, tapSrc)
+            .m3ePressSquish(tapSrc, pressedScale = 0.98f)
             .graphicsLayer {
                 translationX = animatedDragX
-                rotationZ = animatedDragX * 0.012f
+                rotationZ = animatedDragX * 0.015f
             }
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
+                    onDragStart = { thresholdCrossed = false },
                     onDragEnd = {
                         when {
                             dragX < -115f -> {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onNext()
                             }
                             dragX > 115f -> {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onPrevious()
                             }
                         }
                         dragX = 0f
+                        thresholdCrossed = false
                     },
-                    onDragCancel = { dragX = 0f },
+                    onDragCancel = { dragX = 0f; thresholdCrossed = false },
                     onHorizontalDrag = { _, dragAmount ->
-                        dragX = (dragX + dragAmount * 0.65f).coerceIn(-190f, 190f)
+                        val next = (dragX + dragAmount * 0.65f).coerceIn(-190f, 190f)
+                        val crossedNow = next < -115f || next > 115f
+                        if (crossedNow && !thresholdCrossed) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        thresholdCrossed = crossedNow
+                        dragX = next
                     },
                 )
             }
@@ -640,7 +624,21 @@ fun ExpressiveMiniPlayer(
                         )
                     }
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
+                AnimatedVisibility(
+                    visible = playing && !buffering,
+                    enter = expandHorizontally(AriaMotion.spatialFast()) + fadeIn(AriaMotion.effects()),
+                    exit = shrinkHorizontally(AriaMotion.spatialFast()) + fadeOut(tween(110)),
+                ) {
+                    M3EAudioReactiveBars(
+                        playing = playing,
+                        color = MaterialTheme.colorScheme.primary,
+                        barCount = 3,
+                        width = 14.dp,
+                        height = 14.dp,
+                        modifier = Modifier.padding(end = 8.dp),
+                    )
+                }
                 val playBtnSrc = remember { MutableInteractionSource() }
                 Surface(
                     shape = RoundedCornerShape(playCorner),
@@ -754,6 +752,7 @@ fun ExpressiveFloatingNavBar(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticFeedback.current
     val tokens = LocalAriaTokens.current
     val bgColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
         alpha = if (blurEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.90f else 0.98f,
@@ -793,9 +792,19 @@ fun ExpressiveFloatingNavBar(
                 )
                 val tabSrc = remember { MutableInteractionSource() }
                 val iconScale by animateFloatAsState(
-                    targetValue = if (selected) 1.08f else 0.96f,
+                    targetValue = if (selected) 1.12f else 0.94f,
                     animationSpec = AriaMotion.spatialFast(),
                     label = "navIconScale",
+                )
+                val iconTilt by animateFloatAsState(
+                    targetValue = if (selected) 0f else -6f,
+                    animationSpec = AriaMotion.spatialFast(),
+                    label = "navIconTilt",
+                )
+                val iconLiftDp by animateDpAsState(
+                    targetValue = if (selected) (-1).dp else 0.dp,
+                    animationSpec = AriaMotion.spatialFast(),
+                    label = "navIconLift",
                 )
                 Box(
                     contentAlignment = Alignment.Center,
@@ -804,11 +813,14 @@ fun ExpressiveFloatingNavBar(
                         .fillMaxHeight()
                         .clip(CircleShape)
                         .background(pillColor)
-                        .expressivePressScale(0.92f, tabSrc)
+                        .m3ePressSquish(tabSrc, pressedScale = 0.91f)
                         .clickable(
                             interactionSource = tabSrc,
                             indication = null,
-                            onClick = { onSelect(item.route) },
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelect(item.route)
+                            },
                         ),
                 ) {
                     Row(
@@ -825,6 +837,8 @@ fun ExpressiveFloatingNavBar(
                                 .graphicsLayer {
                                     scaleX = iconScale
                                     scaleY = iconScale
+                                    rotationZ = iconTilt
+                                    translationY = iconLiftDp.toPx()
                                 },
                         )
                         AnimatedVisibility(
@@ -919,11 +933,25 @@ fun TrackRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(rowCorner))
             .background(bgColor)
-            .expressivePressScale(0.97f, interactionSource)
+            .m3ePressSquish(interactionSource, pressedScale = 0.97f)
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        AnimatedVisibility(
+            visible = isCurrent,
+            enter = expandHorizontally(AriaMotion.spatialFast()) + fadeIn(AriaMotion.effects()),
+            exit = shrinkHorizontally(AriaMotion.spatialFast()) + fadeOut(tween(110)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(end = 8.dp)
+                    .width(3.5.dp)
+                    .height(28.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+        }
         if (trackNumber != null && !showArtwork) {
             Box(modifier = Modifier.width(32.dp), contentAlignment = Alignment.Center) {
                 if (isCurrent) {

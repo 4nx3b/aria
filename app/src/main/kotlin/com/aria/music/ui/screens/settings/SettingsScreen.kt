@@ -1,5 +1,11 @@
 package com.aria.music.ui.screens.settings
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -169,6 +175,8 @@ import com.aria.music.ui.components.M3EShapes
 import com.aria.music.ui.components.expressivePressScale
 import com.aria.music.ui.components.groupedItemShape
 import com.aria.music.ui.motion.ariaEntrance
+import com.aria.music.ui.motion.m3ePressSquish
+import com.aria.music.ui.theme.AriaMotion
 import com.aria.music.youtube.PlaybackLogEntry
 
 @Composable
@@ -342,17 +350,28 @@ fun SettingsScreen(
                                     color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.80f) else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            if (selected) {
-                                Spacer(Modifier.width(12.dp))
-                                M3EBadgeIconTile(
-                                    icon = Icons.Rounded.Check,
-                                    shape = M3EShapes.cookie9,
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                                    size = 34.dp,
-                                    iconSize = 18.dp,
-                                    contentDescription = "Selected preset",
-                                )
+                            AnimatedContent(
+                                targetState = selected,
+                                transitionSpec = {
+                                    (scaleIn(initialScale = 0.4f, animationSpec = AriaMotion.spatialFast()) + fadeIn()) togetherWith
+                                        (scaleOut(targetScale = 0.4f) + fadeOut())
+                                },
+                                label = "presetCheckPop",
+                            ) { isSel ->
+                                if (isSel) {
+                                    Row {
+                                        Spacer(Modifier.width(12.dp))
+                                        M3EBadgeIconTile(
+                                            icon = Icons.Rounded.Check,
+                                            shape = M3EShapes.cookie9,
+                                            containerColor = MaterialTheme.colorScheme.primary,
+                                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                                            size = 34.dp,
+                                            iconSize = 18.dp,
+                                            contentDescription = "Selected preset",
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1249,7 +1268,7 @@ private fun SettingsSwitchRow(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         onClick = { onCheckedChange(!checked) },
         interactionSource = src,
-        modifier = Modifier.fillMaxWidth().expressivePressScale(0.985f, src),
+        modifier = Modifier.fillMaxWidth().m3ePressSquish(src, pressedScale = 0.985f),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -1280,7 +1299,7 @@ private fun SettingsActionRow(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         onClick = onClick,
         interactionSource = src,
-        modifier = Modifier.fillMaxWidth().expressivePressScale(0.985f, src),
+        modifier = Modifier.fillMaxWidth().m3ePressSquish(src, pressedScale = 0.985f),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),

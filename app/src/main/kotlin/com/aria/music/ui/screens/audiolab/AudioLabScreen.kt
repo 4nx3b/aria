@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.PowerManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,7 +78,9 @@ import com.aria.music.ui.components.M3EBadgeIconTile
 import com.aria.music.ui.components.M3EShapes
 import com.aria.music.ui.motion.AriaAmbientHeaderAura
 import com.aria.music.ui.motion.AriaPulseDot
+import com.aria.music.ui.motion.M3EAudioReactivePolygonHalo
 import com.aria.music.ui.motion.ariaEntrance
+import com.aria.music.ui.motion.m3ePressSquish
 import com.aria.music.ui.theme.LocalExpressiveMotionEnabled
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
@@ -234,7 +237,15 @@ fun AudioLabScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            M3EBadgeIconTile(Icons.Rounded.GraphicEq, M3EShapes.softBurst, size = 34.dp, iconSize = 18.dp)
+                            Box(contentAlignment = Alignment.Center) {
+                                M3EAudioReactivePolygonHalo(
+                                    shape = M3EShapes.softBurst,
+                                    color = primary,
+                                    playing = isPlaying,
+                                    modifier = Modifier.size(42.dp),
+                                )
+                                M3EBadgeIconTile(Icons.Rounded.GraphicEq, M3EShapes.softBurst, size = 34.dp, iconSize = 18.dp)
+                            }
                             Text("Live Signal Meters", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         }
                         Text(
@@ -336,7 +347,13 @@ fun AudioLabScreen(
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { showAutoEqDialog = true }, shape = CircleShape) {
+                        val eqSrc = remember { MutableInteractionSource() }
+                        Button(
+                            onClick = { showAutoEqDialog = true },
+                            shape = CircleShape,
+                            interactionSource = eqSrc,
+                            modifier = Modifier.m3ePressSquish(eqSrc, pressedScale = 0.94f),
+                        ) {
                             Icon(Icons.Rounded.Tune, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Import AutoEQ")
@@ -387,9 +404,19 @@ fun AudioLabScreen(
                                 Text(if (hasSaved) "Saved profile ready" else "Not saved yet", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (hasSaved) {
-                                TextButton(onClick = { onApplyDeviceProfile(dc) }) { Text("Apply") }
+                                val applySrc = remember { MutableInteractionSource() }
+                                TextButton(
+                                    onClick = { onApplyDeviceProfile(dc) },
+                                    interactionSource = applySrc,
+                                    modifier = Modifier.m3ePressSquish(applySrc, pressedScale = 0.92f),
+                                ) { Text("Apply") }
                             }
-                            IconButton(onClick = { onSaveDeviceProfile(dc) }, modifier = Modifier.size(40.dp)) {
+                            val saveSrc = remember { MutableInteractionSource() }
+                            IconButton(
+                                onClick = { onSaveDeviceProfile(dc) },
+                                interactionSource = saveSrc,
+                                modifier = Modifier.size(40.dp).m3ePressSquish(saveSrc, pressedScale = 0.86f),
+                            ) {
                                 Icon(Icons.Rounded.Save, contentDescription = "Save current DSP to ${dc.label}", tint = primary, modifier = Modifier.size(18.dp))
                             }
                         }

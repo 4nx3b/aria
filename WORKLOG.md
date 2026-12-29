@@ -368,3 +368,32 @@ Add pervasive 60/120 fps transitions, animations, and visual effects across ever
 - Persistent V2 Signer SHA-256 verified identical: `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`.
 - Bundled Rust DSP libs: `lib/arm64-v8a/libaria_core.so` (`364,944` B), `lib/armeabi-v7a/libaria_core.so` (`277,488` B).
 - Release URL: https://github.com/4nx3b/aria/releases/tag/v1.0.27
+
+---
+
+## Round 17 — UI Preset System, Sheen/Gradient Removal, Artwork Sizing & Lyrics Redesign (`v1.0.28`, 2026-12-27)
+
+### Goal
+Introduce an extensible UI Preset selector in Settings (starting with **Material 3 Expressive** locking Google Sans Flex, Expressive motion & springs ON, and dynamic wallpaper color ON by default), remove all animating border lines (`AriaSheenBorder`) and the Settings background aura, add Now Playing artwork thumbnail sizing, redesign the player lyrics screen for minimal M3E clarity, and fix grouped card indices in Settings.
+
+### Changes Implemented
+- **Extensible UI Preset Architecture (`AriaConstants.kt`, `AriaModels.kt`, `AriaPreferences.kt`, `AriaTokens.kt`, `AriaTheme.kt`, `MainActivity.kt`)**:
+  - Added `AriaUiPreset` enum (`MATERIAL_3_EXPRESSIVE` with `lockedFont = AppFont.GOOGLE_SANS_FLEX`, `lockedExpressiveMotion = true`, `defaultDynamicColor = true`, `defaultFloatingBlur = true`, `defaultArtworkScalePct = 100`), `UiPresetKey`, and `LocalAriaUiPreset`.
+  - Enforced effective preset rules inside `AriaPreferencesRepository`, `AriaTheme`, and `MainActivity` `NavHost` transitions so upgrading users immediately receive M3E defaults regardless of legacy DataStore flags.
+  - Added **Design Preset** picker group in `SettingsScreen.kt` and hid `Font family` and `Expressive motion & springs` rows when locked by the active preset.
+- **Removed Animating Borders & Settings Gradient**:
+  - Removed `AriaSheenBorder` definition from `AriaMotionFx.kt` and removed all 10 call sites (`AriaEnhancedComponents.kt`, `ExpressiveComponents.kt`, `AudioLabScreen.kt`, `AudioEffectsSheet.kt`, `BedsideClockOverlay.kt`, `IpodPlayerOverlay.kt`, `NowPlayingSheet.kt`, `PlayerStyles.kt`, `SearchScreen.kt`, `SettingsScreen.kt`).
+  - Removed `AriaAmbientHeaderAura` from `SettingsScreen.kt` for a clean solid M3E tonal background.
+- **Artwork Thumbnail Size Customization (`ArtworkScalePctKey`, `PlayerStyles.kt`, `PlayerStudioSheet.kt`, `NowPlayingSheet.kt`, `SettingsScreen.kt`)**:
+  - Added `artworkScalePct` (`65%–110%`, default `100%`) with spring-animated width reflow inside `StyledArtworkFrame` and sliders + Reset buttons in both Player Studio and Settings → Appearance.
+- **Redesigned Lyrics Stage (`NowPlayingSheet.kt`)**:
+  - Replaced the 3-icon toolbar and cramped `DropdownMenu` with a minimal tappable provider pill + single `MoreHoriz` trigger opening a grouped M3E `ModalBottomSheet`.
+  - Added `CompositingStrategy.Offscreen` + `BlendMode.DstIn` top/bottom vertical fade mask, generous vertical padding (`top = 56.dp, bottom = 72.dp`), `27.sp * fontScale` active typography with distance-based opacity falloff (`1.0 / 0.48 / 0.30 / 0.18`), and a floating **Sync to current line** recenter pill driven by `derivedStateOf`.
+  - Fixed smart-cast safety (`val nonNullLyrics = lyrics?.takeIf { it.lines.isNotEmpty() }`) and exact `groupedItemShape` indices/counts across Appearance and Playback in `SettingsScreen.kt`.
+
+### Commit, CI & Release
+- `58e7132` → Run `52139838224` ✅ **GREEN** (first shot!) → **`v1.0.28`** (`Aria-v1.0.28.apk`, `7,128,374` B, `versionCode=28`, `versionName=1.0.28`).
+- Persistent V2 Signer SHA-256 verified identical: `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`.
+- APK File SHA-256: `7b22ec925d8c319b3fb881afad5c701fc0a1e309564ab48fefcc190b6bc3955a`.
+- Bundled Rust DSP libs (all 8 `LOAD` segments 16 KB aligned `align 2**14`): `lib/arm64-v8a/libaria_core.so` (`364,944` B), `lib/armeabi-v7a/libaria_core.so` (`277,488` B).
+- Release URL: https://github.com/4nx3b/aria/releases/tag/v1.0.28

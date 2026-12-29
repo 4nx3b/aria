@@ -430,3 +430,47 @@ Research official **Material 3 Expressive** Jetpack Compose `1.5.0-alpha18` APIs
 - APK File SHA-256: `d22abb0b376b61b06586bcdf6b70e5d88ab5a626114e5896afa55374b49bd6b0`.
 - Bundled Rust DSP libs (all 8 `LOAD` segments 16 KB aligned `align 2**14`): `lib/arm64-v8a/libaria_core.so` (`364,944` B), `lib/armeabi-v7a/libaria_core.so` (`277,488` B).
 - Release URL: https://github.com/4nx3b/aria/releases/tag/v1.0.30
+
+---
+
+## Round 19 — Reactive M3E Motion Engine & Micro-Interactions Overhaul (`v1.0.31`, 2026-12-29)
+
+### Goal
+Add smooth transitions, spring physics, micro-interactions, and live audio-reactive Material 3 Expressive elements across every major screen and control — keeping strict zero-subcomposition `Modifier.Node` / draw-phase performance, zero `AriaSheenBorder` lines, clean solid Settings surface, and `MATERIAL_3_EXPRESSIVE` preset locks intact.
+
+### Changes Implemented
+- **New Reactive Motion Engine (`ui/motion/M3EReactiveMotion.kt`)**:
+  - `Modifier.m3ePressSquish(interactionSource, pressedScale)`: zero-subcomposition `ModifierNodeElement` + `LayoutModifierNode` + `CompositionLocalConsumerModifierNode` applying tactile squash-and-stretch springs strictly in `placeWithLayer`.
+  - `rememberLiveRustRms(active)`: non-delegated ~25 fps smoothed Rust RMS `State<Float>` gated on `rememberShouldAnimateFx` (playing + motion enabled + battery saver off + lifecycle `RESUMED`).
+  - `M3EAudioReactiveBars`: live multi-band FFT equalizer strip driven directly by `RustCore.computeSpectrum(...)` in the Draw phase (zero recomposition per audio frame).
+  - `M3EAudioReactivePolygonHalo`: rotating/breathing `MaterialShapes` polygon backdrop reactive to live Rust RMS.
+  - `M3EReactivePlaybackRipple`: concentric tonal pulse waves radiating behind focal transport buttons on live Rust RMS peaks.
+  - `M3EInteractiveMorphChip`: corner-morphing filter/sort/tab pill (`22dp` ↔ `12dp`) with selection bounce pop, `m3ePressSquish`, damped color shift, and `TextHandleMove` haptic detent.
+  - `M3ELikedHeartBurst`: Like heart with spring pop, playful `-14° → +10° → 0°` tilt wiggle, radial ring ripple, 8-particle `AriaSparkBurst`, and haptic feedback.
+  - `M3EAnimatedCounter`: rolling tabular-numeral (`tnum`) `AnimatedContent` readout.
+  - `Modifier.m3eFloatIdle(...)`: calm vertical breathing float for hero emblems, empty states, and onboarding badges.
+- **Core Chrome & Navigation (`MainActivity.kt`, `ExpressiveComponents.kt`, `M3ExpressiveKit.kt`)**:
+  - Underlying `Scaffold` depth-scales (`0.94f`) and dims (`0.62f`) smoothly when Now Playing expands; `FloatingBottomScrim` slides cleanly via spring `AnimatedVisibility`.
+  - `NowPlayingBarsGlyph` upgraded to live `M3EAudioReactiveBars`.
+  - `ExpressiveMiniPlayer`: `m3ePressSquish`, live haptic swipe threshold snap crossing `±115f` before release, and expanding live `M3EAudioReactiveBars` beside Play when active.
+  - `ExpressiveFloatingNavBar`: `m3ePressSquish`, spring icon scale (`1.12f`/`0.94f`), tilt (`-6°`/`0°`), lift (`-1dp`), and haptic detent.
+  - `TrackRow`: `m3ePressSquish` + animated left-edge accent bar pill on the current track.
+  - `M3EKpiCard`: rolling `M3EAnimatedCounter` numeric display.
+- **Screen-by-Screen Reactive Upgrades (14 files, +1,087 / −305 lines)**:
+  - `HomeScreen.kt`: scroll-coupled greeting depth fade/lift, press-reactive rotating/scaling `SoftBurst`/`Clover4Leaf` taste cards (`InteractiveTasteCard`), `M3EInteractiveMorphChip` mood pills.
+  - `LibraryScreen.kt`: `M3EInteractiveMorphChip` tabs, floating `Heart` badge (`m3eFloatIdle`), rolling `M3EAnimatedCounter` saved-song count.
+  - `SearchScreen.kt`: focus-lifting search pill (`1.016f`) with tilted search icon (`-12°`), `M3EInteractiveMorphChip` filters, `m3ePressSquish` Podcasts banner, mood/genre bento cards with press-rotating/scaling `MaterialShapes` silhouettes (`+28°`).
+  - `NowPlayingSheet.kt`: `M3ELikedHeartBurst`, `M3EReactivePlaybackRipple` around Play/Pause, spring spin pops on Shuffle (`+180°`) and Repeat (`+360°`), live Rust RMS bass-breath scale (`1.0f..1.032f`) + haptic detent on artwork swipe, `m3ePressSquish` + icon tilt/scale pop on pane toggles.
+  - `DetailScreens.kt`: collapsible `StickyDetailTopBar` (`derivedStateOf` scroll trigger) on Album, Remote Playlist, and Local Playlist; `M3EInteractiveMorphChip` sort chips; `PushPin` `45° → 0°` rotation lock-in across Artist/Album/Playlist; `m3ePressSquish` on option rows.
+  - `StatsAndRewindScreen.kt`: spring-animated daily bar chart growing smoothly from `0f` to `1f` on period change/open (draw-phase read), `animateDpAsState` width-morphing Rewind story dots.
+  - `AudioLabScreen.kt`: live `M3EAudioReactivePolygonHalo` (`SoftBurst`) behind Live Signal Meters icon, `m3ePressSquish` on AutoEQ import and device profile Save/Apply actions.
+  - `DownloadsScreen.kt`: `m3eFloatIdle` empty-state `Cookie4Sided` badge, `m3ePressSquish` Play All button.
+  - `OnboardingScreen.kt`: `m3eFloatIdle` on Steps 1–3 hero badges, `animateDpAsState` step indicator width morph.
+  - `SettingsScreen.kt`: `AnimatedContent` checkmark pop on selected preset card, `m3ePressSquish` across switch & action rows (zero sheen borders, clean solid surface preserved).
+
+### Commits, CI & Release
+- `b6ce03a` → CI `52491980716` ✅ **GREEN** (first shot!) → **`v1.0.31`** (`Aria-v1.0.31.apk`, `7,177,526` B, `versionCode=31`, `versionName=1.0.31`).
+- Persistent V2 Signer SHA-256 verified identical: `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`.
+- APK File SHA-256: `c524efa150af38008a99d7f86f07cd800654eee5233764a8a4d292220cd95ccf`.
+- All 8 ELF `LOAD` segments verified 16 KB aligned (`align 2**14`).
+- Release URL: https://github.com/4nx3b/aria/releases/tag/v1.0.31

@@ -1426,7 +1426,7 @@ internal fun M3ELyricsStage(
                 }
 
                 // Floating recenter pill
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = showRecenter,
                     enter = fadeIn(AriaMotion.effects()) + scaleIn(initialScale = 0.84f, animationSpec = AriaMotion.spatialFast()),
                     exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.84f),

@@ -59,6 +59,8 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import com.aria.music.constants.NavBarStyle
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
@@ -506,9 +508,15 @@ fun ExpressiveMiniPlayer(
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     modifier: Modifier = Modifier,
+    heightDp: Int = 64,
+    cornerDp: Int = 26,
+    artCornerDp: Int = 14,
+    showProgress: Boolean = true,
+    wavyProgress: Boolean = true,
+    showPrevNext: Boolean = false,
+    showLiveBars: Boolean = true,
 ) {
     val haptic = LocalHapticFeedback.current
-    val tokens = LocalAriaTokens.current
     var dragX by remember { mutableFloatStateOf(0f) }
     var thresholdCrossed by remember { mutableStateOf(false) }
     val animatedDragX by animateFloatAsState(
@@ -519,26 +527,29 @@ fun ExpressiveMiniPlayer(
     val surfaceColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
         alpha = if (blurEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.90f else 0.98f,
     )
+    val animHeight by animateDpAsState(heightDp.coerceIn(54, 82).dp, AriaMotion.spatialFast(), label = "miniH")
+    val animCorner by animateDpAsState(cornerDp.coerceIn(10, 38).dp, AriaMotion.spatialFast(), label = "miniC")
     val playCorner by animateDpAsState(
         targetValue = if (playing) 14.dp else 22.dp,
         animationSpec = AriaMotion.spatialDefault(),
         label = "miniPlayCorner",
     )
     val artCorner by animateDpAsState(
-        targetValue = if (playing) 18.dp else 12.dp,
+        targetValue = artCornerDp.coerceIn(4, 32).dp,
         animationSpec = AriaMotion.spatialDefault(),
         label = "miniArtCorner",
     )
+    val artSize = (heightDp.coerceIn(54, 82) - 18).coerceIn(36, 60).dp
     val tapSrc = remember { MutableInteractionSource() }
 
     Surface(
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(animCorner),
         color = surfaceColor,
         tonalElevation = 8.dp,
         shadowElevation = 10.dp,
         modifier = modifier
             .fillMaxWidth()
-            .height(tokens.miniPlayerHeight + 4.dp)
+            .height(animHeight)
             .m3ePressSquish(tapSrc, pressedScale = 0.98f)
             .graphicsLayer {
                 translationX = animatedDragX
@@ -579,7 +590,7 @@ fun ExpressiveMiniPlayer(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 9.dp, end = 8.dp),
+                    .padding(start = 9.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AnimatedContent(
@@ -594,10 +605,10 @@ fun ExpressiveMiniPlayer(
                         url = url,
                         contentDescription = track.title,
                         shape = RoundedCornerShape(artCorner),
-                        modifier = Modifier.size(tokens.coverMini),
+                        modifier = Modifier.size(artSize),
                     )
                 }
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(10.dp))
                 AnimatedContent(
                     targetState = track.id to (track.title to track.artistText),
                     transitionSpec = {
@@ -624,9 +635,8 @@ fun ExpressiveMiniPlayer(
                         )
                     }
                 }
-                Spacer(Modifier.width(6.dp))
                 AnimatedVisibility(
-                    visible = playing && !buffering,
+                    visible = showLiveBars && playing && !buffering,
                     enter = expandHorizontally(AriaMotion.spatialFast()) + fadeIn(AriaMotion.effects()),
                     exit = shrinkHorizontally(AriaMotion.spatialFast()) + fadeOut(tween(110)),
                 ) {
@@ -636,8 +646,18 @@ fun ExpressiveMiniPlayer(
                         barCount = 3,
                         width = 14.dp,
                         height = 14.dp,
-                        modifier = Modifier.padding(end = 8.dp),
+                        modifier = Modifier.padding(horizontal = 6.dp),
                     )
+                }
+                AnimatedVisibility(visible = showPrevNext) {
+                    IconButton(onClick = onPrevious, modifier = Modifier.size(38.dp)) {
+                        Icon(
+                            Icons.Rounded.SkipPrevious,
+                            contentDescription = "Previous",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
                 val playBtnSrc = remember { MutableInteractionSource() }
                 Surface(
@@ -647,14 +667,14 @@ fun ExpressiveMiniPlayer(
                     onClick = onTogglePlay,
                     interactionSource = playBtnSrc,
                     modifier = Modifier
-                        .size(width = 48.dp, height = 42.dp)
-                        .expressivePressScale(0.90f, playBtnSrc),
+                        .size(width = 44.dp, height = 38.dp)
+                        .m3ePressSquish(playBtnSrc, pressedScale = 0.90f),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         if (buffering) {
                             LoadingIndicator(
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier.size(20.dp),
                             )
                         } else {
                             AnimatedContent(
@@ -668,29 +688,32 @@ fun ExpressiveMiniPlayer(
                                 Icon(
                                     imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                     contentDescription = if (isPlaying) "Pause" else "Play",
-                                    modifier = Modifier.size(24.dp),
+                                    modifier = Modifier.size(22.dp),
                                 )
                             }
                         }
                     }
                 }
-                IconButton(onClick = onNext, modifier = Modifier.size(44.dp)) {
+                IconButton(onClick = onNext, modifier = Modifier.size(40.dp)) {
                     Icon(
                         Icons.Rounded.SkipNext,
                         contentDescription = "Next",
                         tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(22.dp),
                     )
                 }
             }
-            // Official M3E wavy progress bar isolated at bottom edge (zero parent recomposition)
-            MiniPlayerProgressBar(
-                positionMsFlow = positionMsFlow,
-                durationMsFlow = durationMsFlow,
-                playing = playing,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(horizontal = 20.dp, vertical = 1.dp),
-            )
+            if (showProgress) {
+                MiniPlayerProgressBar(
+                    positionMsFlow = positionMsFlow,
+                    durationMsFlow = durationMsFlow,
+                    playing = playing,
+                    wavy = wavyProgress,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = (cornerDp * 0.72f).coerceIn(10f, 24f).dp, vertical = 1.dp),
+                )
+            }
         }
     }
 }
@@ -700,17 +723,18 @@ private fun MiniPlayerProgressBar(
     positionMsFlow: StateFlow<Long>,
     durationMsFlow: StateFlow<Long>,
     playing: Boolean,
+    wavy: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val pos by positionMsFlow.collectAsState()
     val dur by durationMsFlow.collectAsState()
     val progress = (pos.toFloat() / dur.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
-    if (playing) {
+    if (playing && wavy) {
         LinearWavyProgressIndicator(
             progress = { progress },
             color = MaterialTheme.colorScheme.primary,
             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f),
-            modifier = modifier.fillMaxWidth().height(8.dp),
+            modifier = modifier.fillMaxWidth().height(7.dp),
         )
     } else {
         Box(
@@ -741,8 +765,11 @@ data class NavDestinationItem(
 )
 
 /**
- * Floating expressive pill navigation bar inspired by Mornye's FloatingChrome &
- * FloatingNavigationBar, with smooth spring-selected indicator capsule.
+ * Redesigned Material 3 Expressive floating navigation bar with 3 distinct styles:
+ * - ADAPTIVE: active tab expands cleanly with icon + label; unselected tabs show upright icons
+ * - EXPANDED: all tabs stay evenly balanced showing upright icon + label inside pill capsule
+ * - COMPACT: sleek icon-only floating bar
+ * Icons sit dead upright (zero idle rotation!) with crisp spring weight/scale/color feedback.
  */
 @Composable
 fun ExpressiveFloatingNavBar(
@@ -751,26 +778,34 @@ fun ExpressiveFloatingNavBar(
     blurEnabled: Boolean,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
+    style: NavBarStyle = NavBarStyle.ADAPTIVE,
+    heightDp: Int = 66,
+    cornerPct: Int = 100,
 ) {
     val haptic = LocalHapticFeedback.current
-    val tokens = LocalAriaTokens.current
+    val animHeight by animateDpAsState(heightDp.coerceIn(52, 82).dp, AriaMotion.spatialFast(), label = "navH")
+    val maxCorner = (heightDp.coerceIn(52, 82) / 2f)
+    val targetCorner = (maxCorner * (cornerPct.coerceIn(20, 100) / 100f)).coerceAtLeast(8f).dp
+    val animCorner by animateDpAsState(targetCorner, AriaMotion.spatialFast(), label = "navCorner")
+    val innerCorner by animateDpAsState((targetCorner * 0.85f).coerceAtLeast(8.dp), AriaMotion.spatialFast(), label = "navInnerC")
     val bgColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
         alpha = if (blurEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.90f else 0.98f,
     )
+
     Surface(
-        shape = CircleShape,
+        shape = RoundedCornerShape(animCorner),
         color = bgColor,
         tonalElevation = 8.dp,
         shadowElevation = 12.dp,
         modifier = modifier
             .fillMaxWidth()
-            .height(tokens.navBarHeight + 4.dp),
+            .height(animHeight),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+                .padding(horizontal = 7.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items.forEach { item ->
@@ -786,34 +821,32 @@ fun ExpressiveFloatingNavBar(
                     label = "navContent",
                 )
                 val weight by animateFloatAsState(
-                    targetValue = if (selected) 1.35f else 1f,
+                    targetValue = when (style) {
+                        NavBarStyle.ADAPTIVE -> if (selected) 1.42f else 1f
+                        NavBarStyle.EXPANDED, NavBarStyle.COMPACT -> 1f
+                    },
                     animationSpec = AriaMotion.spatialFast(),
                     label = "navWeight",
                 )
+                val showLabel = when (style) {
+                    NavBarStyle.ADAPTIVE -> selected
+                    NavBarStyle.EXPANDED -> true
+                    NavBarStyle.COMPACT -> false
+                }
                 val tabSrc = remember { MutableInteractionSource() }
                 val iconScale by animateFloatAsState(
-                    targetValue = if (selected) 1.12f else 0.94f,
+                    targetValue = if (selected) 1.08f else 0.96f,
                     animationSpec = AriaMotion.spatialFast(),
                     label = "navIconScale",
-                )
-                val iconTilt by animateFloatAsState(
-                    targetValue = if (selected) 0f else -6f,
-                    animationSpec = AriaMotion.spatialFast(),
-                    label = "navIconTilt",
-                )
-                val iconLiftDp by animateDpAsState(
-                    targetValue = if (selected) (-1).dp else 0.dp,
-                    animationSpec = AriaMotion.spatialFast(),
-                    label = "navIconLift",
                 )
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .weight(weight)
                         .fillMaxHeight()
-                        .clip(CircleShape)
+                        .clip(RoundedCornerShape(innerCorner))
                         .background(pillColor)
-                        .m3ePressSquish(tabSrc, pressedScale = 0.91f)
+                        .m3ePressSquish(tabSrc, pressedScale = 0.92f)
                         .clickable(
                             interactionSource = tabSrc,
                             indication = null,
@@ -826,7 +859,7 @@ fun ExpressiveFloatingNavBar(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(horizontal = 10.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp),
                     ) {
                         Icon(
                             imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
@@ -837,12 +870,10 @@ fun ExpressiveFloatingNavBar(
                                 .graphicsLayer {
                                     scaleX = iconScale
                                     scaleY = iconScale
-                                    rotationZ = iconTilt
-                                    translationY = iconLiftDp.toPx()
                                 },
                         )
                         AnimatedVisibility(
-                            visible = selected,
+                            visible = showLabel,
                             enter = expandHorizontally(AriaMotion.spatialFast()) + fadeIn(AriaMotion.effects()),
                             exit = shrinkHorizontally(AriaMotion.spatialFast()) + fadeOut(tween(110)),
                         ) {
@@ -852,7 +883,7 @@ fun ExpressiveFloatingNavBar(
                                 color = contentColor,
                                 maxLines = 1,
                                 softWrap = false,
-                                overflow = TextOverflow.Clip,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -866,6 +897,8 @@ fun ExpressiveFloatingNavBar(
 @Composable
 fun FloatingBottomScrim(
     modifier: Modifier = Modifier,
+    bottomMarginDp: Int = 10,
+    gapDp: Int = 8,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val surface = MaterialTheme.colorScheme.surface
@@ -885,8 +918,8 @@ fun FloatingBottomScrim(
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(top = 10.dp, bottom = bottomMarginDp.coerceIn(4, 28).dp),
+            verticalArrangement = Arrangement.spacedBy(gapDp.coerceIn(2, 20).dp),
             content = content,
         )
     }

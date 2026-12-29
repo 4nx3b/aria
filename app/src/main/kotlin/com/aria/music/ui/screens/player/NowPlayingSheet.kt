@@ -148,7 +148,7 @@ import androidx.media3.common.Player
 import com.aria.music.constants.AriaUiPreset
 import com.aria.music.constants.PlayerBackdropStyle
 import com.aria.music.constants.PlayerGestureAction
-import com.aria.music.constants.PlayerStyle
+import com.aria.music.constants.SeekBarStyle
 import com.aria.music.extensions.formatDuration
 import com.aria.music.lyrics.LyricsTransliterator
 import com.aria.music.lyrics.LyricsTranslator
@@ -256,7 +256,6 @@ fun NowPlayingScreen(
     onClearLoop: () -> Unit,
     onOpenEqualizer: () -> Unit,
     onInspectQuality: () -> Unit,
-    onSelectPlayerStyle: (PlayerStyle) -> Unit = {},
     onSelectBackdrop: (PlayerBackdropStyle) -> Unit = {},
     onSelectSeekBarStyle: (com.aria.music.constants.SeekBarStyle) -> Unit = {},
     onArtworkRadiusChange: (Int) -> Unit = {},
@@ -282,11 +281,17 @@ fun NowPlayingScreen(
     var showShareLyricCard by remember { mutableStateOf(false) }
 
     val isM3E = settings.uiPreset == AriaUiPreset.MATERIAL_3_EXPRESSIVE
+    val isLightBackdrop = isPlayerBackdropLight(settings.playerBackdropStyle)
+    val inkColor = if (isLightBackdrop) MaterialTheme.colorScheme.onSurface else Color.White
+    val onAccentColor = if (isLightBackdrop) MaterialTheme.colorScheme.onPrimary else Color(0xFF0D0C10)
     val artworkColors = rememberAnimatedArtworkColors(
-        thumbnailUrl = if (settings.artworkPlayerTheme) track.thumbnailUrl else null,
+        thumbnailUrl = if (settings.artworkPlayerTheme && settings.playerBackdropStyle != PlayerBackdropStyle.FOLLOW_THEME) track.thumbnailUrl else null,
         fallbackPrimary = MaterialTheme.colorScheme.primary,
         fallbackSurface = MaterialTheme.colorScheme.surfaceContainerHighest,
     )
+    val accentColor = if (settings.playerBackdropStyle == PlayerBackdropStyle.FOLLOW_THEME || settings.playerBackdropStyle == PlayerBackdropStyle.SOLID) {
+        MaterialTheme.colorScheme.primary
+    } else artworkColors.primary
     val route = remember(context) { detectAudioOutputRoute(context) }
 
     DisposableEffect(activePane, settings.lyricsKeepScreenOn) {
@@ -303,15 +308,7 @@ fun NowPlayingScreen(
         PlayerBackdropLayer(
             style = settings.playerBackdropStyle,
             artworkColors = artworkColors,
-            thumbnailUrl = track.thumbnailUrl,
-            playing = playing,
         )
-        if (isM3E) {
-            M3EReactiveBackdropOrbs(
-                artworkColors = artworkColors,
-                playing = playing,
-            )
-        }
 
         Column(
             modifier = Modifier
@@ -326,7 +323,8 @@ fun NowPlayingScreen(
                     track = track,
                     streamStats = streamStats,
                     playing = playing,
-                    accentColor = artworkColors.primary,
+                    accentColor = accentColor,
+                    inkColor = inkColor,
                     moreExpanded = showMoreSheet,
                     onDismiss = onDismiss,
                     onOpenSignal = { showSignalSheet = true },
@@ -426,12 +424,12 @@ fun NowPlayingScreen(
                                     track = track,
                                     playing = playing,
                                     isLiked = isLiked,
-                                    playerStyle = settings.playerStyle,
                                     baseArtRadiusDp = settings.artworkRadiusDp,
                                     artworkScalePct = settings.artworkScalePct,
                                     canvasMotionEnabled = settings.canvasMotionEnabled,
                                     showHeartBurst = settings.playerDoubleTapAction == PlayerGestureAction.LIKE,
-                                    artworkColors = artworkColors,
+                                    accentColor = accentColor,
+                                    inkColor = inkColor,
                                     onSwipeNext = onNext,
                                     onSwipePrev = onPrevious,
                                     onDoubleTapLike = handleDoubleTap,
@@ -441,7 +439,6 @@ fun NowPlayingScreen(
                                     track = track,
                                     playing = playing,
                                     isLiked = isLiked,
-                                    playerStyle = settings.playerStyle,
                                     baseArtRadiusDp = settings.artworkRadiusDp,
                                     artworkScalePct = settings.artworkScalePct,
                                     canvasMotionEnabled = settings.canvasMotionEnabled,
@@ -483,7 +480,9 @@ fun NowPlayingScreen(
                                             lineSpacingScale = settings.lyricsLineSpacing,
                                             wordSweepEnabled = settings.lyricsWordSweep,
                                             playing = playing,
-                                            accentColor = artworkColors.primary,
+                                            accentColor = accentColor,
+                                            onAccentColor = onAccentColor,
+                                            inkColor = inkColor,
                                             selectingForShare = selectingLyricsForShare,
                                             selectedLines = selectedLyricLines,
                                             onToggleSelectMode = {
@@ -538,7 +537,8 @@ fun NowPlayingScreen(
                                             queue = queue,
                                             currentIndex = currentIndex,
                                             playing = playing,
-                                            accentColor = artworkColors.primary,
+                                            accentColor = accentColor,
+                                            inkColor = inkColor,
                                             onSelect = onQueueSelect,
                                             onMove = onQueueMove,
                                             onRemove = onQueueRemove,
@@ -561,8 +561,8 @@ fun NowPlayingScreen(
                                             M3EMetadataDeck(
                                                 track = track,
                                                 isLiked = isLiked,
-                                                playing = playing,
-                                                accent = artworkColors.primary,
+                                                accent = accentColor,
+                                                inkColor = inkColor,
                                                 onOpenAlbum = onOpenAlbum,
                                                 onOpenArtist = onOpenArtist,
                                                 onToggleLike = {
@@ -602,8 +602,8 @@ fun NowPlayingScreen(
                                     M3EMetadataDeck(
                                         track = track,
                                         isLiked = isLiked,
-                                        playing = playing,
-                                        accent = artworkColors.primary,
+                                        accent = accentColor,
+                                        inkColor = inkColor,
                                         onOpenAlbum = onOpenAlbum,
                                         onOpenArtist = onOpenArtist,
                                         onToggleLike = {
@@ -630,7 +630,8 @@ fun NowPlayingScreen(
                                 positionMsFlow = positionMsFlow,
                                 durationMsFlow = durationMsFlow,
                                 playing = playing,
-                                accentColor = artworkColors.primary,
+                                accentColor = accentColor,
+                                inkColor = inkColor,
                                 seekBarStyle = settings.seekBarStyle,
                                 loopStartMs = loopStartMs,
                                 loopEndMs = loopEndMs,
@@ -644,7 +645,9 @@ fun NowPlayingScreen(
                                     buffering = buffering,
                                     shuffleEnabled = shuffleEnabled,
                                     repeatMode = repeatMode,
-                                    accentColor = artworkColors.primary,
+                                    accentColor = accentColor,
+                                    onAccentColor = onAccentColor,
+                                    inkColor = inkColor,
                                     onToggleShuffle = onToggleShuffle,
                                     onPrevious = onPrevious,
                                     onTogglePlay = onTogglePlay,
@@ -694,12 +697,12 @@ fun NowPlayingScreen(
                                             track = track,
                                             playing = playing,
                                             isLiked = isLiked,
-                                            playerStyle = settings.playerStyle,
                                             baseArtRadiusDp = settings.artworkRadiusDp,
                                             artworkScalePct = settings.artworkScalePct,
                                             canvasMotionEnabled = settings.canvasMotionEnabled,
                                             showHeartBurst = settings.playerDoubleTapAction == PlayerGestureAction.LIKE,
-                                            artworkColors = artworkColors,
+                                            accentColor = accentColor,
+                                            inkColor = inkColor,
                                             onSwipeNext = onNext,
                                             onSwipePrev = onPrevious,
                                             onDoubleTapLike = handleDoubleTap,
@@ -709,7 +712,6 @@ fun NowPlayingScreen(
                                             track = track,
                                             playing = playing,
                                             isLiked = isLiked,
-                                            playerStyle = settings.playerStyle,
                                             baseArtRadiusDp = settings.artworkRadiusDp,
                                             artworkScalePct = settings.artworkScalePct,
                                             canvasMotionEnabled = settings.canvasMotionEnabled,
@@ -744,7 +746,9 @@ fun NowPlayingScreen(
                                             lineSpacingScale = settings.lyricsLineSpacing,
                                             wordSweepEnabled = settings.lyricsWordSweep,
                                             playing = playing,
-                                            accentColor = artworkColors.primary,
+                                            accentColor = accentColor,
+                                            onAccentColor = onAccentColor,
+                                            inkColor = inkColor,
                                             selectingForShare = selectingLyricsForShare,
                                             selectedLines = selectedLyricLines,
                                             onToggleSelectMode = {
@@ -799,7 +803,8 @@ fun NowPlayingScreen(
                                             queue = queue,
                                             currentIndex = currentIndex,
                                             playing = playing,
-                                            accentColor = artworkColors.primary,
+                                            accentColor = accentColor,
+                                            inkColor = inkColor,
                                             onSelect = onQueueSelect,
                                             onMove = onQueueMove,
                                             onRemove = onQueueRemove,
@@ -824,18 +829,18 @@ fun NowPlayingScreen(
                         Spacer(Modifier.height(18.dp))
 
                         if (isM3E) {
-                            M3EMetadataDeck(
-                                track = track,
-                                isLiked = isLiked,
-                                playing = playing,
-                                accent = artworkColors.primary,
-                                onOpenAlbum = onOpenAlbum,
-                                onOpenArtist = onOpenArtist,
-                                onToggleLike = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onToggleLike()
-                                },
-                            )
+                                M3EMetadataDeck(
+                                    track = track,
+                                    isLiked = isLiked,
+                                    accent = accentColor,
+                                    inkColor = inkColor,
+                                    onOpenAlbum = onOpenAlbum,
+                                    onOpenArtist = onOpenArtist,
+                                    onToggleLike = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onToggleLike()
+                                    },
+                                )
                         } else {
                             PlayerMetadataRow(
                                 track = track,
@@ -856,7 +861,8 @@ fun NowPlayingScreen(
                             positionMsFlow = positionMsFlow,
                             durationMsFlow = durationMsFlow,
                             playing = playing,
-                            accentColor = artworkColors.primary,
+                            accentColor = accentColor,
+                            inkColor = inkColor,
                             seekBarStyle = settings.seekBarStyle,
                             loopStartMs = loopStartMs,
                             loopEndMs = loopEndMs,
@@ -872,7 +878,9 @@ fun NowPlayingScreen(
                                 buffering = buffering,
                                 shuffleEnabled = shuffleEnabled,
                                 repeatMode = repeatMode,
-                                accentColor = artworkColors.primary,
+                                accentColor = accentColor,
+                                onAccentColor = onAccentColor,
+                                inkColor = inkColor,
                                 onToggleShuffle = onToggleShuffle,
                                 onPrevious = onPrevious,
                                 onTogglePlay = onTogglePlay,
@@ -911,7 +919,8 @@ fun NowPlayingScreen(
                     eqEnabled = settings.eqEnabled,
                     playing = playing,
                     showRoutePill = settings.showBottomRoutePill,
-                    accentColor = artworkColors.primary,
+                    accentColor = accentColor,
+                    inkColor = inkColor,
                     onToggleLyrics = { activePane = if (activePane == PlayerPane.LYRICS) PlayerPane.ARTWORK else PlayerPane.LYRICS },
                     onToggleQueue = { activePane = if (activePane == PlayerPane.QUEUE) PlayerPane.ARTWORK else PlayerPane.QUEUE },
                     onOpenStatusAction = {
@@ -1435,7 +1444,6 @@ fun NowPlayingScreen(
     if (showStudio) {
         PlayerStudioSheet(
             settings = settings,
-            onSelectPlayerStyle = onSelectPlayerStyle,
             onSelectBackdrop = onSelectBackdrop,
             onSelectSeekBarStyle = onSelectSeekBarStyle,
             onArtworkRadiusChange = onArtworkRadiusChange,
@@ -1514,6 +1522,7 @@ private fun PlayerSeekSection(
     loopEndMs: Long?,
     onClearLoop: () -> Unit,
     onSeek: (Long) -> Unit,
+    inkColor: Color = Color.White,
 ) {
     val positionMs by positionMsFlow.collectAsState()
     val durationMs by durationMsFlow.collectAsState()
@@ -1528,7 +1537,7 @@ private fun PlayerSeekSection(
             progress = effectiveProgress,
             playing = playing,
             activeColor = accentColor,
-            inactiveColor = Color.White.copy(alpha = 0.20f),
+            inactiveColor = inkColor.copy(alpha = 0.20f),
             seekBarStyle = seekBarStyle,
             onSeekPreview = { previewFraction = it },
             onSeekCommit = { frac -> onSeek((frac * safeDuration).toLong()) },
@@ -1543,7 +1552,7 @@ private fun PlayerSeekSection(
             Text(
                 shownPositionMs.formatDuration(),
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.68f),
+                color = inkColor.copy(alpha = 0.68f),
             )
             AnimatedVisibility(visible = loopStartMs != null || loopEndMs != null, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
                 Surface(
@@ -1562,7 +1571,7 @@ private fun PlayerSeekSection(
             Text(
                 durationMs.formatDuration(),
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.68f),
+                color = inkColor.copy(alpha = 0.68f),
             )
         }
     }
@@ -1726,7 +1735,6 @@ private fun ArtworkStage(
     track: MediaMetadata,
     playing: Boolean,
     isLiked: Boolean,
-    playerStyle: PlayerStyle,
     baseArtRadiusDp: Int,
     artworkScalePct: Int = 100,
     canvasMotionEnabled: Boolean,
@@ -1818,13 +1826,11 @@ private fun ArtworkStage(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            StyledArtworkFrame(
+            PlayerArtworkFrame(
                 track = track,
-                playerStyle = playerStyle,
                 canvasMotionEnabled = canvasMotionEnabled,
                 playing = playing,
                 artCorner = artCorner,
-                artworkColors = artworkColors,
                 artworkScalePct = artworkScalePct,
             )
             // Double-tap spark + heart burst feedback

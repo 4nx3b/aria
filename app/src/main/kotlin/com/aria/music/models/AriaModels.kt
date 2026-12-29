@@ -7,9 +7,9 @@ import com.aria.music.constants.AudioQuality
 import com.aria.music.constants.AutoMixMode
 import com.aria.music.constants.CrossfeedPreset
 import com.aria.music.constants.LyricsProviderId
+import com.aria.music.constants.NavBarStyle
 import com.aria.music.constants.PlayerBackdropStyle
 import com.aria.music.constants.PlayerGestureAction
-import com.aria.music.constants.PlayerStyle
 import com.aria.music.constants.SeekBarStyle
 import com.aria.music.constants.StreamBackend
 import com.aria.music.constants.ThemeMode
@@ -171,8 +171,7 @@ data class AriaSettings(
     val uiPreset: AriaUiPreset = AriaUiPreset.MATERIAL_3_EXPRESSIVE,
     val themeMode: ThemeMode = ThemeMode.DARK,
     val appFont: AppFont = AppFont.GOOGLE_SANS_FLEX,
-    val playerBackdropStyle: PlayerBackdropStyle = PlayerBackdropStyle.DYNAMIC_MESH,
-    val playerStyle: PlayerStyle = PlayerStyle.ARIA_MINIMAL,
+    val playerBackdropStyle: PlayerBackdropStyle = PlayerBackdropStyle.AMBIENT,
     val canvasMotionEnabled: Boolean = true,
     val playerDoubleTapAction: PlayerGestureAction = PlayerGestureAction.LIKE,
     val forceTabletLayout: Boolean = false,
@@ -261,6 +260,21 @@ data class AriaSettings(
     val autoSwitchDeviceProfile: Boolean = false,
     // Sora Wave 6: TV / D-Pad Focus Layout Mode
     val tvFocusMode: Boolean = false,
+    // Navigation Bar & Mini Player Live Customization
+    val navBarStyle: NavBarStyle = NavBarStyle.ADAPTIVE,
+    val navBarHeightDp: Int = 66,
+    val navBarCornerPct: Int = 100,
+    val navBarHorizontalPaddingDp: Int = 14,
+    val navBarBottomMarginDp: Int = 10,
+    val miniPlayerHeightDp: Int = 64,
+    val miniPlayerCornerDp: Int = 26,
+    val miniPlayerArtCornerDp: Int = 14,
+    val miniPlayerHorizontalPaddingDp: Int = 12,
+    val miniPlayerGapDp: Int = 8,
+    val miniPlayerShowProgress: Boolean = true,
+    val miniPlayerWavyProgress: Boolean = true,
+    val miniPlayerShowPrevNext: Boolean = false,
+    val miniPlayerShowLiveBars: Boolean = true,
 ) {
     companion object {
         /** Smoothly resamples 5-band EQ levels to 10-band or vice-versa. */

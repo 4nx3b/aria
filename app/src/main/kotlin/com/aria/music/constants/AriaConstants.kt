@@ -60,24 +60,16 @@ enum class AppFont(val label: String) {
 }
 
 enum class PlayerBackdropStyle(val label: String) {
-    AMBIENT_GRADIENT("Ambient"),
-    DYNAMIC_MESH("Fluid Mesh"),
-    BLURRED_COVER("Soft Bokeh"),
-    OLED_BLACK("Monolith"),
-    ALBUM_AURORA("Velvet Aurora"),
-    MONOCHROME("Graphite"),
-    STATIC_TINT("Tonal Mist"),
-    APPLE_GRADIENT("Liquid Ribbon"),
+    AMBIENT("Ambient"),
+    GRADIENT("Gradient"),
+    FOLLOW_THEME("Follow theme"),
+    SOLID("Solid"),
 }
 
-enum class PlayerStyle(val label: String) {
-    ARIA_MINIMAL("Aria Signature"),
-    FLAMINGO_GLASS("Prism Glass"),
-    BITCHORD("Kinetic Halo"),
-    VINYL_TURNTABLE("Obsidian Disc"),
-    SIMP_MUSIC("Atelier Frame"),
-    SPATIAL_FLOW("Aurora Stage"),
-    VERTICAL_CARD("Editorial"),
+enum class NavBarStyle(val label: String) {
+    ADAPTIVE("Adaptive"),
+    EXPANDED("Expanded"),
+    COMPACT("Compact"),
 }
 
 enum class SeekBarStyle(val label: String) {
@@ -185,7 +177,6 @@ val UiPresetKey = stringPreferencesKey("ui_preset")
 val ThemeModeKey = stringPreferencesKey("theme_mode")
 val AppFontKey = stringPreferencesKey("app_font")
 val PlayerBackdropStyleKey = stringPreferencesKey("player_backdrop_style")
-val PlayerStyleKey = stringPreferencesKey("player_style")
 val CanvasMotionEnabledKey = booleanPreferencesKey("canvas_motion_enabled")
 val PlayerDoubleTapActionKey = stringPreferencesKey("player_double_tap_action")
 val ForceTabletLayoutKey = booleanPreferencesKey("force_tablet_layout")
@@ -286,3 +277,19 @@ val LyricsLineSpacingKey = floatPreferencesKey("lyrics_line_spacing")
 
 // Sora Wave 6: TV / D-Pad Focus Layout Mode
 val TvFocusModeKey = booleanPreferencesKey("tv_focus_mode")
+
+// Navigation Bar & Mini Player Live Customization
+val NavBarStyleKey = stringPreferencesKey("nav_bar_style")
+val NavBarHeightDpKey = intPreferencesKey("nav_bar_height_dp")
+val NavBarCornerPctKey = intPreferencesKey("nav_bar_corner_pct")
+val NavBarHorizontalPaddingDpKey = intPreferencesKey("nav_bar_horizontal_padding_dp")
+val NavBarBottomMarginDpKey = intPreferencesKey("nav_bar_bottom_margin_dp")
+val MiniPlayerHeightDpKey = intPreferencesKey("mini_player_height_dp")
+val MiniPlayerCornerDpKey = intPreferencesKey("mini_player_corner_dp")
+val MiniPlayerArtCornerDpKey = intPreferencesKey("mini_player_art_corner_dp")
+val MiniPlayerHorizontalPaddingDpKey = intPreferencesKey("mini_player_horizontal_padding_dp")
+val MiniPlayerGapDpKey = intPreferencesKey("mini_player_gap_dp")
+val MiniPlayerShowProgressKey = booleanPreferencesKey("mini_player_show_progress")
+val MiniPlayerWavyProgressKey = booleanPreferencesKey("mini_player_wavy_progress")
+val MiniPlayerShowPrevNextKey = booleanPreferencesKey("mini_player_show_prev_next")
+val MiniPlayerShowLiveBarsKey = booleanPreferencesKey("mini_player_show_live_bars")

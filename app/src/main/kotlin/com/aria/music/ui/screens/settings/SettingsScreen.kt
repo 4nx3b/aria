@@ -126,8 +126,6 @@ import com.aria.music.constants.PlayerBackdropStyle
 import com.aria.music.constants.PlayerBackdropStyleKey
 import com.aria.music.constants.PlayerDoubleTapActionKey
 import com.aria.music.constants.PlayerGestureAction
-import com.aria.music.constants.PlayerStyle
-import com.aria.music.constants.PlayerStyleKey
 import com.aria.music.constants.ReportPlaysToYouTubeKey
 import com.aria.music.constants.SeedColorKey
 import com.aria.music.constants.SkipSilenceKey
@@ -468,9 +466,21 @@ fun SettingsScreen(
             }
         }
 
+        // NAVIGATION BAR & MINI PLAYER LIVE STUDIO
+        if (matches("navigation", "nav", "bar", "mini", "miniplayer", "player", "preview", "adaptive", "compact", "expanded", "corner", "height", "margin", "gap")) {
+            item { GroupHeader("Navigation Bar & Mini Player") }
+            item(key = "chrome_live_studio") {
+                ChromeLiveStudioSection(
+                    settings = settings,
+                    currentTrack = currentTrack,
+                    onSetPref = onUpdatePref,
+                )
+            }
+        }
+
         // APPEARANCE (preset-aware: locks font & expressive motion in Material 3 Expressive)
-        if (matches("theme", "appearance", "color", "amoled", "blur", "backdrop", "mesh", "palette", "swipe", "artwork", "size", "thumbnail", "scale", "icon", "gesture", "font", "motion")) {
-            val appCount = 15 + (if (showFontPicker) 1 else 0) + (if (showMotionToggle) 1 else 0)
+        if (matches("theme", "appearance", "color", "amoled", "blur", "backdrop", "palette", "swipe", "artwork", "size", "thumbnail", "scale", "icon", "gesture", "font", "motion")) {
+            val appCount = 14 + (if (showFontPicker) 1 else 0) + (if (showMotionToggle) 1 else 0)
             var appIdx = 0
             item { GroupHeader("Appearance · ${preset.label}") }
             if (showFontPicker) {
@@ -513,23 +523,12 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Now Playing backdrop", style = MaterialTheme.typography.titleSmall)
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(PlayerBackdropStyle.entries) { style ->
-                                val selected = settings.playerBackdropStyle == style
-                                Surface(
-                                    shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
-                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    onClick = { setPref(PlayerBackdropStyleKey, style.name) },
-                                ) {
-                                    Text(
-                                        style.label,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
-                                    )
-                                }
-                            }
-                        }
+                        M3EConnectedChoiceGroup(
+                            options = PlayerBackdropStyle.entries,
+                            selected = settings.playerBackdropStyle,
+                            label = { it.label },
+                            onSelect = { setPref(PlayerBackdropStyleKey, it.name) },
+                        )
                     }
                 }
             }
@@ -598,30 +597,6 @@ fun SettingsScreen(
             }
             val iSwipe = appIdx++
             item { SettingsSwitchRow("Swipe track actions", "Swipe right for Play Next, left to Like", settings.swipeActionsEnabled, iSwipe, appCount) { setPref(SwipeActionsEnabledKey, it) } }
-            val iStyle = appIdx++
-            item {
-                Surface(
-                    shape = groupedItemShape(iStyle, appCount),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Now Playing artwork style", style = MaterialTheme.typography.titleSmall)
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(PlayerStyle.entries) { style ->
-                                val selected = settings.playerStyle == style
-                                Surface(
-                                    shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
-                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    onClick = { setPref(PlayerStyleKey, style.name) },
-                                ) {
-                                    Text(style.label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
             val iArtSize = appIdx++
             item {
                 Surface(

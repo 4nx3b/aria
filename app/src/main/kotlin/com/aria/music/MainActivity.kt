@@ -386,8 +386,8 @@ private fun AriaRoot(
     val floatingPadding = PaddingValues(
         bottom = when {
             !showBottomChrome -> 16.dp
-            currentTrack != null -> 168.dp
-            else -> 94.dp
+            currentTrack != null -> (settings.navBarHeightDp + settings.navBarBottomMarginDp + settings.miniPlayerHeightDp + settings.miniPlayerGapDp + 24).dp
+            else -> (settings.navBarHeightDp + settings.navBarBottomMarginDp + 20).dp
         },
     )
 
@@ -816,7 +816,10 @@ private fun AriaRoot(
             exit = slideOutVertically(AriaMotion.spatialFast()) { it } + fadeOut(tween(140)),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            FloatingBottomScrim {
+            FloatingBottomScrim(
+                bottomMarginDp = settings.navBarBottomMarginDp,
+                gapDp = settings.miniPlayerGapDp,
+            ) {
                 val track = currentTrack
                 if (track != null) {
                     ExpressiveMiniPlayer(
@@ -826,10 +829,18 @@ private fun AriaRoot(
                         positionMsFlow = controller.positionMs,
                         durationMsFlow = controller.durationMs,
                         blurEnabled = settings.floatingBlur,
+                        heightDp = settings.miniPlayerHeightDp,
+                        cornerDp = settings.miniPlayerCornerDp,
+                        artCornerDp = settings.miniPlayerArtCornerDp,
+                        showProgress = settings.miniPlayerShowProgress,
+                        wavyProgress = settings.miniPlayerWavyProgress,
+                        showPrevNext = settings.miniPlayerShowPrevNext,
+                        showLiveBars = settings.miniPlayerShowLiveBars,
                         onOpenPlayer = { playerExpanded = true },
                         onTogglePlay = { controller.togglePlayPause() },
                         onNext = { controller.skipNext() },
                         onPrevious = { controller.skipPrevious() },
+                        modifier = Modifier.padding(horizontal = settings.miniPlayerHorizontalPaddingDp.coerceIn(4, 28).dp),
                     )
                 }
                 ExpressiveFloatingNavBar(
@@ -840,6 +851,9 @@ private fun AriaRoot(
                         else -> "home"
                     },
                     blurEnabled = settings.floatingBlur,
+                    style = settings.navBarStyle,
+                    heightDp = settings.navBarHeightDp,
+                    cornerPct = settings.navBarCornerPct,
                     onSelect = { route ->
                         navController.navigate(route) {
                             popUpTo("home") { saveState = true }
@@ -847,6 +861,7 @@ private fun AriaRoot(
                             restoreState = true
                         }
                     },
+                    modifier = Modifier.padding(horizontal = settings.navBarHorizontalPaddingDp.coerceIn(4, 36).dp),
                 )
             }
         }
@@ -935,7 +950,6 @@ private fun AriaRoot(
                     onClearLoop = { controller.clearLoop() },
                     onOpenEqualizer = { showEqSheet = true },
                     onInspectQuality = { auditTrack = track },
-                    onSelectPlayerStyle = { appVm.updatePref(com.aria.music.constants.PlayerStyleKey, it.name) },
                     onSelectBackdrop = { appVm.updatePref(com.aria.music.constants.PlayerBackdropStyleKey, it.name) },
                     onSelectSeekBarStyle = { appVm.updatePref(com.aria.music.constants.SeekBarStyleKey, it.name) },
                     onArtworkRadiusChange = { appVm.updatePref(com.aria.music.constants.ArtworkRadiusDpKey, it) },
@@ -1113,7 +1127,6 @@ private fun AriaRoot(
                 appVm.updatePref(DynamicColorKey, false)
                 appVm.updatePref(SeedColorKey, pack.seedColorArgb)
                 appVm.updatePref(AmoledDarkKey, pack.amoledDark)
-                appVm.updatePref(com.aria.music.constants.PlayerStyleKey, pack.playerStyle)
                 appVm.updatePref(com.aria.music.constants.PlayerBackdropStyleKey, pack.playerBackdropStyle)
                 appVm.updatePref(com.aria.music.constants.SeekBarStyleKey, pack.seekBarStyle)
                 appVm.updatePref(com.aria.music.constants.ArtworkRadiusDpKey, pack.artworkRadiusDp)

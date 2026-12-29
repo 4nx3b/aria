@@ -18,27 +18,28 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.aria.music.constants.PlayerBackdropStyle
-import com.aria.music.constants.PlayerStyle
 import com.aria.music.constants.SeekBarStyle
 import com.aria.music.models.AriaSettings
 import com.aria.music.ui.components.ExpressiveWavySeekBar
+import com.aria.music.ui.components.M3EConnectedChoiceGroup
 
 /**
- * Player Layout Studio inspired by Sora (`ui/player/studio`):
- * Live interactive customization for Now Playing seek bar style, artwork frame,
- * corner radius, backdrop engine, Canvas motion, and bottom output pill.
+ * Clean Player Studio for M3E:
+ * Seek bar style, 4 clean zero-blur backdrops (Ambient / Gradient / Follow theme / Solid),
+ * thumbnail size (65%–110%), corner radius, Ken Burns drift, and bottom status pill.
+ * (Legacy artwork frame styles completely removed.)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlayerStudioSheet(
     settings: AriaSettings,
-    onSelectPlayerStyle: (PlayerStyle) -> Unit,
     onSelectBackdrop: (PlayerBackdropStyle) -> Unit,
     onSelectSeekBarStyle: (SeekBarStyle) -> Unit,
     onArtworkRadiusChange: (Int) -> Unit,
@@ -58,7 +59,7 @@ fun PlayerStudioSheet(
         ) {
             Text("Player Studio", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(
-                "Customize Now Playing layout, progress bar geometry, and artwork framing.",
+                "Customize backdrop, progress bar geometry, and artwork framing.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -88,45 +89,27 @@ fun PlayerStudioSheet(
                                 color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
                                 onClick = { onSelectSeekBarStyle(s) },
                             ) {
-                                Text(s.label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                                Text(
+                                    s.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                )
                             }
                         }
                     }
                 }
             }
 
-            // Artwork style
+            // 4 clean M3E backdrops (zero blur)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Artwork frame", style = MaterialTheme.typography.titleSmall)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(PlayerStyle.entries, key = { it.name }) { style ->
-                        val selected = settings.playerStyle == style
-                        Surface(
-                            shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            onClick = { onSelectPlayerStyle(style) },
-                        ) {
-                            Text(style.label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
-                        }
-                    }
-                }
-            }
-
-            // Backdrop style
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Backdrop engine", style = MaterialTheme.typography.titleSmall)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(PlayerBackdropStyle.entries, key = { it.name }) { style ->
-                        val selected = settings.playerBackdropStyle == style
-                        Surface(
-                            shape = if (selected) RoundedCornerShape(12.dp) else CircleShape,
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            onClick = { onSelectBackdrop(style) },
-                        ) {
-                            Text(style.label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
-                        }
-                    }
-                }
+                Text("Now Playing backdrop", style = MaterialTheme.typography.titleSmall)
+                M3EConnectedChoiceGroup(
+                    options = PlayerBackdropStyle.entries,
+                    selected = settings.playerBackdropStyle,
+                    label = { it.label },
+                    onSelect = onSelectBackdrop,
+                )
             }
 
             // Artwork size slider
@@ -141,9 +124,7 @@ fun PlayerStudioSheet(
                         style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
                     )
                     if (settings.artworkScalePct != 100) {
-                        androidx.compose.material3.TextButton(onClick = { onArtworkScaleChange(100) }) {
-                            Text("Reset")
-                        }
+                        TextButton(onClick = { onArtworkScaleChange(100) }) { Text("Reset") }
                     }
                 }
                 Slider(
@@ -166,7 +147,6 @@ fun PlayerStudioSheet(
                 )
             }
 
-            // Studio toggles
             StudioSwitchRow("Canvas motion artwork", "Subtle GPU Ken Burns zoom while playing", settings.canvasMotionEnabled, onToggleCanvasMotion)
             StudioSwitchRow("Show output route pill", "Display Speaker / BT / USB chip at bottom", settings.showBottomRoutePill, onToggleBottomRoutePill)
         }

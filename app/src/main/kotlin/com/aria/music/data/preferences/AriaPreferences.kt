@@ -83,6 +83,21 @@ import com.aria.music.constants.LyricsTranslateLangKey
 import com.aria.music.constants.LyricsTranslateModelKey
 import com.aria.music.constants.LyricsWordSweepKey
 import com.aria.music.constants.MusixmatchTokenKey
+import com.aria.music.constants.MiniPlayerArtCornerDpKey
+import com.aria.music.constants.MiniPlayerCornerDpKey
+import com.aria.music.constants.MiniPlayerGapDpKey
+import com.aria.music.constants.MiniPlayerHeightDpKey
+import com.aria.music.constants.MiniPlayerHorizontalPaddingDpKey
+import com.aria.music.constants.MiniPlayerShowLiveBarsKey
+import com.aria.music.constants.MiniPlayerShowPrevNextKey
+import com.aria.music.constants.MiniPlayerShowProgressKey
+import com.aria.music.constants.MiniPlayerWavyProgressKey
+import com.aria.music.constants.NavBarBottomMarginDpKey
+import com.aria.music.constants.NavBarCornerPctKey
+import com.aria.music.constants.NavBarHeightDpKey
+import com.aria.music.constants.NavBarHorizontalPaddingDpKey
+import com.aria.music.constants.NavBarStyle
+import com.aria.music.constants.NavBarStyleKey
 import com.aria.music.constants.OnboardingCompletedKey
 import com.aria.music.constants.PageIdKey
 import com.aria.music.constants.PaxSenixApiKeyKey
@@ -92,8 +107,6 @@ import com.aria.music.constants.PlayerBackdropStyle
 import com.aria.music.constants.PlayerBackdropStyleKey
 import com.aria.music.constants.PlayerDoubleTapActionKey
 import com.aria.music.constants.PlayerGestureAction
-import com.aria.music.constants.PlayerStyle
-import com.aria.music.constants.PlayerStyleKey
 import com.aria.music.constants.ReportPlaysToYouTubeKey
 import com.aria.music.constants.ReverbStrengthKey
 import com.aria.music.constants.SeedColorKey
@@ -194,8 +207,7 @@ class AriaPreferencesRepository @Inject constructor(
             uiPreset = uiPreset,
             themeMode = prefs[ThemeModeKey].toEnum(ThemeMode.DARK),
             appFont = uiPreset.lockedFont ?: prefs[AppFontKey].toEnum(AppFont.GOOGLE_SANS_FLEX),
-            playerBackdropStyle = prefs[PlayerBackdropStyleKey].toEnum(PlayerBackdropStyle.DYNAMIC_MESH),
-            playerStyle = prefs[PlayerStyleKey].toEnum(PlayerStyle.ARIA_MINIMAL),
+            playerBackdropStyle = prefs[PlayerBackdropStyleKey].toEnum(PlayerBackdropStyle.AMBIENT),
             canvasMotionEnabled = prefs[CanvasMotionEnabledKey] ?: true,
             playerDoubleTapAction = prefs[PlayerDoubleTapActionKey].toEnum(PlayerGestureAction.LIKE),
             forceTabletLayout = prefs[ForceTabletLayoutKey] ?: false,
@@ -278,6 +290,20 @@ class AriaPreferencesRepository @Inject constructor(
             deviceAudioProfilesJson = prefs[DeviceAudioProfilesJsonKey].orEmpty(),
             autoSwitchDeviceProfile = prefs[AutoSwitchDeviceProfileKey] ?: false,
             tvFocusMode = prefs[TvFocusModeKey] ?: false,
+            navBarStyle = prefs[NavBarStyleKey].toEnum(NavBarStyle.ADAPTIVE),
+            navBarHeightDp = (prefs[NavBarHeightDpKey] ?: 66).coerceIn(52, 82),
+            navBarCornerPct = (prefs[NavBarCornerPctKey] ?: 100).coerceIn(20, 100),
+            navBarHorizontalPaddingDp = (prefs[NavBarHorizontalPaddingDpKey] ?: 14).coerceIn(4, 36),
+            navBarBottomMarginDp = (prefs[NavBarBottomMarginDpKey] ?: 10).coerceIn(4, 28),
+            miniPlayerHeightDp = (prefs[MiniPlayerHeightDpKey] ?: 64).coerceIn(54, 82),
+            miniPlayerCornerDp = (prefs[MiniPlayerCornerDpKey] ?: 26).coerceIn(10, 38),
+            miniPlayerArtCornerDp = (prefs[MiniPlayerArtCornerDpKey] ?: 14).coerceIn(4, 32),
+            miniPlayerHorizontalPaddingDp = (prefs[MiniPlayerHorizontalPaddingDpKey] ?: 12).coerceIn(4, 28),
+            miniPlayerGapDp = (prefs[MiniPlayerGapDpKey] ?: 8).coerceIn(2, 20),
+            miniPlayerShowProgress = prefs[MiniPlayerShowProgressKey] ?: true,
+            miniPlayerWavyProgress = prefs[MiniPlayerWavyProgressKey] ?: true,
+            miniPlayerShowPrevNext = prefs[MiniPlayerShowPrevNextKey] ?: false,
+            miniPlayerShowLiveBars = prefs[MiniPlayerShowLiveBarsKey] ?: true,
         )
     }
 

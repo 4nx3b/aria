@@ -507,3 +507,38 @@ Completely redesign the **Now Playing Player, Queue page, and Lyrics page** stri
 - APK File SHA-256: `28db392db222922d95b70bbeec3ade3551fa79cb66ba75490592e235ed05937e`.
 - All 8 ELF `LOAD` segments verified 16 KB aligned (`align 2**14`).
 - Release URL: https://github.com/4nx3b/aria/releases/tag/v1.0.33
+
+---
+
+## Round 21 — Clean M3E Player Redesign, Ultra-Minimal Lyrics/Queue, 4 Zero-Blur Backdrops, Artwork Style Removal, 3-Style Nav Bar & Live Settings Preview Studio (`v1.0.34`, 2026-12-29)
+
+### Goal
+Perform a clean, architectural second redesign of the **Now Playing player** in `AriaUiPreset.MATERIAL_3_EXPRESSIVE`, make **Lyrics** and **Queue** ultra-minimal so ~2× more lines/tracks fit simultaneously, limit M3E backdrops to **4 zero-blur modes** (`Ambient`, `Gradient`, `Follow theme`, `Solid`), **completely remove** the Now Playing artwork style feature and code, add **3 Navigation Bar styles** (`Adaptive`, `Expanded`, `Compact`) with **zero idle button rotation**, and add **real-time Navigation Bar & Mini Player customization with live interactive previews** inside Settings.
+
+### Changes Implemented
+- **Removed Artwork Styles & Added Live Chrome Preferences (`AriaConstants.kt`, `AriaModels.kt`, `AriaPreferences.kt`, `SafePresetPack.kt`)**:
+  - Completely removed `PlayerStyle`, `PlayerStyleKey`, `AriaSettings.playerStyle`, `SafePresetPack.playerStyle`, and `StyledArtworkFrame` (vinyl/glass/bitchord/simp/spatial/vertical frames).
+  - Replaced `PlayerBackdropStyle` with strictly 4 crisp zero-blur modes: `AMBIENT`, `GRADIENT`, `FOLLOW_THEME`, `SOLID` (old saved keys safely fall back to `AMBIENT`).
+  - Added `NavBarStyle` (`ADAPTIVE`, `EXPANDED`, `COMPACT`) and 14 live DataStore prefs (`navBarHeightDp`, `navBarCornerPct`, `navBarHorizontalPaddingDp`, `navBarBottomMarginDp`, `miniPlayerHeightDp`, `miniPlayerCornerDp`, `miniPlayerArtCornerDp`, `miniPlayerHorizontalPaddingDp`, `miniPlayerGapDp`, `miniPlayerShowProgress`, `miniPlayerWavyProgress`, `miniPlayerShowPrevNext`, `miniPlayerShowLiveBars`).
+- **Clean Backdrop Engine & Single Artwork Frame (`PlayerStyles.kt`)**:
+  - `PlayerBackdropLayer` renders strictly the 4 zero-blur backdrops with `isPlayerBackdropLight` driving seamless light/dark ink contrast across Follow Theme and Solid surfaces.
+  - `PlayerArtworkFrame` renders one crisp customizable-radius, customizable-scale (`65%–110%`) frame with GPU Ken Burns drift and smooth crossfade/scale track swaps.
+- **Architectural M3E Player + Ultra-Minimal Lyrics & Queue (`M3EPlayerRedesign.kt`, `NowPlayingSheet.kt`, `PlayerStudioSheet.kt`)**:
+  - Removed floating artwork polygon halos and reactive backdrop orbs for a serene, modern editorial layout adapting seamlessly to light/dark `inkColor` and `onAccentColor` (including `PlayerSeekSection`).
+  - `M3ELyricsStage`: compact `18.5sp / 23.5sp` typography, `10dp` vertical gap, `36dp` single-line header, `1.5dp` hairline progress bar, crisp left `3dp` active rail, word-by-word sweep, 4-bar instrumental break glyph, `BlendMode.DstIn` edge fade, and compact `"Sync"` recenter pill — fits ~2× more lyrics simultaneously.
+  - `M3EQueueStage`: slim `36dp` header, compact `34dp` Now Playing strip, high-density upcoming/played rows (`2dp` gap, compact `28dp` reorder/remove buttons) — fits ~2× more tracks simultaneously.
+  - `PlayerStudioSheet`: removed Artwork Frame picker and narrowed backdrop selector to the 4 `M3EConnectedChoiceGroup` modes.
+- **3-Style Upright Navigation Bar & Customizable Mini Player (`ExpressiveComponents.kt`, `MainActivity.kt`)**:
+  - `ExpressiveFloatingNavBar`: supports `ADAPTIVE` (active tab expands), `EXPANDED` (all labels visible), and `COMPACT` (icon-only), with live height/corner roundness and **zero idle icon rotation** (`rotationZ` completely removed).
+  - `ExpressiveMiniPlayer`: live height, card corner, artwork corner, progress visibility/wavy toggle, optional Previous button, and live FFT bars toggle.
+  - `MainActivity.kt`: computes dynamic `floatingPadding` directly from live chrome dimensions so lists never clip.
+- **Live Interactive Settings Studio (`ui/screens/settings/SettingsChromeStudio.kt`, `SettingsScreen.kt`)**:
+  - Clean solid tonal Settings section with clickable Home/Search/Library preview tabs, live Play/Pause preview toggle, Reset button, Navigation Bar style selector + sliders, and Mini Player sliders + switches updating both preview and real bottom chrome instantaneously.
+  - Removed `"Now Playing artwork style"` card and switched `"Now Playing backdrop"` to the 4 zero-blur modes (`M3EConnectedChoiceGroup`).
+
+### Commits, CI & Release
+- `bb7fc16` → CI `52501541061` ✅ **GREEN** (first shot!) → **`v1.0.34`** (`Aria-v1.0.34.apk`, `7,226,678` B, `versionCode=34`, `versionName=1.0.34`).
+- Persistent V2 Signer SHA-256 verified identical: `233d9ee3a3aec68a7772c56fee9e6ef2c2b65ec22e77d49853e35e3ee7eb4993`.
+- APK File SHA-256: `f0fabe257965876484aaf3733d2c37bd58e533d7ed3b0616b266bba6fa3a8f96`.
+- All 8 ELF `LOAD` segments verified 16 KB aligned (`align 2**14`).
+- Release URL: https://github.com/4nx3b/aria/releases/tag/v1.0.34

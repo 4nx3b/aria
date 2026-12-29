@@ -145,6 +145,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.media3.common.Player
+import com.aria.music.constants.AriaUiPreset
 import com.aria.music.constants.PlayerBackdropStyle
 import com.aria.music.constants.PlayerGestureAction
 import com.aria.music.constants.PlayerStyle
@@ -280,6 +281,7 @@ fun NowPlayingScreen(
     val selectedLyricLines = remember { mutableStateListOf<String>() }
     var showShareLyricCard by remember { mutableStateOf(false) }
 
+    val isM3E = settings.uiPreset == AriaUiPreset.MATERIAL_3_EXPRESSIVE
     val artworkColors = rememberAnimatedArtworkColors(
         thumbnailUrl = if (settings.artworkPlayerTheme) track.thumbnailUrl else null,
         fallbackPrimary = MaterialTheme.colorScheme.primary,
@@ -304,6 +306,12 @@ fun NowPlayingScreen(
             thumbnailUrl = track.thumbnailUrl,
             playing = playing,
         )
+        if (isM3E) {
+            M3EReactiveBackdropOrbs(
+                artworkColors = artworkColors,
+                playing = playing,
+            )
+        }
 
         Column(
             modifier = Modifier
@@ -313,62 +321,75 @@ fun NowPlayingScreen(
                 .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Subtle handle bar + minimal top row
-            Spacer(Modifier.height(6.dp))
-            Box(
-                modifier = Modifier
-                    .width(38.dp)
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.24f)),
-            )
-            Spacer(Modifier.height(4.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = "Collapse player",
-                        tint = Color.White.copy(alpha = 0.90f),
-                        modifier = Modifier.size(30.dp),
-                    )
-                }
-
-                // Quiet context label: album name or stream quality badge
-                val pillSrc = remember { MutableInteractionSource() }
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
+            if (isM3E) {
+                M3EPlayerTopChrome(
+                    track = track,
+                    streamStats = streamStats,
+                    playing = playing,
+                    accentColor = artworkColors.primary,
+                    moreExpanded = showMoreSheet,
+                    onDismiss = onDismiss,
+                    onOpenSignal = { showSignalSheet = true },
+                    onOpenMore = { showMoreSheet = true },
+                )
+            } else {
+                // Subtle handle bar + minimal top row
+                Spacer(Modifier.height(6.dp))
+                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .expressivePressScale(0.95f, pillSrc)
-                        .clickable(interactionSource = pillSrc, indication = null) { showSignalSheet = true }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .width(38.dp)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.24f)),
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    AriaRollingText(
-                        text = track.album?.title ?: "NOW PLAYING",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.62f),
-                    )
-                    if (streamStats != null) {
-                        AriaRollingText(
-                            text = streamStats.shortBadge,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = artworkColors.primary.copy(alpha = 0.92f),
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = "Collapse player",
+                            tint = Color.White.copy(alpha = 0.90f),
+                            modifier = Modifier.size(30.dp),
                         )
                     }
-                }
 
-                IconButton(onClick = { showMoreSheet = true }, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        Icons.Rounded.MoreHoriz,
-                        contentDescription = "More player options",
-                        tint = Color.White.copy(alpha = 0.90f),
-                        modifier = Modifier.size(26.dp),
-                    )
+                    // Quiet context label: album name or stream quality badge
+                    val pillSrc = remember { MutableInteractionSource() }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .expressivePressScale(0.95f, pillSrc)
+                            .clickable(interactionSource = pillSrc, indication = null) { showSignalSheet = true }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        AriaRollingText(
+                            text = track.album?.title ?: "NOW PLAYING",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.62f),
+                        )
+                        if (streamStats != null) {
+                            AriaRollingText(
+                                text = streamStats.shortBadge,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = artworkColors.primary.copy(alpha = 0.92f),
+                            )
+                        }
+                    }
+
+                    IconButton(onClick = { showMoreSheet = true }, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            Icons.Rounded.MoreHoriz,
+                            contentDescription = "More player options",
+                            tint = Color.White.copy(alpha = 0.90f),
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
                 }
             }
 
@@ -400,20 +421,37 @@ fun NowPlayingScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                            ArtworkStage(
-                                track = track,
-                                playing = playing,
-                                isLiked = isLiked,
-                                playerStyle = settings.playerStyle,
-                                baseArtRadiusDp = settings.artworkRadiusDp,
-                                artworkScalePct = settings.artworkScalePct,
-                                canvasMotionEnabled = settings.canvasMotionEnabled,
-                                showHeartBurst = settings.playerDoubleTapAction == PlayerGestureAction.LIKE,
-                                artworkColors = artworkColors,
-                                onSwipeNext = onNext,
-                                onSwipePrev = onPrevious,
-                                onDoubleTapLike = handleDoubleTap,
-                            )
+                            if (isM3E) {
+                                M3EArtworkStage(
+                                    track = track,
+                                    playing = playing,
+                                    isLiked = isLiked,
+                                    playerStyle = settings.playerStyle,
+                                    baseArtRadiusDp = settings.artworkRadiusDp,
+                                    artworkScalePct = settings.artworkScalePct,
+                                    canvasMotionEnabled = settings.canvasMotionEnabled,
+                                    showHeartBurst = settings.playerDoubleTapAction == PlayerGestureAction.LIKE,
+                                    artworkColors = artworkColors,
+                                    onSwipeNext = onNext,
+                                    onSwipePrev = onPrevious,
+                                    onDoubleTapLike = handleDoubleTap,
+                                )
+                            } else {
+                                ArtworkStage(
+                                    track = track,
+                                    playing = playing,
+                                    isLiked = isLiked,
+                                    playerStyle = settings.playerStyle,
+                                    baseArtRadiusDp = settings.artworkRadiusDp,
+                                    artworkScalePct = settings.artworkScalePct,
+                                    canvasMotionEnabled = settings.canvasMotionEnabled,
+                                    showHeartBurst = settings.playerDoubleTapAction == PlayerGestureAction.LIKE,
+                                    artworkColors = artworkColors,
+                                    onSwipeNext = onNext,
+                                    onSwipePrev = onPrevious,
+                                    onDoubleTapLike = handleDoubleTap,
+                                )
+                            }
                         }
                         Column(
                             modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -429,59 +467,122 @@ fun NowPlayingScreen(
                                 label = "widePane",
                             ) { pane ->
                                 when (pane) {
-                                    PlayerPane.LYRICS -> LyricsStage(
-                                        track = track,
-                                        lyrics = lyrics,
-                                        loading = lyricsLoading,
-                                        translatedLines = translatedLyrics,
-                                        translating = translatingLyrics,
-                                        romanizeEnabled = settings.lyricsRomanize,
-                                        positionMsFlow = positionMsFlow,
-                                        syncOffsetMs = settings.lyricsSyncOffsetMs,
-                                        fontScale = settings.lyricsFontScale,
-                                        centered = settings.lyricsCentered,
-                                        inactiveBlur = settings.lyricsInactiveBlur,
-                                        lineSpacingScale = settings.lyricsLineSpacing,
-                                        wordSweepEnabled = settings.lyricsWordSweep,
-                                        accentColor = artworkColors.primary,
-                                        selectingForShare = selectingLyricsForShare,
-                                        selectedLines = selectedLyricLines,
-                                        onToggleSelectMode = {
-                                            selectingLyricsForShare = !selectingLyricsForShare
-                                            if (!selectingLyricsForShare) selectedLyricLines.clear()
-                                        },
-                                        onToggleRomanize = onToggleRomanize,
-                                        onTranslate = onTranslateLyrics,
-                                        onExportLrc = onExportLyricsLrc,
-                                        onExportTxt = onExportLyricsTxt,
-                                        onOpenShareCard = { showShareLyricCard = true },
-                                        onOpenOffsetDialog = { showOffsetDialog = true },
-                                        onOpenManualSearch = { showManualLyricsDialog = true },
-                                        onSeekTo = { target -> onSeek((target - settings.lyricsSyncOffsetMs).coerceAtLeast(0L)) },
-                                        onRefresh = onRefreshLyrics,
-                                    )
-                                    PlayerPane.QUEUE -> QueueStage(
-                                        queue = queue,
-                                        currentIndex = currentIndex,
-                                        playing = playing,
-                                        accentColor = artworkColors.primary,
-                                        onSelect = onQueueSelect,
-                                        onMove = onQueueMove,
-                                        onRemove = onQueueRemove,
-                                        onClear = onQueueClear,
-                                    )
-                                    PlayerPane.ARTWORK -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
-                                        PlayerMetadataRow(
+                                    PlayerPane.LYRICS -> if (isM3E) {
+                                        M3ELyricsStage(
                                             track = track,
-                                            isLiked = isLiked,
-                                            accent = artworkColors.primary,
-                                            onOpenAlbum = onOpenAlbum,
-                                            onOpenArtist = onOpenArtist,
-                                            onToggleLike = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onToggleLike()
+                                            lyrics = lyrics,
+                                            loading = lyricsLoading,
+                                            translatedLines = translatedLyrics,
+                                            translating = translatingLyrics,
+                                            romanizeEnabled = settings.lyricsRomanize,
+                                            positionMsFlow = positionMsFlow,
+                                            syncOffsetMs = settings.lyricsSyncOffsetMs,
+                                            fontScale = settings.lyricsFontScale,
+                                            centered = settings.lyricsCentered,
+                                            inactiveBlur = settings.lyricsInactiveBlur,
+                                            lineSpacingScale = settings.lyricsLineSpacing,
+                                            wordSweepEnabled = settings.lyricsWordSweep,
+                                            playing = playing,
+                                            accentColor = artworkColors.primary,
+                                            selectingForShare = selectingLyricsForShare,
+                                            selectedLines = selectedLyricLines,
+                                            onToggleSelectMode = {
+                                                selectingLyricsForShare = !selectingLyricsForShare
+                                                if (!selectingLyricsForShare) selectedLyricLines.clear()
                                             },
+                                            onToggleRomanize = onToggleRomanize,
+                                            onTranslate = onTranslateLyrics,
+                                            onExportLrc = onExportLyricsLrc,
+                                            onExportTxt = onExportLyricsTxt,
+                                            onOpenShareCard = { showShareLyricCard = true },
+                                            onOpenOffsetDialog = { showOffsetDialog = true },
+                                            onOpenManualSearch = { showManualLyricsDialog = true },
+                                            onSeekTo = { target -> onSeek((target - settings.lyricsSyncOffsetMs).coerceAtLeast(0L)) },
+                                            onRefresh = onRefreshLyrics,
                                         )
+                                    } else {
+                                        LyricsStage(
+                                            track = track,
+                                            lyrics = lyrics,
+                                            loading = lyricsLoading,
+                                            translatedLines = translatedLyrics,
+                                            translating = translatingLyrics,
+                                            romanizeEnabled = settings.lyricsRomanize,
+                                            positionMsFlow = positionMsFlow,
+                                            syncOffsetMs = settings.lyricsSyncOffsetMs,
+                                            fontScale = settings.lyricsFontScale,
+                                            centered = settings.lyricsCentered,
+                                            inactiveBlur = settings.lyricsInactiveBlur,
+                                            lineSpacingScale = settings.lyricsLineSpacing,
+                                            wordSweepEnabled = settings.lyricsWordSweep,
+                                            accentColor = artworkColors.primary,
+                                            selectingForShare = selectingLyricsForShare,
+                                            selectedLines = selectedLyricLines,
+                                            onToggleSelectMode = {
+                                                selectingLyricsForShare = !selectingLyricsForShare
+                                                if (!selectingLyricsForShare) selectedLyricLines.clear()
+                                            },
+                                            onToggleRomanize = onToggleRomanize,
+                                            onTranslate = onTranslateLyrics,
+                                            onExportLrc = onExportLyricsLrc,
+                                            onExportTxt = onExportLyricsTxt,
+                                            onOpenShareCard = { showShareLyricCard = true },
+                                            onOpenOffsetDialog = { showOffsetDialog = true },
+                                            onOpenManualSearch = { showManualLyricsDialog = true },
+                                            onSeekTo = { target -> onSeek((target - settings.lyricsSyncOffsetMs).coerceAtLeast(0L)) },
+                                            onRefresh = onRefreshLyrics,
+                                        )
+                                    }
+                                    PlayerPane.QUEUE -> if (isM3E) {
+                                        M3EQueueStage(
+                                            queue = queue,
+                                            currentIndex = currentIndex,
+                                            playing = playing,
+                                            accentColor = artworkColors.primary,
+                                            onSelect = onQueueSelect,
+                                            onMove = onQueueMove,
+                                            onRemove = onQueueRemove,
+                                            onClear = onQueueClear,
+                                        )
+                                    } else {
+                                        QueueStage(
+                                            queue = queue,
+                                            currentIndex = currentIndex,
+                                            playing = playing,
+                                            accentColor = artworkColors.primary,
+                                            onSelect = onQueueSelect,
+                                            onMove = onQueueMove,
+                                            onRemove = onQueueRemove,
+                                            onClear = onQueueClear,
+                                        )
+                                    }
+                                    PlayerPane.ARTWORK -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
+                                        if (isM3E) {
+                                            M3EMetadataDeck(
+                                                track = track,
+                                                isLiked = isLiked,
+                                                playing = playing,
+                                                accent = artworkColors.primary,
+                                                onOpenAlbum = onOpenAlbum,
+                                                onOpenArtist = onOpenArtist,
+                                                onToggleLike = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    onToggleLike()
+                                                },
+                                            )
+                                        } else {
+                                            PlayerMetadataRow(
+                                                track = track,
+                                                isLiked = isLiked,
+                                                accent = artworkColors.primary,
+                                                onOpenAlbum = onOpenAlbum,
+                                                onOpenArtist = onOpenArtist,
+                                                onToggleLike = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    onToggleLike()
+                                                },
+                                            )
+                                        }
                                     }
                                     PlayerPane.VIDEO -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                         VideoModePane(
@@ -497,17 +598,32 @@ fun NowPlayingScreen(
                             }
                             if (activePane != PlayerPane.ARTWORK) {
                                 Spacer(Modifier.height(10.dp))
-                                PlayerMetadataRow(
-                                    track = track,
-                                    isLiked = isLiked,
-                                    accent = artworkColors.primary,
-                                    onOpenAlbum = onOpenAlbum,
-                                    onOpenArtist = onOpenArtist,
-                                    onToggleLike = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onToggleLike()
-                                    },
-                                )
+                                if (isM3E) {
+                                    M3EMetadataDeck(
+                                        track = track,
+                                        isLiked = isLiked,
+                                        playing = playing,
+                                        accent = artworkColors.primary,
+                                        onOpenAlbum = onOpenAlbum,
+                                        onOpenArtist = onOpenArtist,
+                                        onToggleLike = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onToggleLike()
+                                        },
+                                    )
+                                } else {
+                                    PlayerMetadataRow(
+                                        track = track,
+                                        isLiked = isLiked,
+                                        accent = artworkColors.primary,
+                                        onOpenAlbum = onOpenAlbum,
+                                        onOpenArtist = onOpenArtist,
+                                        onToggleLike = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onToggleLike()
+                                        },
+                                    )
+                                }
                             }
                             Spacer(Modifier.height(14.dp))
                             PlayerSeekSection(
@@ -522,18 +638,33 @@ fun NowPlayingScreen(
                                 onSeek = onSeek,
                             )
                             Spacer(Modifier.height(16.dp))
-                            PlayerTransportRow(
-                                playing = playing,
-                                buffering = buffering,
-                                shuffleEnabled = shuffleEnabled,
-                                repeatMode = repeatMode,
-                                accentColor = artworkColors.primary,
-                                onToggleShuffle = onToggleShuffle,
-                                onPrevious = onPrevious,
-                                onTogglePlay = onTogglePlay,
-                                onNext = onNext,
-                                onCycleRepeat = onCycleRepeat,
-                            )
+                            if (isM3E) {
+                                M3EConnectedTransportDeck(
+                                    playing = playing,
+                                    buffering = buffering,
+                                    shuffleEnabled = shuffleEnabled,
+                                    repeatMode = repeatMode,
+                                    accentColor = artworkColors.primary,
+                                    onToggleShuffle = onToggleShuffle,
+                                    onPrevious = onPrevious,
+                                    onTogglePlay = onTogglePlay,
+                                    onNext = onNext,
+                                    onCycleRepeat = onCycleRepeat,
+                                )
+                            } else {
+                                PlayerTransportRow(
+                                    playing = playing,
+                                    buffering = buffering,
+                                    shuffleEnabled = shuffleEnabled,
+                                    repeatMode = repeatMode,
+                                    accentColor = artworkColors.primary,
+                                    onToggleShuffle = onToggleShuffle,
+                                    onPrevious = onPrevious,
+                                    onTogglePlay = onTogglePlay,
+                                    onNext = onNext,
+                                    onCycleRepeat = onCycleRepeat,
+                                )
+                            }
                         }
                     }
                 } else {
@@ -558,20 +689,37 @@ fun NowPlayingScreen(
                                 label = "playerPane",
                             ) { pane ->
                                 when (pane) {
-                                    PlayerPane.ARTWORK -> ArtworkStage(
-                                        track = track,
-                                        playing = playing,
-                                        isLiked = isLiked,
-                                        playerStyle = settings.playerStyle,
-                                        baseArtRadiusDp = settings.artworkRadiusDp,
-                                        artworkScalePct = settings.artworkScalePct,
-                                        canvasMotionEnabled = settings.canvasMotionEnabled,
-                                        showHeartBurst = settings.playerDoubleTapAction == PlayerGestureAction.LIKE,
-                                        artworkColors = artworkColors,
-                                        onSwipeNext = onNext,
-                                        onSwipePrev = onPrevious,
-                                        onDoubleTapLike = handleDoubleTap,
-                                    )
+                                    PlayerPane.ARTWORK -> if (isM3E) {
+                                        M3EArtworkStage(
+                                            track = track,
+                                            playing = playing,
+                                            isLiked = isLiked,
+                                            playerStyle = settings.playerStyle,
+                                            baseArtRadiusDp = settings.artworkRadiusDp,
+                                            artworkScalePct = settings.artworkScalePct,
+                                            canvasMotionEnabled = settings.canvasMotionEnabled,
+                                            showHeartBurst = settings.playerDoubleTapAction == PlayerGestureAction.LIKE,
+                                            artworkColors = artworkColors,
+                                            onSwipeNext = onNext,
+                                            onSwipePrev = onPrevious,
+                                            onDoubleTapLike = handleDoubleTap,
+                                        )
+                                    } else {
+                                        ArtworkStage(
+                                            track = track,
+                                            playing = playing,
+                                            isLiked = isLiked,
+                                            playerStyle = settings.playerStyle,
+                                            baseArtRadiusDp = settings.artworkRadiusDp,
+                                            artworkScalePct = settings.artworkScalePct,
+                                            canvasMotionEnabled = settings.canvasMotionEnabled,
+                                            showHeartBurst = settings.playerDoubleTapAction == PlayerGestureAction.LIKE,
+                                            artworkColors = artworkColors,
+                                            onSwipeNext = onNext,
+                                            onSwipePrev = onPrevious,
+                                            onDoubleTapLike = handleDoubleTap,
+                                        )
+                                    }
                                     PlayerPane.VIDEO -> VideoModePane(
                                         track = track,
                                         playing = playing,
@@ -580,66 +728,129 @@ fun NowPlayingScreen(
                                         syncOffsetMs = settings.lyricsSyncOffsetMs,
                                         accentColor = artworkColors.primary,
                                     )
-                                    PlayerPane.LYRICS -> LyricsStage(
-                                        track = track,
-                                        lyrics = lyrics,
-                                        loading = lyricsLoading,
-                                        translatedLines = translatedLyrics,
-                                        translating = translatingLyrics,
-                                        romanizeEnabled = settings.lyricsRomanize,
-                                        positionMsFlow = positionMsFlow,
-                                        syncOffsetMs = settings.lyricsSyncOffsetMs,
-                                        fontScale = settings.lyricsFontScale,
-                                        centered = settings.lyricsCentered,
-                                        inactiveBlur = settings.lyricsInactiveBlur,
-                                        lineSpacingScale = settings.lyricsLineSpacing,
-                                        wordSweepEnabled = settings.lyricsWordSweep,
-                                        accentColor = artworkColors.primary,
-                                        selectingForShare = selectingLyricsForShare,
-                                        selectedLines = selectedLyricLines,
-                                        onToggleSelectMode = {
-                                            selectingLyricsForShare = !selectingLyricsForShare
-                                            if (!selectingLyricsForShare) selectedLyricLines.clear()
-                                        },
-                                        onToggleRomanize = onToggleRomanize,
-                                        onTranslate = onTranslateLyrics,
-                                        onExportLrc = onExportLyricsLrc,
-                                        onExportTxt = onExportLyricsTxt,
-                                        onOpenShareCard = { showShareLyricCard = true },
-                                        onOpenOffsetDialog = { showOffsetDialog = true },
-                                        onOpenManualSearch = { showManualLyricsDialog = true },
-                                        onSeekTo = { target -> onSeek((target - settings.lyricsSyncOffsetMs).coerceAtLeast(0L)) },
-                                        onRefresh = onRefreshLyrics,
-                                    )
-                                    PlayerPane.QUEUE -> QueueStage(
-                                        queue = queue,
-                                        currentIndex = currentIndex,
-                                        playing = playing,
-                                        accentColor = artworkColors.primary,
-                                        onSelect = onQueueSelect,
-                                        onMove = onQueueMove,
-                                        onRemove = onQueueRemove,
-                                        onClear = onQueueClear,
-                                    )
+                                    PlayerPane.LYRICS -> if (isM3E) {
+                                        M3ELyricsStage(
+                                            track = track,
+                                            lyrics = lyrics,
+                                            loading = lyricsLoading,
+                                            translatedLines = translatedLyrics,
+                                            translating = translatingLyrics,
+                                            romanizeEnabled = settings.lyricsRomanize,
+                                            positionMsFlow = positionMsFlow,
+                                            syncOffsetMs = settings.lyricsSyncOffsetMs,
+                                            fontScale = settings.lyricsFontScale,
+                                            centered = settings.lyricsCentered,
+                                            inactiveBlur = settings.lyricsInactiveBlur,
+                                            lineSpacingScale = settings.lyricsLineSpacing,
+                                            wordSweepEnabled = settings.lyricsWordSweep,
+                                            playing = playing,
+                                            accentColor = artworkColors.primary,
+                                            selectingForShare = selectingLyricsForShare,
+                                            selectedLines = selectedLyricLines,
+                                            onToggleSelectMode = {
+                                                selectingLyricsForShare = !selectingLyricsForShare
+                                                if (!selectingLyricsForShare) selectedLyricLines.clear()
+                                            },
+                                            onToggleRomanize = onToggleRomanize,
+                                            onTranslate = onTranslateLyrics,
+                                            onExportLrc = onExportLyricsLrc,
+                                            onExportTxt = onExportLyricsTxt,
+                                            onOpenShareCard = { showShareLyricCard = true },
+                                            onOpenOffsetDialog = { showOffsetDialog = true },
+                                            onOpenManualSearch = { showManualLyricsDialog = true },
+                                            onSeekTo = { target -> onSeek((target - settings.lyricsSyncOffsetMs).coerceAtLeast(0L)) },
+                                            onRefresh = onRefreshLyrics,
+                                        )
+                                    } else {
+                                        LyricsStage(
+                                            track = track,
+                                            lyrics = lyrics,
+                                            loading = lyricsLoading,
+                                            translatedLines = translatedLyrics,
+                                            translating = translatingLyrics,
+                                            romanizeEnabled = settings.lyricsRomanize,
+                                            positionMsFlow = positionMsFlow,
+                                            syncOffsetMs = settings.lyricsSyncOffsetMs,
+                                            fontScale = settings.lyricsFontScale,
+                                            centered = settings.lyricsCentered,
+                                            inactiveBlur = settings.lyricsInactiveBlur,
+                                            lineSpacingScale = settings.lyricsLineSpacing,
+                                            wordSweepEnabled = settings.lyricsWordSweep,
+                                            accentColor = artworkColors.primary,
+                                            selectingForShare = selectingLyricsForShare,
+                                            selectedLines = selectedLyricLines,
+                                            onToggleSelectMode = {
+                                                selectingLyricsForShare = !selectingLyricsForShare
+                                                if (!selectingLyricsForShare) selectedLyricLines.clear()
+                                            },
+                                            onToggleRomanize = onToggleRomanize,
+                                            onTranslate = onTranslateLyrics,
+                                            onExportLrc = onExportLyricsLrc,
+                                            onExportTxt = onExportLyricsTxt,
+                                            onOpenShareCard = { showShareLyricCard = true },
+                                            onOpenOffsetDialog = { showOffsetDialog = true },
+                                            onOpenManualSearch = { showManualLyricsDialog = true },
+                                            onSeekTo = { target -> onSeek((target - settings.lyricsSyncOffsetMs).coerceAtLeast(0L)) },
+                                            onRefresh = onRefreshLyrics,
+                                        )
+                                    }
+                                    PlayerPane.QUEUE -> if (isM3E) {
+                                        M3EQueueStage(
+                                            queue = queue,
+                                            currentIndex = currentIndex,
+                                            playing = playing,
+                                            accentColor = artworkColors.primary,
+                                            onSelect = onQueueSelect,
+                                            onMove = onQueueMove,
+                                            onRemove = onQueueRemove,
+                                            onClear = onQueueClear,
+                                        )
+                                    } else {
+                                        QueueStage(
+                                            queue = queue,
+                                            currentIndex = currentIndex,
+                                            playing = playing,
+                                            accentColor = artworkColors.primary,
+                                            onSelect = onQueueSelect,
+                                            onMove = onQueueMove,
+                                            onRemove = onQueueRemove,
+                                            onClear = onQueueClear,
+                                        )
+                                    }
                                 }
                             }
                         }
 
-                        Spacer(Modifier.height(22.dp))
+                        Spacer(Modifier.height(18.dp))
 
-                        PlayerMetadataRow(
-                            track = track,
-                            isLiked = isLiked,
-                            accent = artworkColors.primary,
-                            onOpenAlbum = onOpenAlbum,
-                            onOpenArtist = onOpenArtist,
-                            onToggleLike = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onToggleLike()
-                            },
-                        )
+                        if (isM3E) {
+                            M3EMetadataDeck(
+                                track = track,
+                                isLiked = isLiked,
+                                playing = playing,
+                                accent = artworkColors.primary,
+                                onOpenAlbum = onOpenAlbum,
+                                onOpenArtist = onOpenArtist,
+                                onToggleLike = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onToggleLike()
+                                },
+                            )
+                        } else {
+                            PlayerMetadataRow(
+                                track = track,
+                                isLiked = isLiked,
+                                accent = artworkColors.primary,
+                                onOpenAlbum = onOpenAlbum,
+                                onOpenArtist = onOpenArtist,
+                                onToggleLike = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onToggleLike()
+                                },
+                            )
+                        }
 
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(12.dp))
 
                         PlayerSeekSection(
                             positionMsFlow = positionMsFlow,
@@ -653,114 +864,154 @@ fun NowPlayingScreen(
                             onSeek = onSeek,
                         )
 
-                        Spacer(Modifier.height(18.dp))
+                        Spacer(Modifier.height(16.dp))
 
-                        PlayerTransportRow(
-                            playing = playing,
-                            buffering = buffering,
-                            shuffleEnabled = shuffleEnabled,
-                            repeatMode = repeatMode,
-                            accentColor = artworkColors.primary,
-                            onToggleShuffle = onToggleShuffle,
-                            onPrevious = onPrevious,
-                            onTogglePlay = onTogglePlay,
-                            onNext = onNext,
-                            onCycleRepeat = onCycleRepeat,
-                        )
+                        if (isM3E) {
+                            M3EConnectedTransportDeck(
+                                playing = playing,
+                                buffering = buffering,
+                                shuffleEnabled = shuffleEnabled,
+                                repeatMode = repeatMode,
+                                accentColor = artworkColors.primary,
+                                onToggleShuffle = onToggleShuffle,
+                                onPrevious = onPrevious,
+                                onTogglePlay = onTogglePlay,
+                                onNext = onNext,
+                                onCycleRepeat = onCycleRepeat,
+                            )
+                        } else {
+                            PlayerTransportRow(
+                                playing = playing,
+                                buffering = buffering,
+                                shuffleEnabled = shuffleEnabled,
+                                repeatMode = repeatMode,
+                                accentColor = artworkColors.primary,
+                                onToggleShuffle = onToggleShuffle,
+                                onPrevious = onPrevious,
+                                onTogglePlay = onTogglePlay,
+                                onNext = onNext,
+                                onCycleRepeat = onCycleRepeat,
+                            )
+                        }
                     }
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(14.dp))
 
-            // Minimal 3-slot bottom bar: Lyrics | subtle Output/Status pill | Queue
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                MinimalPaneToggleButton(
-                    icon = Icons.Rounded.Lyrics,
-                    contentDescription = "Lyrics",
-                    selected = activePane == PlayerPane.LYRICS,
-                    accent = artworkColors.primary,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        activePane = if (activePane == PlayerPane.LYRICS) PlayerPane.ARTWORK else PlayerPane.LYRICS
+            if (isM3E) {
+                M3EBottomDock(
+                    lyricsSelected = activePane == PlayerPane.LYRICS,
+                    queueSelected = activePane == PlayerPane.QUEUE,
+                    queueCount = queue.size,
+                    route = route,
+                    sleepTimerRemainingMs = sleepTimerRemainingMs,
+                    sleepAfterTrack = sleepAfterTrack,
+                    playbackSpeed = playbackSpeed,
+                    eqEnabled = settings.eqEnabled,
+                    playing = playing,
+                    showRoutePill = settings.showBottomRoutePill,
+                    accentColor = artworkColors.primary,
+                    onToggleLyrics = { activePane = if (activePane == PlayerPane.LYRICS) PlayerPane.ARTWORK else PlayerPane.LYRICS },
+                    onToggleQueue = { activePane = if (activePane == PlayerPane.QUEUE) PlayerPane.ARTWORK else PlayerPane.QUEUE },
+                    onOpenStatusAction = {
+                        when {
+                            sleepAfterTrack || sleepTimerRemainingMs != null -> showSleepSheet = true
+                            playbackSpeed != 1f -> showSpeedSheet = true
+                            else -> showSignalSheet = true
+                        }
                     },
                 )
-
-                val statusText = when {
-                    sleepAfterTrack -> "Stops after song"
-                    sleepTimerRemainingMs != null -> "${(sleepTimerRemainingMs / 60_000L) + 1}m timer"
-                    playbackSpeed != 1f -> "${formatRate(playbackSpeed)} speed"
-                    else -> route.label
-                }
-                val routeIcon = when {
-                    sleepAfterTrack || sleepTimerRemainingMs != null -> Icons.Rounded.Bedtime
-                    playbackSpeed != 1f -> Icons.Rounded.Speed
-                    route.isUsb -> Icons.Rounded.Usb
-                    route.isBluetooth -> Icons.Rounded.BluetoothAudio
-                    route.isWired -> Icons.Rounded.Headphones
-                    else -> Icons.Rounded.Speaker
-                }
-                if (settings.showBottomRoutePill) {
-                    val chipSrc = remember { MutableInteractionSource() }
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.08f),
+            } else {
+                // Minimal 3-slot bottom bar: Lyrics | subtle Output/Status pill | Queue
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    MinimalPaneToggleButton(
+                        icon = Icons.Rounded.Lyrics,
+                        contentDescription = "Lyrics",
+                        selected = activePane == PlayerPane.LYRICS,
+                        accent = artworkColors.primary,
                         onClick = {
-                            when {
-                                sleepAfterTrack || sleepTimerRemainingMs != null -> showSleepSheet = true
-                                playbackSpeed != 1f -> showSpeedSheet = true
-                                else -> showSignalSheet = true
-                            }
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            activePane = if (activePane == PlayerPane.LYRICS) PlayerPane.ARTWORK else PlayerPane.LYRICS
                         },
-                        interactionSource = chipSrc,
-                        modifier = Modifier.expressivePressScale(0.94f, chipSrc),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    )
+
+                    val statusText = when {
+                        sleepAfterTrack -> "Stops after song"
+                        sleepTimerRemainingMs != null -> "${(sleepTimerRemainingMs / 60_000L) + 1}m timer"
+                        playbackSpeed != 1f -> "${formatRate(playbackSpeed)} speed"
+                        else -> route.label
+                    }
+                    val routeIcon = when {
+                        sleepAfterTrack || sleepTimerRemainingMs != null -> Icons.Rounded.Bedtime
+                        playbackSpeed != 1f -> Icons.Rounded.Speed
+                        route.isUsb -> Icons.Rounded.Usb
+                        route.isBluetooth -> Icons.Rounded.BluetoothAudio
+                        route.isWired -> Icons.Rounded.Headphones
+                        else -> Icons.Rounded.Speaker
+                    }
+                    if (settings.showBottomRoutePill) {
+                        val chipSrc = remember { MutableInteractionSource() }
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.08f),
+                            onClick = {
+                                when {
+                                    sleepAfterTrack || sleepTimerRemainingMs != null -> showSleepSheet = true
+                                    playbackSpeed != 1f -> showSpeedSheet = true
+                                    else -> showSignalSheet = true
+                                }
+                            },
+                            interactionSource = chipSrc,
+                            modifier = Modifier.expressivePressScale(0.94f, chipSrc),
                         ) {
-                            Icon(
-                                routeIcon,
-                                contentDescription = null,
-                                tint = Color.White.copy(alpha = 0.72f),
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Text(
-                                text = statusText,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.78f),
-                                maxLines = 1,
-                            )
-                            if (RustCore.isAvailable && settings.eqEnabled) {
-                                AriaPulseDot(
-                                    color = artworkColors.primary,
-                                    active = playing,
-                                    dotSize = 5.dp,
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    routeIcon,
+                                    contentDescription = null,
+                                    tint = Color.White.copy(alpha = 0.72f),
+                                    modifier = Modifier.size(15.dp),
                                 )
+                                Text(
+                                    text = statusText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.78f),
+                                    maxLines = 1,
+                                )
+                                if (RustCore.isAvailable && settings.eqEnabled) {
+                                    AriaPulseDot(
+                                        color = artworkColors.primary,
+                                        active = playing,
+                                        dotSize = 5.dp,
+                                    )
+                                }
                             }
                         }
+                    } else {
+                        Spacer(Modifier.width(12.dp))
                     }
-                } else {
-                    Spacer(Modifier.width(12.dp))
-                }
 
-                MinimalPaneToggleButton(
-                    icon = Icons.Rounded.QueueMusic,
-                    contentDescription = "Queue",
-                    selected = activePane == PlayerPane.QUEUE,
-                    accent = artworkColors.primary,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        activePane = if (activePane == PlayerPane.QUEUE) PlayerPane.ARTWORK else PlayerPane.QUEUE
-                    },
-                )
+                    MinimalPaneToggleButton(
+                        icon = Icons.Rounded.QueueMusic,
+                        contentDescription = "Queue",
+                        selected = activePane == PlayerPane.QUEUE,
+                        accent = artworkColors.primary,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            activePane = if (activePane == PlayerPane.QUEUE) PlayerPane.ARTWORK else PlayerPane.QUEUE
+                        },
+                    )
+                }
             }
         }
     }

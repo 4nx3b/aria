@@ -305,7 +305,7 @@ fun M3EKpiCard(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = accentColor.copy(alpha = 0.84f),
                 maxLines = 1,
             )
         }

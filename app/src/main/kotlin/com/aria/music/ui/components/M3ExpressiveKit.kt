@@ -59,20 +59,21 @@ import com.aria.music.ui.theme.AriaMotion
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 object M3EShapes {
-    val cookie9: Shape by lazy { MaterialShapes.Cookie9Sided.toShape() }
-    val cookie6: Shape by lazy { MaterialShapes.Cookie6Sided.toShape() }
-    val cookie4: Shape by lazy { MaterialShapes.Cookie4Sided.toShape() }
-    val clover4: Shape by lazy { MaterialShapes.Clover4Leaf.toShape() }
-    val softBurst: Shape by lazy { MaterialShapes.SoftBurst.toShape() }
-    val verySunny: Shape by lazy { MaterialShapes.VerySunny.toShape() }
-    val sunny: Shape by lazy { MaterialShapes.Sunny.toShape() }
-    val flower: Shape by lazy { MaterialShapes.Flower.toShape() }
-    val heart: Shape by lazy { MaterialShapes.Heart.toShape() }
-    val arch: Shape by lazy { MaterialShapes.Arch.toShape() }
-    val pill: Shape by lazy { MaterialShapes.Pill.toShape() }
-    val oval: Shape by lazy { MaterialShapes.Oval.toShape() }
+    val cookie9: Shape @Composable get() = MaterialShapes.Cookie9Sided.toShape()
+    val cookie6: Shape @Composable get() = MaterialShapes.Cookie6Sided.toShape()
+    val cookie4: Shape @Composable get() = MaterialShapes.Cookie4Sided.toShape()
+    val clover4: Shape @Composable get() = MaterialShapes.Clover4Leaf.toShape()
+    val softBurst: Shape @Composable get() = MaterialShapes.SoftBurst.toShape()
+    val verySunny: Shape @Composable get() = MaterialShapes.VerySunny.toShape()
+    val sunny: Shape @Composable get() = MaterialShapes.Sunny.toShape()
+    val flower: Shape @Composable get() = MaterialShapes.Flower.toShape()
+    val heart: Shape @Composable get() = MaterialShapes.Heart.toShape()
+    val arch: Shape @Composable get() = MaterialShapes.Arch.toShape()
+    val pill: Shape @Composable get() = MaterialShapes.Pill.toShape()
+    val oval: Shape @Composable get() = MaterialShapes.Oval.toShape()
 
     /** Deterministic organic shape rotation for mood & genre bento cards. */
+    @Composable
     fun decorativeFor(index: Int): Shape = when (index.mod(6)) {
         0 -> softBurst
         1 -> clover4
